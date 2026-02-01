@@ -42,7 +42,7 @@ var enemies = {
         mana: 10,
         discards: 0,
         inventory: {},
-        simpledeck: ["phaser","wizard","bubblemancer"],
+        simpledeck: ["phaser","wizard","bubblemancer?heal=10"],
         deck: {},
         mods: ["Strength{20}","Tank{-20}"],
         fightimg: "",
@@ -88,7 +88,7 @@ var enemies = {
         mana: 7,
         discards: 1,
         inventory: {},
-        simpledeck: ["flamethrower?level=1","weakener?level=1","soulkeeper","etherealguardian"],
+        simpledeck: ["flamethrower?level=1","weakener","soulkeeper","etherealguardian"],
         deck: {},
         mods: ["FlameTouch{3,2}","QuickUse{1}"],
     },
@@ -150,6 +150,22 @@ var enemies = {
         discards: 1,
         inventory: {},
         simpledeck: ["solarprism?level=1","oblivion","wizard","spearman?level=2","managenerator","healbubble"],
+        deck: {},
+        mods: ["FlameTouch{2,1}"],
+        fightimg:"cheesedinopoor.png",
+    },
+    "dyinghusk": {
+        name: "dyinghusk",
+        formal: "Dying Husk",
+        managain: 5,
+        maxdiscards: 1,
+        coinsgive: 0,
+        // battle stats
+        health: 320,
+        mana: 12,
+        discards: 1,
+        inventory: {},
+        simpledeck: ["flamethrower?level=2","ashcore"],
         deck: {},
         mods: ["FlameTouch{2,1}"],
     },
@@ -461,7 +477,7 @@ var locations = {
         desc: "Phaser Wizard defeated!",
         loretext: "Phasing in and out, the mysterious wizard eventually disappeared. You picked up the card it left behind. You also found a .text-bold{strange, blurry bullet} on the ground. What could it be?",
         //special: "noshop|gaincard|gainrelic",
-        special: {"gaincard":{cardloottable:"standard"},"gainrelic":{relicgain:"phasershot"}},
+        special: {"gaincard":{cardloottable:"standard",rerolls:1},"gainrelic":{relicgain:"phasershot"}},
         proceedtext: "Continue and make your way to the center of Owarp, where the trading hubs reside.",
         nextloc: "owarpcenter",
         locimg: "roadtocoda.png",
@@ -562,6 +578,7 @@ var locations = {
         desc: "They lurk along the roads.",
         loretext: "Hey, what's that strange, blue blip? || Why's it getting bigger? Is it going towards me? Is this my calling? || Wait.. what's that noise? || Hold up. .text-maxi{.text-bold{IT'S COMING FOR-}}",
         special: {"speedingcar":{}},
+        forcedaction: true,
         proceedtext: "Continue. That car was nothing.",
         nextloc: "tallmart",
         locimg: "speedingcar.png",
@@ -605,6 +622,37 @@ var locations = {
         nextloc: "roadtocoda3",
         locimg: "grimycorner.png",
     },
+    "floatingnewspaper": {
+        name: "floatingnewspaper",
+        formal: "Floating Newspaper",
+        desc: "As you were about to leave, you see a floating newspaper blown by the wind.",
+        loretext: "Seeing this floating newspaper, you decided to pick it up and look further. On the sheet was a large, bold text in an old, fancy font reading, .text-maxi{.text-bold{'DRSAM UPDATE CONFIRMED FEBRUARY 29 2026'}}||Wow! It truly is real! The DRSAM Remastered will finally come! Despite the fact that you did not trust this piece of news one bit, you decided to keep reading.\n\n .text-large{'Do not fall for the lies. Transcend beyond reality and find us. Find the truth. Beyond the HEDGEWALL.'}||Hmm.. It seems like, the hedgewall.. is right in front you. Do you want to see what lies ahead?",
+        special: {"setpart":{choices:{1:{setpart: ["1a"],specialheader: "Go through the hedgewall.",
+        specialdesc: "Curiosity killed the cat. And yet, the cat had seen what no one else had.",}}}},
+        specialopt: true,
+        proceedtext: "Leave Greg's place and continue along the road.",
+        nextloc: "roadtocoda3",
+        locimg: "grimycorner.png",
+    },
+    "hedges": {
+        name: "hedges",
+        formal: "Hedges",
+        desc: "A thick, seemingly unending array of luscious, green hedges.",
+        loretext: "Rustle. Rustle. You struggled to make your way through the dense plants, not being able to see anything. For a moment, it seemed as if your journey would end just hours after it started. Fortunately, you managed to get past the hedges, and you saw beyond.||.text-bold{Empty fields.} Nothing but emptiness. As well as a small village of what seemed to be outcasts.",
+        proceedtext: "Continue to the village.",
+        nextloc: "marcolabs",
+        locimg: "roadtocoda.png",
+    },
+    "outcastvillage": {
+        name: "outcastvillage",
+        formal: "Outcast Village",
+        desc: "A fun-sized village of at most 30 people, who seemed to not want to live in the densely populated Owarp.",
+        loretext: "Outcast: Look who it is! Another hopeful one! You saw our newspaper, right?||You: Uh, yeah.. Where'd you get your information from? Pretty much everyone in Owarp has already accepted the fact that DRSAM will never update again.||Outcast: Oh, silly! Those people are sheeps. Crowd followers who fall for all the dystopian propaganda. .text-bold{I'VE SEEN THE LIGHT.}||.text-italic{DO NOT FALL FOR THE LIES DO NOT FALL FOR THE LIES DO NOT FALL FOR THE LIES DO NOT FALL FOR THE LIES DO NOT FALL FOR THE LIES DO NOT FALL FOR THE LIES DO NOT FALL FOR THE LIES DO NOT FALL FOR THE LIES DO NOT FALL FOR THE LIES DO NOT FALL FOR THE LIES DO NOT FALL FOR THE LIES DO NOT FALL FOR THE LIES DO NOT FALL FOR THE LIES DO NOT FALL FOR THE LIES DO NOT FALL FOR THE LIES}||You: Oh, so some imaginary spirit in your dreams told you that DRSAM will update? Come on, get with the times. You silly lunatics are just coping with the fact that your favorite game is gone! It's been 12 years, man. I know it's rough seeing DRSAM fall from it's peak, but sometimes you have to accept the reality.||Before the outcast could respond, someone jumped in the conversation. An old man with a constant squint holding a rusty hammer.||Outcast Blacksmith: Huh? Waddaya say? .text-italic{Accept the reality?} No can do, siree. It was a dark and stormy night, and the thunder was thundering as loud as it ever been. I never heard a voice so loud and clear, and it was straight at my face.\n.text-bold{'Do not lose hope, my friend. DRSAM comes when the time is right. Soon.'}\nIt was so.. surreal. Perhaps you should join us. Leave that darn town, a bunch of newgens that don't understand the truth. Here, an offering of gratitude.||You: Oh, wow! That's.. nice. Thanks!||.text-italic{Stupid conspiracy theorists..} you thought. As you were about to leave, you noticed a strange concrete structure in the far distance.||You: Um, what's that giant building over there?||Outcast Blacksmith: Oh, that? That's Marco Labs. Ignore it, you'll never get the key to get in. They send drones every now and then to monitor us, never had a good feeling about them. They send us important news about how DRSAM is updating and the developers are working hard on it, though. Last week they told us about how UncleMan is actually an AI and that we are all in a sim-||Before he could talk more, a drone came out of nowhere and blasted him out of existence. Not wanting anymore trouble, you decided to take the offering and leave.",
+        special: {"gaincard":{cardgain:"enrage",rerolls:0}},
+        proceedtext: "Leave.",
+        nextloc: "marcolabs",
+        locimg: "roadtocoda.png",
+    },
     "roadtocoda3": {
         name: "roadtocoda3",
         formal: "Road To Coda",
@@ -618,7 +666,8 @@ var locations = {
         name: "danceclub",
         formal: "Deric's Dance Club",
         desc: "A wild and frivolous club where people can vibe, shout, and dance in a vivid array of lights.",
-        loretext: "Walking up to the receptionist, you were asked the question of where your Dance Card was. You quickly pulled it out, giving it to the receptionist and jumping on the floating elevator before any further questioning could begin. Once you reached the dance floor, you were met with yet another blast of intense noise and lights. You were left staggered, weakened by your long journey without any sleep. So, you decided that it would be best to make your time here quick.",
+        loretext: "Walking up to the receptionist, you were asked the question of where your Dance Card was. You quickly pulled it out, giving it to the receptionist and jumping on the floating elevator before any further questioning could begin. Once you reached the dance floor, you were met with yet another blast of intense noise and lights. You were left staggered, weakened by your long journey without any sleep. So, do you want to enter or not?",
+        special: {"setloc":{choices:{1:{setloc: "beanfactory2",specialheader: "Skip the dance club.",specialdesc:"It's not worth it anyways..",}}}},
         locimg: "danceclub.png",
         proceedtext: "Look around.",
         nextloc: "helloitsmeappear",
@@ -721,6 +770,20 @@ var locations = {
         proceedtext: "Explore more.",
         nextloc: "danceclubexit",
     },
+    "rottenskeleton": {
+        name: "rottenskeleton",
+        formal: "Deric's Dance Club Basement",
+        desc: "A hidden basement below all the dancing.",
+        loretext: "As you were about to leave, you smelt a .text-green{.text-bold{pungent odor}}, almost as if something was .text-bold{rotting}. To your right laid a skeleton that seemed to be decades old, with tiny strips of moldy green and brown flesh left. The scent was terrible, but you decided to go towards it. Next to the skeleton was a slightly damaged shield. Despite the feeling that you shouldn't mess with something you didn't understand, you decided to look at the shield cloesr. Before you could react, a bluish ghost manifested out of the skeleton. || \n.text-bold{Ghost:} I was once a warrior before Owarp truly became a city. In the days where there were no walls and only dense forests.. Unfortunately, I died defending the village from Lord K. I sense that you too are on a mission akin to mine, defeating the greatest of evils. Do you want to learn a skill that I acquired on my ventures?",
+        special: {
+            "custom": {
+                choices: {1: {h2: "Learn Old Ways", p: "Perhaps this'll help for your journey..", cost: 0,gaincard:"defensivestance"}, 2: {h2: "Take the Shield", p: "Objects are more useful than ideas.", cost: 0,gaincard:"shield"}}
+            }
+        },
+        sacrificedcard: undefined,
+        proceedtext: "Explore more.",
+        nextloc: "danceclubexit",
+    },
     "danceclubroof": {
         name: "danceclubroof",
         formal: "Dance Club Roof",
@@ -809,12 +872,15 @@ var locations = {
         formal: "Bean Factory Entrance",
         desc: "The entrance to a Beanmelon Factory. Hopefully you'll be able to enter. After all, you are the owner's nephew.",
         loretext: "It was nice to have some sleep after more than a day of none at all. Feeling better, you left the hotel to get to visit the Beanmelon Factory. Standing in a corner was a strange, red man with an empty expression. || ???: .text-bold{Did you know, that if you remove 3 spearmen from your deck, you'll be able to make something out of their deaths?} || You: Oh really? How do you know that? || Arsonist: I burn down things for a living. Once, I burnt down 3 spearmen's huts. They got pretty mad. || You: Can you burn down anything for me? || Arsonist: If you have gasoline and a torch. If not, keep moving.",
+        forceaction: true,
         special: {
             "conchange": {
                 con: "c1",
                 loretext: "It was nice to have some sleep after more than a day of none at all. Feeling better, you left the hotel to get to visit the Beanmelon Factory. Standing in a corner was a strange, red man with an empty expression. || ???: .text-bold{Did you know, that if you remove 3 spearmen from your deck, you'll be able to make something out of their deaths?} || You: Oh really? How do you know that? || Arsonist: I burn down things for a living. Once, I burnt down 3 spearmen's huts. They got pretty mad. || You: Can you burn down anything for me? || Arsonist: Hmm.. You seem like quite the firebrand. I can burn down the factory. UncleMan won't like it.",
-                addspecial: {"setpart":{choices:{1:{setpart: ["2a"],specialopt: true,specialheader: "Burn Down the Factory",specialdesc: "Surely nothing will go wrong.",}}}},
+                addspecial: {"setpart":{choices:{1:{setpart: ["2a"],specialopt: true,specialheader: "Lawful Good",specialdesc: "Don't burn down anything.",},2:{setpart: ["2b"],specialopt: true,specialheader: "Burn Down the Factory",specialdesc: "Surely nothing will go wrong.",}}}},
             },
+            "setpart":{choices:{
+                1:{setpart: ["2a"],specialopt: true,specialheader: "Lawful Good",specialdesc: "Don't burn down anything.",}}}
         },
         locimg:"beanfactory.png",
         proceedtext: "Continue Throughout the Factory",
@@ -827,15 +893,15 @@ var locations = {
         loretext: "It was nice to have some sleep after more than a day of none at all. Feeling better, you left the hotel to get to visit the Beanmelon Factory. At the entrance, you met a strange dinosaur-humanoid, with a block of cheese with googly eyes as their head. You thought it was a statue, until the dinosaur thing started talking to you. || Cheese Dino: Are you here to talk about .text-bold{Lord K?} || You: No.. who's that? || Cheese Dino: You see that guy on the poster? || The picture on the poster showed a .text-bold{ginormous}, .text-green{green} dude wearing a crown and a cape, at least .text-bold{double the height of the hotel} you were just in, if you looked at the trees in the background of the photo. || You: So.. Who is this Lord K? || Cheese Dino: Well, he's this giant fellow that's been causing a lot of disruption, .text-bold{destroying cities} and whatnot. There's a bounty on him. Anyone who can defeat him will get .text-yell{.text-bold{1000 coda coins.}} Just bring his crown here, and I'll use the Artifact Confirmation Expert machine to confirm it. || You: 1000? || Cheese Dino: Yep. If you want to get the prize, you'll have to be able to get cards strong enough to deal with Lord K. Won't be easy. || You: Where can I find him? || Cheese Dino: Oh, .text-bold{somewhere in the forests} that follow. || You: Well, can I pass through now? || Cheese Dino: No. || You: Why? || Cheese Dino: I'd like to see how .text-bold{good you are} first.",
         proceedtext: "Battle Cheese Dino to Get into the Bean Factory.",
         proceedspecial: "fight|cheesedino", 
-        locimg:"beanfactory.png",
+        locimg:"cheesedinopoor.png",
         nextloc: "cheesedinovictory",
     },
     "cheesedinovictory": {
         name: "cheesedinovictory",
         formal: "Bean Factory",
         desc: "One of the great Beanmelon Corp. factories that produces the food that is eaten by everyone around the world.",
-        loretext: "Cheese Dino: Wow, you're stronger than I thought. Perhaps I can connect you with a few of my friends. || After beating Cheese Dino, he gave you a relic. Check your inventory to see it. After that, you were let into the factory. He gave you access into the factory, where you remembered that you had to go through a long maze to get into it. It was pretty disorienting, but using small fragments of your memory, you managed to make your way through.",
-        special: {"gainrelic":{relicgain: "redstarmedallion",rerolls:0}},
+        loretext: "Cheese Dino: Wow, you're stronger than I thought. Perhaps I can connect you with a few of my friends. || After beating Cheese Dino, he gave you a relic and a card .text-maxi{.text-bold{ONLY ONE CHARACTER CARD CAN BE OBTAINED PER RUN. THINK CAREFULLY BEFORE TAKING THE CARD.}}. Check your inventory to see it. After that, you were let into the factory. He gave you access into the factory, where you remembered that you had to go through a long maze to get into it. It was pretty disorienting, but using small fragments of your memory, you managed to make your way through.",
+        special: {"gaincard":{cardgain:"sentinel_cheesedino",rerolls:0},"gainrelic":{relicgain: "redstarmedallion",rerolls:0}},
         proceedtext: "Look around.", 
         nextloc: "unclerictorappear",
         locimg:"beanfactory.png",
@@ -879,6 +945,39 @@ var locations = {
         nextloc: "roadtocoda4",
         locimg:"beanfactory.png",
     },
+    "burningfactory": {
+        name: "burningfactory",
+        formal: "Burnt Factory",
+        desc: "Everything is ablaze.",
+        loretext: "You decided to let arsonist burn the factory down, seeing as it collapsed and fell into ashes. Everything was destroyed, the pillars of the building falling and breaking. Everyone was presumed dead, with the only other sign of life being the loud crackling of the fire.",
+        locimg:"burntfactory.png",
+        proceedtext: "Explore the Remains",
+        nextloc: "dyinghusk",
+    },
+    "dyinghuskappear": {
+        name: "dyinghuskappear",
+        formal: "Dying Husk",
+        desc: "Not everyone died.",
+        loretext: "You saw a corpse of ash beneath a piece of wood. Surprisingly, they were still alive. Seeing their horrible state, you thought they'd be beyond saving. That was until they turned to you and started speaking. || ???: *cough* *cough* S.. save.. mee.. || You: Are you okay? || ???: Save me. SAVE.. .text-bold{ME!! .text-large{YOU DID THIS!!!!}}|| Before you knew it, the husk jumped at you in a manic state, full of rage and anger. This person was aware that you had told arsonist to burn the building down, and would not die without revenge.",
+        locimg:"burntfactory.png",
+        proceedspecial: "fight|dyinghusk",
+        proceedtext: "Save Yourself",
+        nextloc: "dyinghuskvictory",
+    },
+    "dyinghuskvictory": {
+        name: "dyinghuskvictory",
+        formal: "Dead Husk",
+        desc: "Well, maybe everyone died.",
+        loretext: "???: NO!! NOO!! YOU CAN'T GET AWAY WITH THIS!!! .text-bold{YOU CAN'T!!} || After successfully escaping the person's grasp, you ran away and tried to avoid contact with them, hoping that they would die to their injuries. While they attacked you, you managed to obtain something.",
+        special: {
+            "gaincard": {
+                cardgain: "ashcore",
+                rerolls: 0,
+            },
+        },
+        locimg:"burntfactory.png",
+        nextloc: "dyinghuskvictory",
+    },
     "strangealtar": {
         name: "strangealtar",
         formal: "Strange Altar",
@@ -901,7 +1000,7 @@ var locations = {
         name: "flamebean",
         formal: "Strange Bean Can",
         desc: "A bean can, but strange. Different than normal..",
-        loretext: "You were walking along the road when you started smelling smoke. It was coming from somewhere, you just couldn't tell what direction. You looked around, and saw tiny sparks of fire in the distance. Following more walking, you came to a bean can.. on fire. Should you take it?",
+        loretext: "Underneath all the rubble, all the dust, and all the debris.. A strange, bright aura. It was coming from somewhere, you just couldn't tell what direction. You looked around, and saw tiny sparks of fire in the distance. Following more walking, you came to a bean can.. on fire. Should you take it?",
         special: {"flamebean":{}},
         proceedtext: "Leave.", 
         nextloc: "roadtocoda4",
@@ -914,6 +1013,15 @@ var locations = {
         special: {"destroycard":{}},
         specialmax: 2,
         proceedtext: "Continue searching for Lord K.", 
+        nextloc: "forest1",
+    },
+    "cheesedinofan": {
+        name: "cheesedinofan",
+        formal: "Cheese Dino Fan",
+        desc: "A knower of elite ball.",
+        loretext: "???: Oh my blublu! Is that a premium-grade polychrome foil Sentinel Cheese Dino Card? How much is it for, 50,000 CC? || .text-bold{A strange force tells you not to take the offer.} || You: Um.. No thanks. It'd be nice I had something to boost the card, though. It's kind of useless all alone. || Cheese Dino Fan: Here! Take anything!",
+        special: {"gaincard":{"cardloottable":"cheesedino",rerolls:5}},
+        proceedtext: "Continue.", 
         nextloc: "forest1",
     },
     "forest1": {
@@ -1034,6 +1142,38 @@ var locations = {
         loretext: "Hours passed as you slowly walked, your legs begging for mercy. Eventually, you came to a rest stop, which was a small wooden stand that offered a few items. || Shopowner: Going about on your way to Coda, huh? It's strange, not many people here this season. I usually get a lot of customers. Wasn't even able to stock up through some trading. Hopefully you'll buy one of the few items I have. || You: What are they? || Shopowner: Well, I'm offering a mystery card with DOUBLE stats for 120 coda coins and an energizer foil (makes card's starting cooldown 1 less) on a card for 150. On sale so people can buy them! Barely any business these past days.. I wonder why..", 
         proceedtext: "Continue your journey.",
         special: {"mystery":{},"energizer":{}},
+        nextloc: "trafficlordappear",
+        locimg: "roadtocoda.png",
+    },
+    "blessing_buriedsavings": {
+        name: "blessing_buriedsavings",
+        formal: "Buried Savings",
+        desc: "road A.",
+        loretext: "Continuing through the road, you saw a strange glimmer in the distance. You walked towards it, noticing a coin in the dirt. Digging it out, you found a giant pile of coda coins!", 
+        proceedtext: "Continue your journey.",
+        special: {"custom":{choices:{1:{h2:"Dig Out the Savings",p:"We're going to be rich!",coins:500},}}},
+        nextloc: "trafficlordappear",
+        forceaction: true,
+        locimg: "roadtocoda.png",
+    },
+    "blessing_purity": {
+        name: "blessing_purity",
+        formal: "Pure Heart",
+        desc: "road A.",
+        loretext: "While travelling, you felt a strange, wholesome feeling in your body. You can feel the purity radiating from yourself.", 
+        proceedtext: "Continue your journey.",
+        special: {"custom":{choices:{1:{h2:"Feel Pure",p:"What a time to be alive.",gainitem:["pinklily",2]}}}},
+        nextloc: "trafficlordappear",
+        forceaction: true,
+        locimg: "roadtocoda.png",
+    },
+    "forestlake": {
+        name: "forestlake",
+        formal: "Forest Lake",
+        desc: "self-ac·tu·al·i·za·tion: the realization or fulfillment of one's talents and potentialities, especially considered as a drive or need present in everyone.",
+        loretext: "In the deep forest, you heard a strange, familiar noise that seemed out of place. Drawn closer to this ever louder noise, you came to see a wonderful lake full of almost of perfectly reflective water. The starry night sky shone down on the lake and reflected back in a slightly bluer hue. However, that was not the thing that caught your attention. It was .text-bold{yourself} || You: Man, since when was I this old.. || You rubbed your face as you gazed at the reflection of yourself. You always tried to ignore what you looked like, but this time.. it was impossible to.||.text-maxi{.text-bold{REMEMBER THAT ONLY ONE CHARACTER CARD CAN BE OBTAINED IN A RUN. CHOOSE WISELY.}}", 
+        proceedtext: "Continue your journey.",
+        special: {"gaincard":{"cardgain":"sentinel_nephew",rerolls:0},},
         nextloc: "trafficlordappear",
         locimg: "roadtocoda.png",
     },
@@ -1374,6 +1514,19 @@ var locations = {
         proceedtext: "Traverse through the fields",
         nextloc: "filoriver",
     },
+    "wizardtree": {
+        name: "wizardtree",
+        formal: "Wizard by the Tree",
+        desc: "A lone wizard sitting by a dying tree.",
+        loretext: "In the fields, you saw a strange tree in all the emptiness. || You: How did this happen? || ???: This was once a forest. Yet, the harsh heat and dry air caused by the red star made the trees die off one by one. And now, there is this singular tree left. || You: Why are you here? || ???: There is another world that you have seen nothing of. A world of beauty and chaos. The pink lily introduced me to that world. || You: .text-bold{Who} are you? || ???: I am the .text-bold{bubblemancer.} ||| You: What is this.. pink lily? || Bubblemancer: The pink lily has varying tiers of strength, depending on how many you have. 1 PL: Heal 10% more. 3 PL: Apply Bubbly & Regen 10 on heal. 7 PL: Healing cleanses all negative effects and heals 40% more. 12 PL: Apply Strength 30.",
+        special: {"custom":{choices:{1:{
+            h2: "Take a Pink Lily",
+            p: "Try out the effects.",
+            gainitem: ["pinklily",1],
+        }}}},
+        proceedtext: "Traverse through the fields",
+        nextloc: "filoriver",
+    },
     "filoriver": {
         name: "filoriver",
         formal: "Filo River",
@@ -1574,6 +1727,14 @@ var locations = {
                 2:{setpart:["2b"],specialheader: "Mystic Forest",specialdesc:"Discover the mystifying forest."}},
             }
         },
+        nextloc: "zeend",
+    },
+    "feebolemines": {
+        name: "feebolemines",
+        formal: "Feebole Mines",
+        desc: "A deep cavern full of who knows what..",
+        loretext: "You enter a strange opening leading to a seemingly endless tunnel. In front of you lies an iron minecart on wooden rails leading to who knows where..",
+        proceedtext: "Use the minecart.",
         nextloc: "zeend",
     },
     "zeend": {
@@ -1989,6 +2150,38 @@ var relics = {
         img: "stormbean.png",
     },
 }
+var sentinel_cards = {
+    sentinel_nephew: {
+        name: "sentinel_nephew",
+        ability: {
+            name: "unemployment",
+            formal: "Unempl*yment",
+            desc: "Fire all of the cards in the opponent's inventory. Those cards can no longer be used in battle.",
+            chargeuse: 2, // charge needed 
+            charge: 0, // charge have currently
+        }
+    },
+    sentinel_janjo: {
+        name: "sentinel_janjo",
+        ability: {
+            name: "beanaddiction",
+            formal: "Bean Addiction",
+            desc: "Materialize a random legendary bean can.",
+            battlecool: 5, // after use, disabled for X battles
+            initcool: 3, // number of turns need to be played in battle bfeore use
+        }
+    },
+    sentinel_greg: {
+        name: "sentinel_greg",
+        ability: {
+            name: "defaulted_debts",
+            formal: "Defaulted Debts",
+            desc: "For every CC you are in debt, deal 2 damage to the enemy. Free yourself from debt.",
+            battlecool: 6, // after use, disabled for X battles
+            initcool: 4, // number of turns need to be played in battle bfeore use
+        }
+    },
+}
 var cards = {
     spearman: {
         name: "spearman",
@@ -2010,16 +2203,22 @@ var cards = {
         upgrades: {
             1: {
                 name: "Sharper Spears",
-                stats: [["atk",10],["hp",8]],
-                cost: 150,
+                stats: [["atk",5],["hp",8]],
+                cost: 100,
                 desc: "Basic damage increase, throws one extra spear every 3 attacks.",
             },
             2: {
                 name: "Bleeding Spike",
-                stats: [["atk",10],["hp",8],["stat",1]],
+                stats: [["atk",5],["hp",8],["stat",1]],
                 cost: 150,
                 desc: "Applies Bleed I, causing enemies to lose 5% of their hp every second.",
             },
+            3: {
+                name: "Collective Thought",
+                stats: [["stat",1]],
+                cost: 300,
+                desc: "Every wrath card in inventory adds Strength 10 to the card upon use."
+            }
         },
         subtypes: ["basic"],
     },
@@ -2203,6 +2402,7 @@ var cards = {
                 desc: "Add a random positive effect when applied.",
             },
         },
+        subtypes: [""],
     },
     healbubble: {
         name: "healbubble",
@@ -2228,6 +2428,7 @@ var cards = {
                 desc: "Applies bubbly 5.",
             },
         },
+        subtypes: [""],
     },
     juggernaut: {
         name: "juggernaut",
@@ -2247,7 +2448,7 @@ var cards = {
         upgrades: {
             1: {
                 name: "Super Bash",
-                stats: [["atk",20],["hp",25],["cool",-1]],
+                stats: [["atk",10],["hp",25],["cool",-1]],
                 cost: 120,
                 desc: "Unlocks super bash, with a 1/5 chance each attack to spend 3 more mana and deal damage to 3 opponents, stunning them.",
             }
@@ -2272,7 +2473,7 @@ var cards = {
         upgrades: {
             1: {
                 name: "Firebomb",
-                stats: [["atk",4],["hp",15]],
+                stats: [["atk",2],["hp",15]],
                 cost: 120,
                 desc: "20% chance of throwing a bomb that flamifies 4 different opponent cards.",
             },
@@ -2284,6 +2485,52 @@ var cards = {
             },
         },
         subtypes: ["fire"],
+    },
+    ashcore: {
+        name: "ashcore",
+        formal: "Ash Core",
+        hp: 80,
+        ammo: 1,
+        maxammo: 1,
+        manause: 0,
+        cool: 0,
+        coolleft: 0,
+        desc:"A source of seemingly endless amounts of ash.",
+        advdesc: "On use, adds 2 ash to enemy battle deck. Ash will waste draws and weaken cards.",
+        funnyname: "ASHCOURTOUR",
+        type: "Action",
+        img: "ashcore.png",
+        sound: "burn.mp3",
+        upgrades: {
+            1: {
+                name: "Burnt To A Crisp",
+                stats: [["hp",20]],
+                cost: 100,
+                desc: "Ash is leveled up, applying negative effects to cards.",
+            },
+        },
+        exhaust: true,
+        subtypes: ["fire","creator"],
+    },
+    ash: {
+        name: "ash",
+        formal: "Ash",
+        hp: 10,
+        discardable: false,
+        desc:"A source of seemingly endless amounts of ash.",
+        funnyname: "ASHTON HALL",
+        type: "Object",
+        img: "ash.png",
+        sound: "burn.mp3",
+        upgrades: {
+            1: {
+                name: "Smoked Lungs",
+                stats: [],
+                cost: 0,
+                desc: "Ash gives all cards in inventory Weakness I",
+            },
+        },
+        subtypes: ["fire","creation"],
     },
     charger: {
         name: "charger",
@@ -2346,7 +2593,7 @@ var cards = {
         ammo: 1,
         maxammo: 1,
         manause: 2,
-        stat: 10,
+        stat: 5,
         statincrease: 3,
         cool: 1,
         coolleft: 1,
@@ -2358,7 +2605,7 @@ var cards = {
         upgrades: {
             1: {
                 name: "Dullness",
-                stats: [["atk",7],["hp",10],["stat",5]],
+                stats: [["atk",7],["hp",10],["stat",3]],
                 cost: 320,
                 desc: "20% chance of sending a weakness wave, stealing all enemies' attack.",
             },
@@ -2407,7 +2654,7 @@ var cards = {
                 name: "Rage Vial",
                 stats: [["hp",10],["stat",25]],
                 cost: 150,
-                desc: "Damage multiplier goes from x1.5 to x1.75. Every wrath card in inventory boosts this by .25x",
+                desc: "Damage multiplier goes from x1.5 to x1.75. Every wrath card in inventory boosts this by .1x",
             }
         },
         subtypes: ["magic"],
@@ -2453,7 +2700,7 @@ var cards = {
         img: "robot.png",
         upgrades: {
             1: {
-                stats: [["atk",15],["hp",15]],
+                stats: [["atk",10],["hp",10]],
                 cost: 150,
                 desc: "Has overall better stats.",
             }
@@ -2537,7 +2784,7 @@ var cards = {
     etherealguardian: {
         name: "etherealguardian",
         formal: "Ethereal Guardian",
-        atk: 60,
+        atk: 50,
         hp: 40,
         ammo: 1,
         maxammo: 1,
@@ -2550,7 +2797,7 @@ var cards = {
         img: "etherealguardian.png",
         upgrades: {
             1: {
-                stats: [["hp",15],["atk",10]],
+                stats: [["hp",10],["atk",5]],
                 cost: 210,
                 desc: "[ability not found]",
             }
@@ -2574,7 +2821,7 @@ var cards = {
         upgrades: {
             1: {
                 stats: [["atk",15],["hp",10]],
-                cost: 300,
+                cost: 200,
                 desc: "[ability not found]",
             }
         },
@@ -2607,10 +2854,28 @@ var cards = {
         },
         subtypes: ["cultist"],
     },
+    cultistswarm: {
+        name: "cultistswarm",
+        formal: "Cultist Swarm",
+        atk: 30,
+        hp: 60,
+        ammo: 1,
+        maxammo: 1,
+        manause: 5,
+        stat: 5,
+        statdesc: "Amount of damage gained per cultist.",
+        cool: 2,
+        coolleft: 0,
+        desc:"Cultists that deal multiple attacks.",
+        funnyname: "POV YOU BEFORE GETTING SLIMED BY CULTISTS IN NYC",
+        type: "Attack",
+        img: "cultistswarm.png",
+        subtypes: ["cultist"],
+    },
     reaper: {
         name: "reaper",
         formal: "Reaper",
-        atk: 50,
+        atk: 30,
         hp: 40,
         ammo: 1,
         maxammo: 1,
@@ -2648,9 +2913,10 @@ var cards = {
         sound: "freeze.mp3",
         upgrades: {
             1: {
+                name: "Brittle",
                 stats: [["atk",10],["hp",20]],
                 cost: 250,
-                desc: "[ability not found[",
+                desc: "Deals 10% more damage to cards that are frozen.",
             }
         },
         subtypes: ["frost"],
@@ -2658,7 +2924,7 @@ var cards = {
     ninja: {
         name: "ninja",
         formal: "Ninja",
-        atk: 30,
+        atk: 20,
         hp: 40,
         ammo: 4,
         maxammo: 4,
@@ -2693,6 +2959,7 @@ var cards = {
         type: "Attack",
         obtainable: false,
         img: "oblivion.png",
+        subtypes: [""],
     },
     bus: {
         name: "bus",
@@ -2709,6 +2976,7 @@ var cards = {
         img: "bus.png",
         exhaust: true,
         obtainable: false,
+        subtypes: ["movement"],
     },
     clonebox: {
         name: "clonebox",
@@ -2725,6 +2993,7 @@ var cards = {
         img: "clonebox.png",
         exhaust: true,
         obtainable: false,
+        subtypes: [""],
     },
     drawback: {
         name: "drawback",
@@ -2741,6 +3010,7 @@ var cards = {
         img: "drawback.png",
         exhaust: true,
         obtainable: false,
+        subtypes: [""],
     },
     bank: {
         name: "bank",
@@ -2771,7 +3041,7 @@ var cards = {
     bandit: {
         name: "bandit",
         formal: "Mountain Bandit",
-        atk: 50,
+        atk: 35,
         hp: 40,
         ammo: 1,
         maxammo: 1,
@@ -2787,7 +3057,7 @@ var cards = {
             1: {
                 stats: [["atk",15],["hp",10],["stat",1]],
                 cost: 200,
-                desc: "Steal extra mana",
+                desc: "Steal extra mana.",
             }
         },
         subtypes: ["trick"],
@@ -2869,7 +3139,7 @@ var cards = {
         sound: "cannon.mp3",
         upgrades: {
             1: {
-                stats: [["atk",10],["hp",10]],
+                stats: [["atk",5],["hp",5]],
                 cost: 210,
                 desc: "Stuns 3 enemies every 2 hits.",
             }
@@ -2886,7 +3156,7 @@ var cards = {
         maxammo: 2,
         cool: 2,
         coolleft: 0,
-        manause: 2.5,
+        manause: 3,
         desc:"Purifying ally cards with bubbles and rainbows, negative effects will be completely wiped.",
         funnyname: "BUBBLEMANCER UNITED",
         type: "Healing",
@@ -2953,8 +3223,10 @@ var cards = {
         name: "hotpotato",
         formal: "Hot Potato",
         hp: 30,
-        timer: 4,
-        manause: 1,
+        timer: 3,
+        manause: 2,
+        stat:50,
+        statdesc: "Damage dealt upon explosion",
         desc:"Make sure it's not in your inventory!",
         funnyname: "HOT POTATOLOGY",
         type: "Action",
@@ -2964,9 +3236,9 @@ var cards = {
         upgrades: {
             1: {
                 name: "Up The Ante",
-                stats: [["hp",200],["timer",-2]],
+                stats: [["timer",-2],["manause",1],["stat",50]],
                 cost: 50,
-                desc: "Explodes faster, and ensures that it will not be destroyed.",
+                desc: "Explodes faster, also dealing 2x more damage when exploding.",
             }
         },
         discardable: false,
@@ -3076,7 +3348,7 @@ var cards = {
         type: "Attack",
         obtainable: false,
         img: "corruptedclaw.png",
-        sound: "slash.mp3",
+        sound: "sword.mp3",
         upgrades: {
             1: {
                 name: "Lethal Tips",
@@ -3130,8 +3402,8 @@ var cards = {
         funnyname: "BLOODSTANINI SPEARININI",
         type: "Attack",
         img: "bloodstainedspear.png",
-        sound: "slash.mp3",
-        advdesc: "When a spearman dies, gain all other spearmen 5 health and atk. Grant this card 15 health.",
+        sound: "sword.mp3",
+        advdesc: "When a spearman dies, give all other spearmen 5 health and atk. Grant this card 15 health.",
         upgrades: {
             1: {
                 name: "Vengeance",
@@ -3140,6 +3412,18 @@ var cards = {
                 desc: "Create wrath cards when spearmen die.",
             }
         },
+        subtypes: [],
+    },
+    wrath: {
+        name: "wrath",
+        formal: "Wrath",
+        hp: 10,
+        desc:"The death of your battalion has spawned wrath.",
+        funnyname: "WRATHATATATATA SAHUR",
+        type: "Spawn",
+        img: "wrath.png",
+        sound: "sword.mp3",
+        advdesc: "Used to increase damage of spearman-related cards.",
         subtypes: [],
     },
     radiantfists: {
@@ -3275,6 +3559,196 @@ var cards = {
         },
         subtypes: [],
     },
+    enrage: {
+        name: "enrage",
+        formal: "Enrage",
+        hp: 15,
+        manause:2,
+        ammo: 1,
+        maxammo: 1,
+        coolleft: 0,
+        cool: 0,
+        stat: 30,
+        statdesc: "% damage increase.",
+        desc:"x1.3 damage to all attacks this turn",
+        funnyname: "ENRAGNIFOR",
+        type: "Action",
+        img: "enrage.png",
+        upgrades: {
+            1: {
+                name: "Reinforce",
+                stats: [["hp",30],["stat",[40,-5]]],
+                cost: 300,
+                desc: "Turns into an iron shield, gaining 40 more block and losing 5 less block a turn.",
+            }
+        },
+        subtypes: ["player_effect"],
+    },
+    defensivestance: {
+        name: "defensivestance",
+        formal: "Defensive Stance",
+        hp: 20,
+        manause:2,
+        ammo: 1,
+        maxammo: 1,
+        coolleft: 0,
+        cool: 1,
+        stat: 10,
+        statdesc: "% damage reduction.",
+        desc:"Nullify the first attack next turn. Take 10% less damage for 1 turn.",
+        funnyname: "DEFENSIVISTON STANCION",
+        type: "Action",
+        upgrades: {
+            1: {
+                name: "Black Belt Training",
+                stats: [["manause",-1],["stat",10]],
+                cost: 300,
+                desc: "Extensive training has made this technique significantly easier, using only 1 mana instead of 2 and providing +10% more defense.",
+            }
+        },
+        img: "defensivestance.png",
+        subtypes: ["player_effect"],
+    },
+    shield: {
+        name: "shield",
+        formal: "Wooden Shield",
+        hp: 30,
+        manause:1,
+        ammo: 1,
+        maxammo: 1,
+        coolleft: 0,
+        cool: 0,
+        stat: [50,15],
+        statdesc: "Amount of block gained, block lost per turn.",
+        desc:"Block 50 damage.",
+        funnyname: "SHI ELD",
+        type: "Action",
+        upgrades: {
+            1: {
+                name: "Reinforce",
+                stats: [["hp",30],["stat",[40,-5]]],
+                cost: 300,
+                desc: "Turns into an iron shield, gaining 40 more block and losing 5 less block a turn.",
+            }
+        },
+        img: "shield.png",
+        subtypes: ["player_effect"],
+    },
+    sentinel_nephew: {
+        name: "sentinel_nephew",
+        formal: "Nephew",
+        hp: 300,
+        manause: 10,
+        desc: "Unemployed man",
+        ability: {
+            name: "unemployment",
+            formal: "Unempl*yment",
+            desc: "Fire all of the cards in the opponent's inventory. Those cards can no longer be used in battle.",
+            chargeuse: 2, // charge needed 
+        },
+        charge: 0, // charge have currently
+        exhaust: true,
+        type: "Sentinel",
+        img: "sentinel_nephew.png",
+        subtypes: ["nephew"],
+    },
+    sentinel_cheesedino: {
+        name: "sentinel_cheesedino",
+        formal: "Cheese Dino",
+        hp: 300,
+        manause: 4,
+        desc: "One of the most skilled bounty hunters.",
+        ability: {
+            name: "huntersmark",
+            formal: "Hunter's Mark",
+            desc: "Mark a card in the opponent's inventory. After 1 turn, adjacent cards and the card will be destroyed.",
+            chargeuse: 8, // charge needed 
+        },
+        charge: 0, // charge have currently
+        exhaust: true,
+        type: "Sentinel",
+        img: "sentinel_cheesedino.png",
+        subtypes: ["cheesedino"],
+    },
+    cleaver: {
+        name: "cleaver",
+        formal: "Cleaver",
+        hp: 20,
+        atk: 35,
+        ammo: 1,
+        maxammo: 1,
+        stat: 5,
+        statdesc: "Bleeding inflicted",
+        cool: 1,
+        coolleft: 1,
+        manause: 1.5,
+        desc:"A shiny cleaver with a hint of blood on it.",
+        funnyname: "CLEAVA-ER",
+        type: "Attack",
+        img: "cleaver.png",
+        sound: "sword.mp3",
+        advdesc: "Applies bleeding 5 and deals 5 extra damage per stack of bleeding.",
+        subtypes: ["cheesedino","cultist"],
+    },
+    beartrap: {
+        name: "beartrap",
+        formal: "Bear Trap",
+        hp: 30,
+        atk: 30,
+        ammo: 1,
+        maxammo: 1,
+        stat: 15,
+        statdesc: "Bleeding inflicted",
+        cool: 2,
+        coolleft: 1,
+        manause: 2,
+        activated: false,
+        activating: false,
+        desc:"A rusty old bear trap used for Cheese Dino's bounties.",
+        funnyname: "BARE TRAP",
+        type: "Object",
+        img: "beartrap.png",
+        sound: "beartrap.mp3",
+        advdesc: "Click to activate, takes 1 turn. When an adjacent card is attacked, deal ATK damage and apply bleeding 15, while also stunning the attacker.",
+        subtypes: ["cheesedino"],
+    },
+    deafeningscream: {
+        name: "deafeningscream",
+        formal: "Deafening Scream",
+        hp: 10,
+        atk: 50,
+        manause:5,
+        ammo: 1,
+        maxammo: 1,
+        coolleft: 0,
+        cool: 0,
+        stat: [3,20],
+        statdesc: "Fear applied & bleeding applied.",
+        desc:"A roar so loud even the bravest of folks would fear.",
+        advdesc: "Deal 60 damage to two selected cards, apply Fear 3 to all cards adjacent. Apply Bleeding 20 to Cheese Dino Card and double all Cheese Dino-related cards' damage for the rest of the battle.",
+        type: "Action",
+        img: "deafeningscream.png",
+        subtypes: ["cheesedino"],
+    },
+    deadstep: {
+        name: "deadstep",
+        formal: "Deadstep",
+        hp: 15,
+        atk: 10,
+        ammo: 1,
+        maxammo: 1,
+        stat: [4,5],
+        statdesc: "Maximum steps taken & stacks of bleeding applied",
+        cool: 1,
+        coolleft: 0,
+        manause: 2,
+        desc:"Step back and attack.",
+        type: "Attack",
+        img: "deadstep.png",
+        sound: "sword.mp3",
+        advdesc: "Moves Cheese Dino card up to stat[0] steps backwards. For every step taken, attack that many times and apply bleeding stat[1] that many times.",
+        subtypes: ["cheesedino","cultist"],
+    },
 };
 var items = {
     fullstomach: {
@@ -3320,6 +3794,13 @@ var items = {
         desc: "Convert 1/4 of your coins into mana at the start of the battle.",
         attr: 0,
         attrname: "Battles Left",
+    },
+    pinklily: {
+        formal: "Pink Lily",
+        name: "pinklily",
+        desc: "The flower that can heal anything instantly.",
+        attr: 0,
+        attrname: "Amount",
     },
 }
 var effects = {
@@ -3426,8 +3907,37 @@ var effects = {
         desc: "Card takes scale damage every turn, but also gains scale atk.",
         img: "shockfoil.png",
     },
+    marked: {
+        formal: "Marked",
+        name: "marked",
+        desc: "Card has 1 turn before being shot.",
+        img: "",
+    },
 
 };
+var player_effects = {
+    strength: {
+        name: "strength",
+        formal: "Strength",
+        desc: "Deal multiplier% more damage for x turns.",
+        attr: {multiplier: 10,time: 1,},
+        img: "Strength.png",
+    },
+    defense: {
+        name: "defense",
+        formal: "defense",
+        desc: "Block the first hit, take multiplier% less damage for x turns.",
+        attr: {multiplier: 10,time: 1,defended:false,},
+        img: "Defense.png",
+    },
+    block: {
+        name: "block",
+        formal: "block",
+        desc: "Tank x damage. Loses x block each turn, with max lifespan of y turn.",
+        attr: {block: 30,decay: 10,time: 3,},
+        img: "Block.png",
+    },
+}
 var modifiers = {
     "flametouch": {
         formal: "FlameTouch",
@@ -3534,14 +4044,15 @@ var relicCosts = {
     quincychainsaw: 100,
     redstarstaff: 120,
     beamturret: 90,
-    flamebean: 200,
-    lightningbean: 200,
+    flamebean: 500,
+    lightningbean: 500,
+    phasershot:300,
 };
 // in process of implementation
 var relicLootTables = {
     "standard": { // excluded: frostyhorn
-        emberring: 1,
-        grandfatheroak: 2,
+        emberring: 3,
+        //grandfatheroak: 2,
         lifecapsule: 1,
         redstarmedallion: 3,
         partyhat: 4,
@@ -3563,8 +4074,8 @@ var relicLootTables = {
         lightningbean: 7,
     },
     "tallmart": { // excluded: frostyhorn
-        emberring: 1,
-        grandfatheroak: 2,
+        emberring: 3,
+        //grandfatheroak: 2,
         lifecapsule: 1,
         redstarmedallion: 3,
         partyhat: 4,
@@ -3600,7 +4111,7 @@ var cardLootTables = {
         // excluded: reaper, froster, oblivion, clonebox, drawback, bubblemancer
         spearman: 10,
         bloodstainedspear: 7,
-        wizard: 10,
+        wizard: 8,
         turret: 10,
         sniper: 10,
         soulkeeper: 10,
@@ -3617,7 +4128,7 @@ var cardLootTables = {
         managenerator: 6,
         energycapsule: 6,
         dysonsphere: 8,
-        etherealguardian: 8,
+        etherealguardian: 4,
         jester: 6,
         cultist: 4,
         ninja: 7,
@@ -3634,6 +4145,8 @@ var cardLootTables = {
         clonebox: 10,
         froster:8,
         reaper:8,
+        fishingrod:8,
+        spiritstaff:8,
     },
     "filo": {
         // excluded: reaper, froster, oblivion, bus, clonebox, drawback, jester, healbubble, wizard
@@ -3662,12 +4175,19 @@ var cardLootTables = {
         ritual: 8,
         teslacoil: 4,
         cannoneer: 10,
-        corruptedclaw: 10,
-        sandstorm: 10,
-        rottenglob: 10,
+        corruptedclaw: 14,
+        sandstorm: 14,
+        rottenglob: 14,
         bus: 6,
-        spiritstaff: 10,
-        fishingrod: 2,
+        spiritstaff: 14,
+        fishingrod: 10,
+    },
+    // SPECIFIC TYPE POOLS
+    cheesedino: {
+        cleaver: 10,
+        deadstep: 5,
+        deafeningscream: 8,
+        beartrap: 7,
     },
 }
 var eventTextStyles = {
@@ -3691,6 +4211,9 @@ var eventTextStyles = {
     },
     "phaser": {
         style: "color:deeppink;font-weight:bold;"
+    },
+    "block": {
+        style: "color:yellow;-webkit-text-stroke:1px black;",
     }
 }
 var unlocks = {
@@ -3704,6 +4227,11 @@ var unlocks = {
         name: "a2",
         formal: "The Insatiable",
         desc: "You want good items? Here's some good items.",
+    },
+    b1: {
+        name: "b1",
+        formal: "Church of Scientology",
+        desc: "The cultists surround..",
     },
     c1: {
         name:"c1",

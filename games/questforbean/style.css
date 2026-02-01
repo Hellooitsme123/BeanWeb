@@ -66,9 +66,9 @@ span {
     0 -0.07em black;*/
     -webkit-background-clip: text !important;
     -webkit-text-fill-color: transparent;
-    background: radial-gradient(circle at 100%,rgb(11, 0, 12),rgb(141, 20, 146),rgb(108, 10, 200));
+    background: radial-gradient(circle at 100%,rgb(215, 255, 255),rgb(255, 191, 252),rgb(229, 255, 185));
     -webkit-text-stroke-width: 1px;
-    -webkit-text-stroke-color: rgb(231, 151, 255);
+    -webkit-text-stroke-color: rgba(201, 116, 159, 0.536);
 }
 #background {
 }
@@ -168,6 +168,7 @@ span {
     opacity: 1;
 }
 #game {
+    position:relative;
     opacity: 0;
     transition: opacity 0.2s ease-in-out;
 }
@@ -383,6 +384,104 @@ background: #555;
     }
 }
 /* OTHER */
+#cards, #oppcards {
+    display: grid;
+    grid-template-columns: repeat(4, 126px); /* 4 columns with fixed width */
+    grid-auto-rows: 144px; /* fixed row height */
+    gap: 1px;
+    overflow-y: scroll;
+    max-height: 300px; /* or whatever scroll height you want */
+    padding: 1px;
+    border: 1px solid #555;
+    height: 288px;
+    width: 520px;
+}
+.card {
+    border: 1px solid black;
+    border-radius: 10px;
+    text-align: center;
+    font-size: 12px;
+    width: 126px;
+    height: 144px;
+    transition: border 0.1s ease-in-out;
+    background-blend-mode: multiply;
+}
+#enemy-div {
+    position: absolute;
+    top:0;
+    right:0;
+    max-width: 70%;
+}
+#player-div {
+    max-width:70%;
+    margin-top:80px;
+}
+#battle-info {
+    width: 30%;
+}
+.player-bar {
+    background: rgb(152, 152, 152);
+    border: 2px solid black;
+    padding: 2px;
+    width: 400px;
+    height: 40px;
+    box-shadow: 3px 3px 2px rgb(35, 29, 29);
+    display: flex;
+    border-radius: 4px;
+    align-items:center;
+    justify-content: center;
+    justify-items: center;
+    gap: 5%;
+    vertical-align: middle;
+}
+.player-name {
+    font-size: 20px;
+    font-weight: bold;
+}
+.health-container {
+    background: rgb(189, 0, 0);
+    border: 2px solid white;
+    height:80%;
+    width: 100px;
+    border-radius: 10px;
+    position: relative;
+}
+.health-bar {
+    background: rgb(40, 222, 40);
+    height: 100%;
+    border-radius: 10px;
+    
+}
+.health-text {
+    top:0;
+    left:0;
+    width: 100%;
+    height: 100%;
+    color: white;
+    font-weight: bolder;
+    text-align: center;
+    font-size: 20px;
+    display:inline;
+    position: absolute;
+}
+.mana-display {
+    background:radial-gradient(circle,rgba(62, 153, 189, 1) 0%, rgba(108, 211, 224, 1) 50%, rgba(117, 255, 255, 1) 100%);
+    border: 2px solid white;
+    border-radius: 50%;
+    width: 45px;
+    height: 45px;
+    display: flex;
+    align-items: center;   /* vertical centering */
+    justify-content: center; /* horizontal centering */
+}
+.mana-text {
+    font-weight: bolder;
+    font-size: 20px;
+    color: rgb(15, 33, 68);
+    text-align: center;
+    font-family:'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    margin:0;
+}
 .tooltipholder {
     display: inline-block;
 }
@@ -402,6 +501,7 @@ background: #555;
 .tooltipholder:hover .tooltip {
     visibility: visible;
 }
+
 /* BATTLE */
 table {
     border: 1px solid black;
@@ -425,6 +525,32 @@ td {
 .title {
     font-size:16px;
     font-weight:bolder;
+}
+.indicator {
+    z-index: 1000;
+    top: var(--y);
+    left: var(--x);
+    position: absolute;
+    pointer-events: none;
+    will-change: transform,opacity;
+    animation-name: floaty;
+    animation-duration: 4s;
+    font-size: 20px;
+    text-shadow: 1px 1px 2px white;
+}
+@keyframes floaty {
+    0% {
+        opacity: 0;
+        transform:translate(0px,0px);
+    }
+    15% {
+        opacity: 1;
+        transform:translate(10px,-5px);
+    }
+    to {
+        transform:translate(70px,-40px);
+        opacity: 0;
+    }
 }
 /*#c1 {
     background-image:url("img/cards/solarprism.png");

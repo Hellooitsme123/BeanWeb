@@ -159,7 +159,7 @@ puzzles = {
         problem13: "box[class='box-red',given='integrity allocations',answer='integrals',pos='1:1']",
         problem14: "box[class='box-purple',given='potents →',answer='exponents',pos='0:1']||box[class='box-blue',pos='1:1']",
         problem15: "box[class='box-red',given='baracks ketamines',answer='brackets',pos='0:1']",
-        problem16: "box[class='box-white',given='the systematic',answer='the analytical',pos='0:2']||box[class='box-blue','canal ethyl it',pos='1:1']",
+        problem16: "box[class='box-white',given='the systematic',answer='the analytical',pos='0:2']||box[class='box-blue',given='canal ethyl it',pos='1:1']",
     },
     "The Geometric": {
 
@@ -167,7 +167,7 @@ puzzles = {
     "The Reticent": {
         path: "text1->problem[1-11]",
         text1: " A series of narrow corridors slowly getting smaller and smaller. As you squeeze your way through, you see the boxes everywhere, all giving a cryptic message. What does it mean? ",
-        problem1: "table[length='4',height='3']||box[class='box-navy',given='merge them left to right.',pos='0:0']||box[class='box-periwinkle',given='always',answer='sometimes there are secret codes',pos='0:1']||box[class='box-black',given='here',pos='1:2']||box[class='box-yellow',given='recreates',pos='2:1']||box[class='box-white',given='cyphers',pos='3:2']",
+        problem1: "table[length='4',height='3']||box[class='box-periwinkle',given='always',answer='sometimes there are secret codes',pos='0:1']||box[class='box-black',given='here',pos='1:2']||box[class='box-yellow',given='recreates',pos='2:1']||box[class='box-white',given='cyphers',pos='3:2']",
         problem2: "box[class='box-black',given='close +↗',answer='open sesame',pos='0:2']||box[class='box-yellow',given='a seems',pos='1:1']",
         problem3: "box[class='box-large',class='box-half-white-purple',given='academy blouse',answer='schoolhouse',pos='0:1']",
         problem4: "box[class='box-white',given='diagrammatic',answer='schematic',pos='1:2']",

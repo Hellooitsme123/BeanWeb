@@ -6,8 +6,6 @@
     <title>CARD BATTLES</title>
     <link rel="stylesheet" href="style.css">
     <link rel="icon" type="image/x-icon" href="img/cards/froster.png">
-    <script src="node_modules/sql.js/dist/sql-wasm.js"></script>
-    <script src="https://requirejs.org/docs/release/2.3.5/minified/require.js"></script>
     <script type="module" src="/node_modules/fs-web/fs.min.js"></script>
     <script type="module" src="/node_modules/buffer/index.js"></script>
     
@@ -209,6 +207,9 @@
                     <button id="overview-tablink" class="tablinks" onclick="openTab(event,'overviewtab')">
                         Overview
                     </button>
+                    <button id="abilities-tablink" class="tablinks" onclick="openTab(event,'abilitiestab')">
+                        Abilities
+                    </button>
                     <button id="upgrades-tablink" class="tablinks" onclick="openTab(event,'upgradestab')">
                         Upgrades
                     </button>
@@ -235,12 +236,19 @@
                         
                     </div>
                 </div>
+                <div id="abilitiestab" class="tabcontent">
+                    <div id="emth-wrapper"><h1 class="m-0" id="event-modal-tab1-header">Abilities</h1></div>
+                    <div id="magnify-abilities-wrapper">
+
+                    </div>
+                </div>
                 <div id="upgradestab" class="tabcontent">
                     <div id="emth-wrapper"><h1 class="m-0" id="event-modal-tab1-header">Upgrades</h1></div>
                     <div id="magnify-upgrades-wrapper">
 
                     </div>
                 </div>
+                
             </div>
             
         </div>
@@ -271,14 +279,14 @@
         <div class="startmods" data-character="nephew">
             <h2 style="color:green;">Nephew</h2>
             <hr>
-            <p>Start with 2 regular spearmen, 300 health, 5 mana gain, and no upgrades.</p>
+            <p>Start with 2 regular spearmen, 200 health, 5 mana gain, and no upgrades.</p>
         </div>
         <div class="startmods" data-character="janjo">
             <h2 style="color:gray;">Janjo</h2>
             <hr>
             <p>Start with 2 .text-bold{random} cards and a .text-bold{random} relic. 100 health and 4.5 mana gain.</p>
         </div>
-        <div class="startmods" data-character="greg">
+        <div class="startmods" data-character="greg" class="hide">
             <h2 style="color:rgb(208, 113, 113);">Greg</h2>
             <hr>
             <p>You can go in debt in shops, start with golden shovel relic and a spearman with half health.</p>
@@ -303,71 +311,109 @@
                 PLAY
             </button>
         </div>
-        <p id="versiontext">v0.4 - the pivot</p>
+        <p id="versiontext">v0.5pre - Tetrafluoresce</p>
     </div>
     <div id="game" class="hide">
         <h2 id="battletitle">FIGHT AGAINST</h2>
-        <p id="p1">Player 1: 500 health</p>
-        <p id="p2">Player 2: 500 health</p>
-        <div id="battle-events">
+        <div id="battle-info">
+            <div id="battle-events">
 
-        </div>
-        <p id="battle-event"></p>
-        <h4 id="whichturn">YOUR TURN</h4>
-        <p id="battletext"></p>
-        <!--        <div>
-            <p id="curmode">Current Mode: Normal</p>
-            <select id="customoptions" class="hide">
-                <option value="">No Challenge</option>
-                <option value="industrial">Industrial Revolution</option>
-                <option value="flagship">Carrier Flagship</option>
-                <option value="decay">Decay</option>
-                <option value="interest">Interest</option>
-            </select>
-        </div>
-       
-        <button type="button" id="mode">Change Mode</button>-->
-        <h3>Your Cards</h3>
-        <div>
-            <button type="button" id="draw">Draw Card</button>&emsp;<button type="button" id="discard">Discard (1 left)</button>&emsp;<button type="button" id="endselect" class="hide">Clear Select</button>
-            <br><br>
-            <button type="button" id="togglecardmode">Toggle Card Mode (Current: Use)</button>
+            </div>
+            <p id="battle-event"></p>
+            <h4 id="whichturn">YOUR TURN</h4>
+            
+            <!--        <div>
+                <p id="curmode">Current Mode: Normal</p>
+                <select id="customoptions" class="hide">
+                    <option value="">No Challenge</option>
+                    <option value="industrial">Industrial Revolution</option>
+                    <option value="flagship">Carrier Flagship</option>
+                    <option value="decay">Decay</option>
+                    <option value="interest">Interest</option>
+                </select>
+            </div>
+        
+            <button type="button" id="mode">Change Mode</button>-->
+            
         </div>
         
-        <table id="cards">
-            <tr class="cardrow">
-                <td id="c1" class="card"></td>
-                <td id="c2" class="card"></td>
-                <td id="c3" class="card"></td>
-                <td id="c4" class="card"></td>
-                <td id="c5" class="card"></td>
-            </tr>
-            <tr class="cardrow">
-                <td id="c6" class="card"></td>
-                <td id="c7" class="card"></td>
-                <td id="c8" class="card"></td>
-                <td id="c9" class="card"></td>
-                <td id="c10" class="card"></td>
-            </tr>
-        </table>
-        <h3>Opponent Cards</h3>
-        <table id="oppcards">
-            <tr class="cardrow">
-                <td id="o1" class="card"></td>
-                <td id="o2" class="card"></td>
-                <td id="o3" class="card"></td>
-                <td id="o4" class="card"></td>
-                <td id="o5" class="card"></td>
-            </tr>
-            <tr class="cardrow">
-                <td id="o6" class="card"></td>
-                <td id="o7" class="card"></td>
-                <td id="o8" class="card"></td>
-                <td id="o9" class="card"></td>
-                <td id="o10" class="card"></td>
-            </tr>
-        </table>
-        <p id="text"></p>
+        <div id="player-div">
+            <div class="player-bar">
+                <span id="p1" class="player-name" style="display:inline;">>Player 1: 500 health</span>
+                <div class="health-container">
+                    <div class="health-bar" id="health-bar-p1">
+
+                    </div>
+                    <div class="health-text" id="health-text-p1"></div>
+                </div>
+                <div class="mana-display">
+                    <p id="mana-text-p1" class="mana-text"></p>
+
+                </div>
+                <div id="mod-display-p1" class="mod-display">
+
+                </div>
+            </div>
+            <h3>Your Cards</h3>
+            <div>
+                <p id="battletext"></p>
+                <button type="button" id="draw">Draw Card</button>&emsp;<button type="button" id="discard">Discard (1 left)</button>&emsp;<button type="button" id="endselect" class="hide">Clear Select</button>
+                <br><br>
+                <button type="button" id="togglecardmode">Toggle Card Mode (Current: Use)</button>
+            </div>
+            <table id="cards">
+                <tr class="cardrow">
+                    <td id="c1" class="card"></td>
+                    <td id="c2" class="card"></td>
+                    <td id="c3" class="card"></td>
+                    <td id="c4" class="card"></td>
+                    <td id="c5" class="card"></td>
+                </tr>
+                <tr class="cardrow">
+                    <td id="c6" class="card"></td>
+                    <td id="c7" class="card"></td>
+                    <td id="c8" class="card"></td>
+                    <td id="c9" class="card"></td>
+                    <td id="c10" class="card"></td>
+                </tr>
+            </table>
+        </div>
+        <div id="enemy-div">
+            <h3 style="margin:0;">Opponent Cards</h3>
+            <table id="oppcards">
+                <tr class="cardrow">
+                    <td id="o1" class="card"></td>
+                    <td id="o2" class="card"></td>
+                    <td id="o3" class="card"></td>
+                    <td id="o4" class="card"></td>
+                    <td id="o5" class="card"></td>
+                </tr>
+                <tr class="cardrow">
+                    <td id="o6" class="card"></td>
+                    <td id="o7" class="card"></td>
+                    <td id="o8" class="card"></td>
+                    <td id="o9" class="card"></td>
+                    <td id="o10" class="card"></td>
+                </tr>
+            </table>
+            <div class="player-bar" style="float:right;">
+                <span id="p2" class="player-name" style="display:inline;">>Player 1: 500 health</span>
+                <div class="health-container">
+                    <div class="health-bar" id="health-bar-p2">
+
+                    </div>
+                    <div class="health-text" id="health-text-p2"></div>
+                </div>
+                <div class="mana-display">
+                    <p id="mana-text-p2" class="mana-text"></p>
+
+                </div>
+                <div id="mod-display-p2" class="mod-display">
+
+                </div>
+            </div>
+        </div>
+        
         <button type="button" id="turn">End Turn</button>
     </div>
     <div id="ultrawrapper">
@@ -397,83 +443,71 @@
                 </button>
             </div>
             <div id="changelogtab" class="tabcontent">
-                <h1>Update v0.4 - the pivot</h1>
+                <h1>Update v0.5pre - Tetrafluoresce (SPREAD THE TRUTH) [2/1/2026]</h1>
                 <hr>
                 <div class="modal-content" id="modal-content">
                     <h3>Important Note</h3>
-                    <p>.text-quote{"The pivot is complete?"}</p>
-                    <h3>New Menu!</h3>
-                    <p>Menu has been changed slightly to make it more appealing!</p>
+                    <p>DO NOT FALL FOR THE LIES</p>
+                    <h3>New GUI!</h3>
+                    <p>Card limit uncapped! The inventory is now dynamic so you can have as many cards as you want, and for QOL those with wider screens can now see both player and opponent inventory.</p>
+                    <p>You can now select as many cards as you want! .text-bold{Some cards can attack multiple selected cards.}</p>
                     <h3>Unlocks</h3>
-                    <p>You can now unlock new items! At the end of a run, you will have to click the save unlocks button, which copies a bunch of text. Paste this somewhere safe. In the game's menu, there is a button at the bottom called load unlocks. This loads all the unlocks you have.</p>
-                    <h3>Characters</h3>
-                    <p>.text-large{.text-bold{Greg}} - New locked character</p>
+                    <p>Temporarily removed due to the fact that no one uses them.</p>
+                    <h3>Fast Track</h3>
+                    <p>Intended to be expanded on. You can now skip various locations like Deric's Dance Club.</p>
                     <h3>New Cards</h3>
                     <ul>
-                        <li>.text-purp{??? See for yourself.}</li>
-                        <li>Added Drawback back into the game, albeit MUCH, MUCH harder to get.</li>
-                        <li>Added Radiant Fists</li>
-                        <li>Added Fishing Rod</li>
-                        <li>Added Bloodstained Spear</li>
-                        <li>Bubblemancer art got redrawn</li>
-                        <li>More art for cards</li>
+                        <li>.text-bold{Sentinel Cards} - Cards that act as a character like Nephew, and many cards work around it. Also added 4 Cheese Dino related cards.</li>
+                        <li>Added Wrath</li>
+                        <li>Added Defensive Stance</li>
+                        <li>Added Enrage</li>
+                        <li>Added Shield</li>
+                        <li>Added Ash Core</li>
+                        <li>Added Rotten Glob</li>
                     </ul>
                     <h3>Removed Features</h3>
                     <ul>
-                        <li>Removed orb mix (replaced with healorb upgrade)</li>
+                        <li>Removed grandfather oak</li>
+                        <li>Removed Greg</li>
                     </ul>
                     <h3>New relics</h3>
                     <ul>
-                        <li>Added divine shield</li>
-                        <li>Reworked a few relics</li>
+                        <li>Reworked golden shovel</li>
                     </ul>
                     <h3>New Locations</h3>
                     <ul>
                         <li>A few locations added and deleted.</li>
                         <li>Added more special events.</li>
-                        <li>Added power deals, which can be used to gain advantages by giving up your power.</li>
-                        <li>Stage 1 Part 2a, .text-purp{Burnt Factory}, will begin construction.</li>
-                        <li>Stage 2, Coda, has been expanded. .text-blue{Feebole has now been added.}</li>
+                        <li>Added blessing events that can appear if you're a good person.</li>
+                        <li>Stage 1 Part 2a, .text-purp{Burnt Factory}, was slightly expanded.</li>
+                        <li>Stage 2a, Feebole Mines, is under construction.</li>
                     </ul>
                     <h3>Other Additions:</h3>
                     <ul>
-                        <li>Enemies can now discard.</li>
-                        <li>Made battle event text more dynamic, now allowing multiple events to occur.</li>
                         <li>Added a few changes to make mobile UI slightly more appealing.</li>
-                        <li>Enhanced cheat menu to make it easier for debugging.</li>
-                        <li>Added .text-bold{exhaust} cards, which can only be used once* per battle (*unless reloaded before use)</li>
-                        <li>.text-bold{COMPLETELY Overhauled} card effects, adding more customizability.</li>
-                        <li>Added on to the overhaul of special events, adding features for custom specials like heal or cost and special.id, which makes them more identifiable.</li>
-                        <li>Started adding special items that you can by.</li>
-                        <li>Added more .text-bold{emphasis} to important information in lore text to prevent skipping over info.</li>
-                        <li>Added new unlocks.</li>
                     </ul>
                     <h3>Balance Changes:</h3>
                     <ul>
-                        <li>Buffed Traffic Lord -> .text-positive{+1000 Aura, leveled up cards, new stop sign card}</li>
-                        <li>Nerfed Lord K -> .text-negative{Meteor Damage 50 -> 10-20}</li>
+                        <li>Nerfed a lot of upgrades to cost less and give less buffs.</li>
+                        <li>Nerfed Weakener -> .text-negative{Weaken Amount 10 -> 5}</li>
                         <li>Changed loot tables slightly</li>
-                        <li>Nerfed phaser .text-negative{Phase Chance 30% -> 20%}</li>
-                        <li>.text-positive{Buffed} some of the power events (e.g. Risk, Gain Power)</li>
-                        <li>Buffed many risk events to .text-positive{give items/coins}</li>
-                        <li>.text-positive{Buffed} Grass Lurker</li>
-                        <li>Removed unobtainable cards from appearing in fights</li>
+                        <li>Nerfed Ethereal Guardian .text-negative{Damage 60 -> 50}</li>
+                        <li>Nerfed Reaper .text-negative{Damage 50 -> 30}</li>
+                        <li>Nerfed Bubblemancer .text-negative{Mana Cost 2.5 -> 3}</li>
+                        <li>Buffed Hot Potato .text-positive{Mana Cost 1 -> 2}, .text-positive{Timer 4 -> 3}</li>
+                        <li>Nerfed Ninja .text-negative{Damage 30 -> 20}</li>
                     </ul>
                     <h3>Bug Fixes:</h3>
                     <ul>
-                        <li>Fixed cannoneer not working</li>
-                        <li>Fixed most special events not working from the special overhaul.</li>
-                        <li>Fixed Dance Club Spill adding .text-code{undefined} to your inventory</li>
-                        <li>Fixed reroll appearing unnecessarily in certain events.</li>
-                        <li>Fixed unobtainable cards being accessed during card swap/gain events</li>
-                        <li>Fixed sacrifice card events</li>
-                        <li>Fixed Janjo getting rarest relics instead of commonest relics</li>
-                        <li>Fixed Bubbly effect causing .text-code{NaN} hp</li>
-                        <li>Fixed addRelic command not increasing attributes.</li>
+                        <li>Fixed divine shield causing infinite health</li>
+                        <li>Fixed support cards not buffing the selected card</li>
+                        <li>Fixed exhaust cards being able to be used more than once</li>
+                        <li>Fixed Janjo being able to start with 2 healing cards</li>
                     </ul>
                     <h3>Next Update?</h3>
-                    <p>Complete Adding Stage 2 Part 3</p>
-                    <p>Change effects & modifiers to objects</p>
+                    <p>Complete Adding Feebole Mines & Burnt Factory</p>
+                    <p>Rework Greg</p>
+                    <p>Add rest of Cheese Dino & Nephew sentinel cards.</p>
                     <h3><s>Other Information:</s></h3>
                     <div class="tab tab-mini hide">
                         <button class="tablinks-mini tablinks" onclick="openMiniTab(event,'cardstab')">
@@ -547,7 +581,7 @@
                         <li>Exhaust/Battle Deck - The battle deck is different from your actual deck. During a battle, a variety of factors can change the deck available to you. Exhaust cards will remove themselves from the battle deck after use. If you reload before using one, it is possible to have multiple.</li>
                         <li>Relics - They give special effects like extra damage and health, or an upgrade for one specific card.</li>
                         <li>Enemy Modifiers - Some enemies have special abilities, like Lord K's .text-bold{.text-red{Meteor Strike}} and Traffic Lord's .text-bold{Turn Block}. As of current only a few are displayed.</li>
-                        <li>[UPCOMING] Card Modifiers - You can add modifiers to your cards like an .text-bold{Infernal Foil}, which makes it resistant to fire. Coming soon.</li>
+                        <li>Card Modifiers - You can add modifiers to your cards like an .text-bold{Infernal Foil}, which makes it resistant to fire. Coming soon.</li>
                     </ul>
                     <h3>What Else?</h3>
                     <p>Some cards have special mechanics, like soul keeper or solar prism. You will slowly discover these as you play. If you want to know every card's attributes, go to the changelog and scroll down. Have fun!</p>

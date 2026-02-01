@@ -18,10 +18,13 @@ var whichturn = byId("whichturn");
 var drawbtn = byId("draw");
 var discardbtn = byId("discard");
 var focused;
+var selectedCards = [];
 var turns = 0;
 var unselectbtn = byId("endselect");
 var eventText = byId("battle-event");
 var eventTextDisplayTimeout;
+var p1table = byId("cards");
+var p2table = byId("oppcards");
 // menu
 var playbtn = byId("play");
 var menuscreen = byId("menu");
@@ -72,6 +75,7 @@ var textfinished = false;
 var currenttext = "";
 var currenttextnum = 0;
 var rerolls = 0;
+var rerolled = false;
 var shopmult = 1;
 var shopmod = null;
 // new run vars
@@ -92,6 +96,7 @@ var Game = {
         coins: 20,
         startingmana: 10,
         mods: [],
+        effects: {},
         skills: [],
         // battlestats
         health: 300,
@@ -118,6 +123,7 @@ var Game = {
         deck: {},
         battledeck: {},
         mods: [],
+        effects: {},
     },
 };
 var turn = Game.turn;
@@ -176,7 +182,7 @@ var locationplacing = {
             stage1: {
                 name: "AdventureStart",
                 // change testfight to mysteryfight
-                set: ["home","roadtocoda","mysteryfight","owarpcenter","anyshops","mysteryfight2","janjovictory","mysteryloc","tallmart","mysteryloc2","behindtallmart"],
+                set: ["home","roadtocoda","mysteryfight","owarpcenter","anyshops","mysteryfight2","janjovictory","mysteryloc","tallmart","mysteryloc2","behindtallmart","floatingnewspaper"],
                 anyshops: ["cosmeticshop"],
                 mysteryloc: ["cloakedhuman","speedingcar","none"],
                 mysteryloc2: ["tallmartroof","suddenurge"],
@@ -184,26 +190,35 @@ var locationplacing = {
                 mysteryfight: ["andreasappear,andreasvictory","goldslimeappear,goldslimevictory","phaserwizardappear,phaserwizardvictory"],
                 mysteryfight2: ["tavern,taverngroupvictory","potato,potatovictory"]
             },
+            stage1a: {
+                name: "MarcoLabs",
+                set: ["hedges","outcastvillage"],
+            },
             stage2: {
                 name: "CityOutskirts",
-                set: ["roadtocoda3","danceclub","mysteryfight","mysteryloc","danceclub2","djneonvictory","danceclubbasement","mysteryloc2","power","mysteryloc3","danceclubexit","hotel","mysteryfight2","unclerictorappear","mysteryloc4"],
+                set: ["roadtocoda3","danceclub","mysteryfight","mysteryloc","danceclub2","djneonvictory","danceclubbasement","rottenskeleton","mysteryloc2","power","mysteryloc3","danceclubexit","hotel","beanfactory2"],
                 mysteryfight: ["helloitsmeappear,helloitsmevictory","danceclubsign,fakecoinsvictory"],
                 mysteryloc: ["beancandispenser","neonrobot","slotmachine","none"],
                 mysteryloc2: ["danceclubroof","danceclubspill"],
                 power: ["power_discard","power_mana"],
                 mysteryloc3: ["collectorshut","none"],
-                mysteryfight2: ["beanfactory,cheesedinovictory","beanfactory2"],
-                mysteryloc4: ["securityguard","shippingsector","tastetestingsector"],
             },
             stage2a: {
+                name: "BeanFactory",
+                set: ["mysteryfight","unclerictorappear","mysteryloc"],
+                mysteryfight: ["beanfactory,cheesedinovictory"],
+                mysteryloc: ["securityguard","shippingsector","tastetestingsector"],
+            },
+            stage2b: {
                 name: "BurntFactory",
-                set: ["burningfactory"],
+                set: ["burningfactory","dyinghuskappear","dyinghuskvictory","flamebean"],
             },
             stage3: {
                 name: "LordKSearch",
-                set: ["mysteryloc","roadtocoda4","mysteryfight","lordkarena","lordkvictory","roadtocoda5","roadtocoda6","mysteryloc2","trafficlordappear","trafficlordvictory"],
+                set: ["mysteryloc","roadtocoda4","cheesedinofan","mysteryfight","lordkarena","lordkvictory","roadtocoda5","roadtocoda6","blessing","forestlake","mysteryloc2","trafficlordappear","trafficlordvictory"],
                 mysteryloc: ["strangealtar","unclemanstatue","none"],
                 mysteryloc2: ["crowattack","cardtornado","none"],
+                blessing: ["blessing_buriedsavings","blessing_purity"],
                 mysteryfight: ["forest1,banditsvictory","leafo,leafovictory"/*,"forestclearing,forestcastle,wisespiritsvictory"*/,"forest1,banditsvictory","leafo,leafovictory","forestclearing,forestcastle,wisespiritsvictory","lostcave"],
             },
         },
@@ -213,7 +228,7 @@ var locationplacing = {
         stages: {
             stage1: {
                 name: "CodaCity",
-                set: ["coda","hotel2","jamodarcards","jamodarcards2","mysteryloc","madmechanicappear","madmechanicvictory","jamodarcards3","jamodarcardsroof","mysteryloc2","ancientlibrary","constructionsite","mysteryloc3","stoneguardianappear","stoneguardianvictory","pathnorth"],
+                set: ["coda","hotel2","cheesedinofan","jamodarcards","jamodarcards2","mysteryloc","madmechanicappear","madmechanicvictory","jamodarcards3","jamodarcardsroof","mysteryloc2","ancientlibrary","constructionsite","mysteryloc3","stoneguardianappear","stoneguardianvictory","pathnorth"],
                 // stoneguardian could possibly be mysteryfight
                 mysteryloc: ["jamodarcardsvendingmachine","jamodarcardsdealer"],
                 mysteryloc3: ["bridge","maskedpeople"],
@@ -226,7 +241,7 @@ var locationplacing = {
             },
             stage2: {
                 name: "FiloFields",
-                set: ["pathnorth2","filofields","mysteryfight","mysteryloc","filoriver","filocenter","filomeats","filodesert","redstarburstappear","redstarburstvictory","mysteryloc2","darkwaystone"],
+                set: ["pathnorth2","filofields","mysteryfight","cheesedinofan","mysteryloc","filoriver","filocenter","filomeats","filodesert","redstarburstappear","redstarburstvictory","mysteryloc2","darkwaystone"],
                 mysteryfight: ["grasslurker,grasslurkervictory"],
                 mysteryloc: ["strongwinds"],
                 mysteryloc2: ["crimsonpedestal","lostexplorer"],
@@ -241,9 +256,11 @@ var locationplacing = {
             },
             stage3a: {
                 name: "FeeboleMines",
+                set: ["zeend"],
             },
             stage3b: {
-                name: "MysticForest"
+                name: "MysticForest",
+                set: ["zeend"],
             },
         },
     },
@@ -362,6 +379,20 @@ function nextLoc() {
                 locationsarr[curlocationindex] = randItem(locationplacing[curlocationstage].stages['stage'+curlocationpart].power)
             }
         }
+        if (locationsarr[curlocationindex] == "blessing") {
+            if (!hasItem("p1","blessing",1)) {
+                curlocationindex++;
+            } else {
+                locationsarr[curlocationindex] = randItem(locationplacing[curlocationstage].stages['stage'+curlocationpart].blessing)
+            }
+        }
+        if (locationsarr[curlocationindex] == "cheesedinofan") {
+            if (!arrHas(Object.keys(p1.deck),"sentinel_cheesedino")) {
+                curlocationindex++;
+            } else {
+                locationsarr[curlocationindex] = "cheesedinofan";
+            }
+        }
         curlocation = locations[locationsarr[curlocationindex]];
     } else {
         if (!tryAccess(locationplacing[curlocationstage].stages,"stage"+(curlocationpart+1))) {
@@ -414,7 +445,7 @@ function setLoc(type,data) {
         locationsarr = [];
         curlocationindex = 0;*/
         // For 'addpart', data[0] is the curlocation index, and data[1] is the part
-        let index = locationsarr.indexOf(data[0]);
+        let index = data[0];
         data[1] = randItem(data[1]);
         let temparr = [];
         let zestage = locationplacing[curlocationstage].stages["stage"+data[1]];
@@ -454,8 +485,12 @@ function setLoc(type,data) {
     }
     // For :addloc, data[0] is the index of the curlocation, and data[1] is the location to be added. 
     if (type == "addloc") {
-        let index = locationsarr.indexOf(data[0]);
+        let index = data[0];
         locationsarr = locationsarr.toSpliced(index+1,0,randItem(data[1]));
+    }
+    if (type == "setloc") {
+        let index = data[0];
+        locationsarr = locationsarr.toSpliced(index,(locationsarr.indexOf(data[1],index)-index)-1);
     }
     
 }
@@ -492,9 +527,15 @@ function changePropertiesByQuery(obj,query) {
     }
     return obj;
 }
+function changeAttribute(obj,attribute,func) {
+    obj = structuredClone(obj);
+    obj[attribute] = func(obj[attribute]);
+    return obj;
+}
 // ENEMY DECK CREATION
 for (let k =0; k < Object.keys(enemies).length; k++) {
     let zeopp = enemies[Object.keys(enemies)[k]];
+    zeopp.maxhealth = zeopp.health;
     for (let i = 0; i<zeopp.simpledeck.length; i++) {
         let query = zeopp.simpledeck[i];
         let cardName = query.split("?")[0];
@@ -618,6 +659,7 @@ function magnify(card) {
     displayCard(byId("magnify-overview-display"),card);
     byId("magnify-name").innerHTML = card.formal;
     byId("magnify-desc").innerHTML = card.desc;
+    byId("magnify-desc").innerHTML += `<br>${tryAccess(card,"advdesc","")}`;
     byId("magnify-stats").innerHTML = "";
     Object.keys(card).forEach(function (key) {
         let val = card[key];
@@ -631,51 +673,73 @@ function magnify(card) {
         }
         
     });
-    let cardUpgradesList = card.upgrades;
-    console.log(cardUpgradesList);
-    clearChildren(byId("magnify-upgrades-wrapper"));
-    let advdesc = document.createElement("h4");
-    advdesc.innerHTML = tryAccess(card,"advdesc","");
-    byId("magnify-upgrades-wrapper").appendChild(advdesc);
-    for (let i =0; i < Object.keys(cardUpgradesList).length; i++) {
-        let cardUpgrade = cardUpgradesList[i+1];
-        let upgradeDiv = document.createElement("div");
+    if (Object.hasOwn(card,"upgrades")) {
+        let cardUpgradesList = card.upgrades;
+        console.log(cardUpgradesList);
+        clearChildren(byId("magnify-upgrades-wrapper"));
+        byId('upgrades-tablink').classList.remove("hide");
+        for (let i =0; i < Object.keys(cardUpgradesList).length; i++) {
+            let cardUpgrade = cardUpgradesList[i+1];
+            let upgradeDiv = document.createElement("div");
+            let h2 = document.createElement("h2");
+            let h4 = document.createElement("h4");
+            let h4a = document.createElement("h4");
+            let p = document.createElement("p");
+            if (card.level > i) {
+                h2.style.color = "limegreen";
+                h2.style.fontWeight = "bolder";
+            }
+            h2.innerHTML = `Level ${i+1}: ${tryAccess(cardUpgrade,"name","")}`;
+            h4.innerHTML = cardUpgrade.desc;
+            h4a.innerHTML = "Cost: "+cardUpgrade.cost;
+            for (let j = 0; j <cardUpgrade.stats.length;j++) {
+                let stat = cardUpgrade.stats[j];
+                let parity;
+                if (stat[1] < 0) {
+                    parity = "";
+                } else {
+                    parity = "+";
+                }
+                let key = stat[0];
+                let keyindex = keynames.indexOf(key);
+                if (keyindex != -1) {
+                    let formalkeyname = keyformal[keyindex];
+                    if (key != "funnyname" && key != "img") {
+                        p.innerHTML += formalkeyname+`-> ${parity}`+stat[1]+"<br>";
+                    }
+                    // use val
+                }
+            }
+            upgradeDiv.appendChild(h2);
+            upgradeDiv.appendChild(h4);
+            upgradeDiv.appendChild(h4a);
+            upgradeDiv.appendChild(p);
+            console.log(upgradeDiv.innerHTML);
+            byId("magnify-upgrades-wrapper").appendChild(upgradeDiv);
+        }
+    } else {
+        byId('upgrades-tablink').classList.add("hide");
+    }
+    if (Object.hasOwn(card,"ability")) {
+        byId('abilities-tablink').classList.remove("hide");
+        let cardAbility = card.ability;
+        let abilityDiv = document.createElement("div");
         let h2 = document.createElement("h2");
         let h4 = document.createElement("h4");
         let h4a = document.createElement("h4");
         let p = document.createElement("p");
-        if (card.level > i) {
-            h2.style.color = "limegreen";
-            h2.style.fontWeight = "bolder";
-        }
-        h2.innerHTML = `Level ${i+1}: ${tryAccess(cardUpgrade,"name","")}`;
-        h4.innerHTML = cardUpgrade.desc;
-        h4a.innerHTML = "Cost: "+cardUpgrade.cost;
-        for (let j = 0; j <cardUpgrade.stats.length;j++) {
-            let stat = cardUpgrade.stats[j];
-            let parity;
-            if (stat[1] < 0) {
-                parity = "";
-            } else {
-                parity = "+";
-            }
-            let key = stat[0];
-            let keyindex = keynames.indexOf(key);
-            if (keyindex != -1) {
-                let formalkeyname = keyformal[keyindex];
-                if (key != "funnyname" && key != "img") {
-                    p.innerHTML += formalkeyname+`-> ${parity}`+stat[1]+"<br>";
-                }
-                // use val
-            }
-        }
-        upgradeDiv.appendChild(h2);
-        upgradeDiv.appendChild(h4);
-        upgradeDiv.appendChild(h4a);
-        upgradeDiv.appendChild(p);
-        console.log(upgradeDiv.innerHTML);
-        byId("magnify-upgrades-wrapper").appendChild(upgradeDiv);
+        h2.innerHTML = `Ability: ${tryAccess(cardAbility,"formal","")}`;
+        h4.innerHTML = cardAbility.desc;
+        h4a.innerHTML = "Charge Requirement: "+cardAbility.chargeuse;
+        abilityDiv.appendChild(h2);
+        abilityDiv.appendChild(h4);
+        abilityDiv.appendChild(h4a);
+        abilityDiv.appendChild(p);
+        byId("magnify-abilities-wrapper").appendChild(abilityDiv);
+    } else {
+        byId('abilities-tablink').classList.add("hide");
     }
+   
 }
 for (let i =0; i < closeBtn.length; i++) {
     let elem = closeBtn[i];
@@ -868,7 +932,15 @@ function reload() {
         }
     }
     p1.drawarr = sample(Object.keys(p1.battledeck),Object.keys(p1.battledeck).length);
-    // EXTRA ARR, may be added later and removed in hard mode
+    do {
+        let chosen = getFirstWithValue(objectToArray(p1.battledeck),"exhaust",true,true);
+        if (chosen) {
+            delete p1.battledeck[chosen.source];
+        }
+        
+    } while (getFirstWithValue(objectToArray(p1.battledeck),"exhaust",true,true) != undefined);
+    p1.queuearr = sample(Object.keys(p1.battledeck),Object.keys(p1.battledeck).length);
+    // gets a shuffled version of player deck
     //let extraarr = sample(Object.keys(p1.deck),Math.min(Math.round(Object.keys(p1.deck).length/2),1));
     //p1.drawarr.concat(extraarr);
     p1.drawarrindex = 0;
@@ -924,7 +996,9 @@ function addEffect(card,effectname,attr,u=false,uattr={s:1,t:1}) {
     if (Object.hasOwn(card.effects,effectname) && u == true) {
         let effect = card.effects[effectname];
         for (let attr in uattr) {
+            
             let val = uattr[attr];
+            console.log(val,uattr[attr]);
             if (typeof val == "number") {
                 effect[attr] += val;
             } else {
@@ -939,6 +1013,11 @@ function addEffect(card,effectname,attr,u=false,uattr={s:1,t:1}) {
         // by default, the attr goes like this: effect: {attr: {s: number, t: number}}
     }
     return card;
+}
+function addPlayerEffect(player,effectname,attr) {
+    let name = distinctName(Object.keys(Game[player].effects),effectname);
+    Game[player].effects[name] = structuredClone(player_effects[effectname]);
+    Game[player].effects[name].attr = attr; 
 }
 function addMod(player,mod,attr) {
     if (arrHas(Game[player].mods,mod)) {
@@ -1023,17 +1102,95 @@ for (let i = 0; i < Object.keys(enemies).length;i++) {
     img.height = "160";
     byId("cardstab").appendChild(img);*/
 }
+function showStats(player) {
+    let healthBar = byId("health-bar-"+player);
+    healthBar.style.width = Game[player].health/Game[player].maxhealth*100 +"px";
+    byId("health-text-"+player).innerHTML = Game[player].health + " / " + Game[player].maxhealth;
+    let manaText = byId("mana-text-"+player);
+    manaText.innerHTML = Game[player].mana;
+    let modDisplay = byId("mod-display-"+player);
+    modDisplay.innerHTML = "";
+    
+    if (Game[player].mods.length > 0) {
+        for (let i =0; i < Game[player].mods.length; i++) {
+            let mod = Game[player].mods[i];
+            let flat = formateffect("FlatEffect",mod);
+            let attr = cleanseModifier("Norm",mod);
+            if (arrHas(Object.keys(modifiers),flat.toLowerCase())) {
+                let zemod = modifiers[arrFirst(Object.keys(modifiers),flat.toLowerCase())];
+                modDisplay.innerHTML += ` <span class='tooltipholder'><img class='ico' src='img/modifiers/${zemod.img}'/><span class='tooltip'>${zemod.formal}&emsp;<img class='ico' src='img/modifiers/${zemod.img}'/><br><span class='text-mini'>${zemod.desc}<br>Mod Stats:${attr}</span></span></span>`;
+            }
+        }
+        
+    }
+    Object.keys(Game[player].effects).forEach((key) => {
+        let effect = Game[player].effects[key];
+        let attr = effect.attr;
+        let attr_str = "";
+        Object.keys(attr).forEach((key) => {
+            attr_str += key+": "+attr[key]+"; ";
+        });
+        modDisplay.innerHTML += ` <span class='tooltipholder'><img class='ico' src='img/player_effects/${effect.img}'/><span class='tooltip'>${effect.formal}&emsp;<img class='ico' src='img/player_effects/${effect.img}'/><br><span class='text-mini'>${effect.desc}<br>EFfect Stats:${attr_str}</span></span></span>`;
+    });
+}
+function getPosition(elem) {
+    if (elem == null || elem == undefined) {
+        return false;
+    }
+    let rect = elem.getBoundingClientRect();
+    return [rect.left,rect.top];
+}
+/**
+ * Displays a small text indicator at given pos. Can be found by using elem.x and elem.y
+ * @param {[x,y]} pos The position as an array [x,y]
+ * @param {String} text The text displayed
+ * @param {String} type The type of design
+ */
+function indicators(pos,text,type="default") {
+    if (!pos) {
+        return false;
+    }
+    pos = [pos[0]+70,pos[1]];
+    let elem = document.createElement("div");
+    elem.className = "indicator";
+    elem.style.fontWeight = "bold";
+    if (type == "damage") {
+        elem.style.color = "red";
+        elem.style.webkitTextStroke = "0.3px maroon";
+    }
+    if (type == "heal") {
+        elem.style.color = "limegreen";
+        elem.style.webkitTextStroke = "0.3px green";
+    }
+    if (type == "mana") {
+        elem.style.color = "cyan";
+        elem.style.webkitTextStroke = "0.3px blue";
+    }
+    elem.innerHTML = text;
+    elem.style.setProperty("--x",`${pos[0]}px`);
+    elem.style.setProperty("--y",`${pos[1]}px`);
+    document.body.appendChild(elem);
+    elem.addEventListener("animationend", () => elem.remove(), { once: true });
+}
 function displayCard(elem,card) {
     elem.style.width = "140px";
     elem.style.height = "160px";
     if (window.matchMedia("(max-width:950px)").matches) {
         elem.style.width = "126px";
-        console.log(elem.style.width);
         elem.style.height = "144px";
+    }
+    if (elem.classList.contains("card")) {
+        elem.style.width = "126px";
+        elem.style.height = "144px";
+        if (window.matchMedia("(max-with:950px)").matches) {
+            elem.style.width = "119px";
+            elem.style.height = "136px";
+        }
     }
     let id = elem.getAttribute("id");
     if (card != null && card != undefined) {
         elem.innerHTML = "<span class='title'>"+card.formal+":</span><br>"+card.hp+" HP | ";
+        let statstr = "";
         if (Object.hasOwn(card,"timer")) {
             elem.innerHTML += card.timer+" TIME LEFT | ";
         }
@@ -1046,7 +1203,17 @@ function displayCard(elem,card) {
         if (Object.hasOwn(card,"coolleft")) {
             if ((Object.hasOwn(card,"uses") && card.uses != -1) || Object.hasOwn(card,"timer")) {
             } else {
-                elem.innerHTML += card.coolleft+" CD | ";
+                if (tryAccess(card,"activated") || tryAccess(card,"activating")) {
+                    if (tryAccess(card,"activated")) {
+                        elem.innerHTML += "ACTIVATED! | ";
+                    }
+                    if (tryAccess(card,"activating")) {
+                        elem.innerHTML += "ACTIVATING.. | ";
+                    }
+                } else {
+                    elem.innerHTML += card.coolleft+" CD | ";
+                }
+                
             }
             
         }
@@ -1061,6 +1228,12 @@ function displayCard(elem,card) {
         }
         if (Object.hasOwn(card,"storedmana")) {
             elem.innerHTML += card.storedmana+" STORED MANA | ";
+        }
+        if (Object.hasOwn(card,"charge")) {
+            elem.innerHTML += card.charge+" CHARGE | ";
+        }
+        if (Object.hasOwn(card,"ability") && Object.hasOwn(card.ability,"chargeuse")) {
+            elem.innerHTML += card.ability.chargeuse+" CU | ";
         }
         if (Object.hasOwn(card,"manause")) {
             elem.innerHTML += card.manause+" MU";
@@ -1089,12 +1262,8 @@ function displayCard(elem,card) {
         imgwrapper.style.position = "absolute";
         imgwrapper.style.top = "0";
         imgwrapper.style.left = "0";
-        imgwrapper.style.width = "140px";
-        imgwrapper.style.height = "160px";
-        if (window.matchMedia("(max-width:950px)").matches) {
-            imgwrapper.style.width = "126px";
-            imgwrapper.style.height = "144px";
-        }
+        imgwrapper.style.width = elem.style.width;
+        imgwrapper.style.height = elem.style.height;
         imgwrapper.style.zIndex = "-100";
         imgwrapper.style.opacity = "0.8";
         imgwrapper.alt = "";
@@ -1390,7 +1559,7 @@ function addItem(player,item,attr) {
  * @param {*} attr Item attributes (to remove)
  */
 function removeItem(player,item,attr) {
-    if (tryAccess(player.items,item) != false) {
+    if (tryAccess(Game[player].items,item) != false) {
         if (Array.isArray(attr) == false) {
             Game[player].items[item].attr -= attr;
             if (Game[player].items[item].attr <= 0) {
@@ -1423,6 +1592,20 @@ function hasItem(player,item,attr) {
             }
             return true;
         }
+    }
+}
+function distinctName(names,name) {
+    if (names.includes(name)) {
+        let i2 = 0;
+        do {
+            i2++;
+        } while (i2 <1000 && names.includes(name));
+        
+        if (names.includes(name+i2) == false) {
+            return name+i2;
+        }
+    } else {
+        return name;
     }
 }
 /**
@@ -1495,16 +1678,27 @@ function drawCard(player,specific = false,choice = null,otherargs = ["None"]) {
     let table = "inventory"; // by default add to inventory, but add to deck if argument is given
     if (otherargs.includes("addToDeck")) {
         table = "deck";
+        
+        if (((otherargs.includes("setcard") && choice.type == "Sentinel") || (!otherargs.includes("setcard") && cards[choice].type == "Sentinel")) && getFirstWithValue(objectToArray(p1.deck),"type","Sentinel") != null) {
+            return false;
+        }
     } 
-    if (Object.keys(Game[player][table]).length >= 10) { // prevent overflow of cards (no more than 10)
+    if (otherargs.includes("addToBattleDeck")) {
+        table = "battledeck";
+    } 
+    /*if (Object.keys(Game[player][table]).length >= 10) { // prevent overflow of cards (no more than 10)
         return "Too many cards!";
+    }*/
+    if (otherargs[0] == "None" && specific == false && Object.keys(Game[player].battledeck).length < 1) {
+        return;
     }
-
     chosenkey = randKey(Game[player].battledeck); // gets random key from player's deck andadds it to the deck
+    
     if (otherargs[0] == "None" && player == "p1") {
         chosenkey = p1.deck[p1.drawarr[p1.drawarrindex]];
         chosenkey.source = p1.drawarr[p1.drawarrindex]; // original card name
         p1.drawarrindex++;
+        console.log(p1.drawarrindex);
         if (p1.drawarrindex == p1.drawarr.length) {
             reload();
         } else {
@@ -1514,8 +1708,6 @@ function drawCard(player,specific = false,choice = null,otherargs = ["None"]) {
     }
     if (otherargs.includes("addToDeck")) { // if addToDeck is true, chooses a random one from the shop
         chosenkey = randKey(shopcards);
-
-        
     }
     if (specific == true) { // if specific is true, adds the given card
         chosenkey = cards[choice];
@@ -1550,7 +1742,7 @@ function drawCard(player,specific = false,choice = null,otherargs = ["None"]) {
         if (Object.hasOwn(Game[player][table],key.name+i2) == false) {
             Game[player][table][key.name+i2] = key;
             Game[player].inventoryorder.push(key.name+i2);
-            if (table == "deck") {
+            if (table == "deck" || table == "battledeck") {
                 Game[player][table][key.name+i2].source = key.name+i2;
             }
             if (table == "inventory") {
@@ -1560,7 +1752,7 @@ function drawCard(player,specific = false,choice = null,otherargs = ["None"]) {
         }
     } else {
         Game[player][table][key.name] = key;
-        if (table == "deck") {
+        if (table == "deck" || table == "battledeck") {
             Game[player][table][key.name].source = key.name;
         }
         if (table == "inventory") {
@@ -1784,21 +1976,14 @@ function update(reset = null) {
     p1.inventoryorder = Object.keys(p1.inventory);
     p2.inventoryorder = Object.keys(p2.inventory);
 
+    showStats("p1");
+    showStats("p2");
+
     // MAIN
     battletitle.innerHTML = "Fight Against "+p2.formal+" "+deathmode;
-    p1txt.innerHTML = "You: "+p1.health+" Health | "+p1.mana+" Mana";
-    p2txt.innerHTML = p2.formal+": "+p2.health+" Health | "+p2.mana+" Mana | AI MODE "+aimode+" (for testing) |";
-    if (p2.mods.length > 0) {
-        for (let i =0; i < p2.mods.length; i++) {
-            let mod = p2.mods[i];
-            let flat = formateffect("FlatEffect",mod);
-            let attr = cleanseModifier("Norm",mod);
-            if (arrHas(Object.keys(modifiers),flat.toLowerCase())) {
-                let zemod = modifiers[arrFirst(Object.keys(modifiers),flat.toLowerCase())];
-                p2txt.innerHTML += ` <span class='tooltipholder'><img class='ico' src='img/modifiers/${zemod.img}'/><span class='tooltip'>${zemod.formal}&emsp;<img class='ico' src='img/modifiers/${zemod.img}'/><br><span class='text-mini'>${zemod.desc}<br>Mod Stats:${attr}</span></span></span>`;
-            }
-        }
-    }
+    p1txt.innerHTML = "You: ";
+    p2txt.innerHTML = p2.formal+": "; /*p2.formal+": "+p2.health+" Health | "+p2.mana+" Mana | AI MODE "+aimode+" (for testing) |";*/
+    
     discardbtn.innerHTML = "Discard ("+p1.discards+" left)";
     if (turn == 1) {
         whichturn.innerHTML = "YOUR TURN";
@@ -1829,7 +2014,63 @@ function update(reset = null) {
         whichturn.innerHTML = "<a href='.'>PLAY AGAIN</a>";
         throw new Error('GAME ENDED');
     }*/
+    // SHOW ALL CARDS IN INV
+    p1table.innerHTML = "";
+    for (let i =0; i < Math.ceil(p1.inventoryorder.length); i++) {
+        let td = document.createElement("div");
+        td.classList.add("card");
+        let card = p1.inventory[p1.inventoryorder[i]];
+        td.id = "c"+(i+1);
+        
+        p1table.appendChild(td);   
+        if (selectedCards.includes(td.id)) {
+            td.style.border = "3px solid blue";
+        } else {
+            unborder(td.id);
+        }
+        /*let row = document.createElement("tr");
+        row.classList.add("cardrow");
+        p1table.appendChild(row);
+        for (let j =0; j < 4; j++) {
+            let curindex = (i*4)+j;
+            if (curindex >= p1.inventoryorder.length) {
+                break;
+            }
+            let td = document.createElement("td");
+            td.classList.add("card");
+            let card = p1.inventory[p1.inventoryorder[curindex]];
+            td.id = "c"+(curindex+1);
+            row.appendChild(td);   
+        }*/
+    }
+    p2table.innerHTML = "";
+    for (let i =0; i < Math.ceil(p2.inventoryorder.length); i++) {
+        let td = document.createElement("div");
+        td.classList.add("card");
+        let card = p2.inventory[p2.inventoryorder[i]];
+        td.id = "o"+(i+1);
+        
+        p2table.appendChild(td);   
+        if (selectedCards.includes(td.id)) {
+            td.style.border = "3px solid blue";
+        } else {
+            unborder(td.id);
+        }
+    }
+    selectedCards = selectedCards.filter((x) => byId(x));
     Array.from(document.getElementsByClassName("card")).forEach(function(element) {
+        element.addEventListener('click', function() {
+            if (turn == 1) {
+                if (cardmode == 1) {
+                    useCard(element);
+                }
+                if (cardmode == 2) {
+                    selectCard(element);
+                }
+                
+            }
+        
+        });
         let card = element;
         let id = element.getAttribute("id");
         let index;
@@ -1985,6 +2226,7 @@ function resetBattleUI(){
 }
 function startBattle(enemy) {
     Game.p2 = {};
+    deathmode = "";
     let zeopp = enemies[enemy];
     turns = 0;
     p1.mods = [];
@@ -1994,6 +2236,7 @@ function startBattle(enemy) {
     ultrawrapimg.src = "img/background/"+zeopp.fightimg;
     assign(Game.p2,zeopp);
     Game.p2.inventoryorder = [];
+    Game.p2.effects = {};
     if (!tryAccess(Game.p2,"skills")) {
         Game.p2.skills = [];
     }
@@ -2002,6 +2245,12 @@ function startBattle(enemy) {
     reload();
     reloading = false;
     battletext.innerHTML = "Next Card: "+p1.drawarr[p1.drawarrindex];
+
+    objectToArray(p1.deck).forEach((card) => {
+        if (card.name == "sentinel_nephew") {
+            card.charge += 1;
+        }
+    });
 
     for (let i = 0; i < 3; i++) {
         drawCard("p1",false,null,"Start");
@@ -2065,6 +2314,7 @@ function startBattle(enemy) {
 function endBattle(outcome) {
     ultrawrapimg.src = "";
     p1.drawarr = [];
+    p1.queuearr = [];
     p1.drawarrindex = 0;
     // 1 == win | 2== lose
     if (outcome == 1) {
@@ -2157,12 +2407,36 @@ for (let i = 0; i < 3; i++) {
         }
     }
 */
-function firstOpp(player) {
+/**
+ * @param {Object} card
+ * @param {String} intention
+ * @returns {Boolean} Whether or not the card is targetable based on the intended action.
+ */
+function targetable(card,intention) {
+    let conditional = true;
+    if (intention == "Attack" && Object.hasOwn(card.effects,"camouflaged")) {
+        conditional = false;
+    }
+    /*if (card.type == "Sentinel") {
+        conditional = false;
+    }*/
+    return conditional;
+}
+/**
+ * Gets the first opponent card
+ * @param {"p1"|"p2"} player Opponent to analyze
+ * @param {Integer} startingIndex The starting point to analyze
+ * @returns The first card in opponent's inventory starting from card startingInddex
+ */
+function firstOpp(player,startingIndex=0) {
     let plr = Game[player];
     if (Object.keys(plr.inventory).length > 0) {
         let chosen;
-        for (let i = 0; i < Object.keys(plr.inventory).length; i++) {
-            if (tryAccess(plr.inventory[plr.inventoryorder[i]]) == false) {
+        for (let i = startingIndex; i < Object.keys(plr.inventory).length; i++) {
+            let conditional = true;
+            let curcard = plr.inventory[Object.keys(plr.inventory)[i]];
+            conditional = targetable(curcard,"Attack");
+            if (conditional) {
                 chosen = Object.keys(plr.inventory)[i];
                 break;
             }
@@ -2220,14 +2494,11 @@ function turnover(player) {
         let tries = 0;
         do {
             tries += 1;
-            let cardToDraw = randItem(Object.keys(p1.battledeck));
-            let chosen = p1.deck[cardToDraw];
-            if (arrHas(p1.inventoryorder,cardToDraw)) {
-                if (tryAccess(chosen,"exhaust") == true) {
-                    continue;
-                }
+            p1.drawarr.push(p1.queuearr[0]);
+            p1.queuearr.shift();
+            if (p1.queuearr.length < 1) {
+                p1.queuearr = sample(Object.keys(p1.battledeck),Object.keys(p1.battledeck).length);
             }
-            p1.drawarr.push(randItem(Object.keys(p1.battledeck)));
             addSuccess = true;
         } while (addSuccess == false && tries <= 20);
         
@@ -2410,11 +2681,15 @@ function turnover(player) {
         plr.mana -= plr.managain;
         plr.mana += Math.round((randNum(plr.relics.gamblersdice.attr[0], plr.relics.gamblersdice.attr[1])/100)*plr.managain);
     }
+    // HANDLE EFFECTS
     for (let i = 0; i < Object.keys(plr.inventory).length; i++) {
         let zecard = plr.inventory[Object.keys(plr.inventory)[i]];
         if (Object.hasOwn(zecard,"coolleft") && zecard.coolleft != 0) {
             zecard.coolleft -= 1;
-            
+        }
+        if (tryAccess(zecard,"activating")) {
+            zecard.activating = false;
+            zecard.activated = true;
         }
         if ((currentmode == "Cataclysm" || (currentmode == "Custom" && customtype == "decay")) && player == "p1") {
             zecard.hp -= 20;
@@ -2459,7 +2734,9 @@ function turnover(player) {
                 attr.s -= 4; 
             }
             if (effect == "fear") {
-                zecard.coolleft += 1;
+                if (Object.hasOwn(zecard,"coolleft")) {
+                    zecard.coolleft += attr.s;
+                }
                 if (Object.hasOwn(zecard,"atk")) {
                     zecard.atk -= 10;
                 }
@@ -2484,9 +2761,21 @@ function turnover(player) {
                 attr.s -= 1;
             }
             
-            if (attr.t <= 1) {
+            if (attr.t <= 1 || attr.s <= 0) {
                 if (effect == "death") {
                     delete plr.inventory[Object.keys(plr.inventory)[i]];
+                    continue;
+                }
+                if (effect == "marked") {
+                    delete plr.inventory[Object.keys(plr.inventory)[i]];
+                    plr.health -= 100;
+                    if (Object.keys(plr.inventory)[i]) {
+                        delete plr.inventory[Object.keys(plr.inventory)[i]];
+                    }
+                    if (Object.keys(plr.inventory)[i-2]) {
+                        delete plr.inventory[Object.keys(plr.inventory)[i-2]];
+                    }
+                    
                     continue;
                 }
                 delete zecard.effects[effect];
@@ -2548,6 +2837,18 @@ function turnover(player) {
             
         }
     }
+    // HANDLE PLAYER EFFECTS
+    Object.keys(plr.effects).forEach((key) => {
+        let effect = plr.effects[key];
+        effect.attr.time -= 1;
+        if (effect.attr.time <= 0) {
+            delete plr.effects[key];
+        } else {
+            if (effect.name == "block") {
+                effect.attr.block -= effect.attr.decay;
+            }
+        }
+    });
     if (plr.name == "trafficlord" && randNum(1,6) == 6) {
         p1.mana -= 5;
         if (p1.mana < 0){
@@ -2559,9 +2860,6 @@ function turnover(player) {
 }
 function unborder(id) {
     let zeelement = document.getElementById(id);
-    if (zeelement == focused) {
-        focused = null;
-    }
     zeelement.style.border = "1px solid black";
     zeelement.style.backgroundColor = null;
 }
@@ -2646,7 +2944,7 @@ function oppAttack() {
     return chosencard.manause;
 }
 function oppDraw() {
-    if (Object.keys(p2.inventory).length < 10) {
+    if (Object.keys(p2.inventory).length < 10 && Object.keys(p2.battledeck).length > 0) {
         drawCard("p2");
         if (tryAccess(p2,"aitype") == "super-buff" && p2.inventory[Object.keys(p2.inventory)[Object.keys(p2.inventory).length - 1]].type == "Healing" && randNum(1,3) == 1) {
             update();
@@ -2737,7 +3035,7 @@ function oppChoice(start) {
         }
         if (aimode == 1) {
             // 1, which is default, draws when there is a small inventory. if not, it will either attack or draw.
-            if (Object.keys(p2.inventory).length < 2) {
+            if (Object.keys(p2.inventory).length < 2 && Object.keys(p2.battledeck).length > 0) {
                 result = oppDraw();
                 choice -= 1;
             } else {
@@ -2745,7 +3043,12 @@ function oppChoice(start) {
                 if (feeling1 >= 2 && Object.keys(p2.inventory).length > 0) {
                     result = oppAttack();
                 } else {
-                    result = oppDraw();
+                    if (Object.keys(p2.battledeck).length > 0) {
+                        result = oppDraw();
+                    } else {
+                        result = oppAttack();
+                    }
+                    
                 }
             }
         }
@@ -2753,7 +3056,7 @@ function oppChoice(start) {
             let feeling1 = randNum(1,5);
             if (feeling1 <= 2) {
                 let feeling2 = randNum(1,3);
-                if (Object.keys(p2.inventory).length < 2 || feeling2 == 1) {
+                if (Object.keys(p2.inventory).length < 2 || feeling2 == 1 && Object.keys(p2.battledeck).length > 0) {
                     result = oppDraw();
                     choice -= 1;
                 } else {
@@ -2767,13 +3070,18 @@ function oppChoice(start) {
             if (feeling1 > 1) {
                 result = oppAttack();
             } else {
-                result = oppDraw();
+                if (Object.keys(p2.battledeck).length > 0) {
+                    result = oppDraw();
+                } else {
+                    oppAttack();
+                }
+                
             }
         }
         if (aimode == 4) {
             // STOCK UP
             let feeling1 = randNum(1,4);
-            if (feeling1 > 1) {
+            if (feeling1 > 1 && Object.keys(p2.battledeck).length > 0) {
                 result = oppDraw();
                 if (randNum(1,2) == 1) {
                     if (randNum(1,3) == 1) {
@@ -2896,6 +3204,15 @@ function oppTurn() {
     update();
 }*/
 /**
+ * Handles the process of killing a card.
+ * @param {*} card 
+ * @param {*} stropp 
+ * @param {*} strmain 
+ */
+function killCard(card,stropp,strmain) {
+
+}
+/**
  * 
  * @param {Card} card The card that deals damage
  * @param {Card} attacked The card that is attacked
@@ -2926,18 +3243,86 @@ function damageCard(card,attacked,damage,stropp,strmain) {
     if (attacked.name == "rottenglob" && Object.hasOwn(card.effects,"poison")) {
         attacked.hp += damage*2;
     }
-    if (tryAccess(Game,"stropp") != false && (arrHas(opponent.inventoryorder,"etherealguardian") || arrHas(opponent.inventoryorder,"juggernaut")) && Object.keys(tryAccess(opponent,"relics",{})).includes("divineshield")) {
-        let chosen = arrFirst(opponent.inventoryorder,"etherealguardian")
-        if (chosen == null) {
-            chosen = arrFirst(opponent.inventoryorder,"juggernaut")
+    if (tryAccess(Game,stropp) != false && (arrHas(opponent.inventoryorder,"etherealguardian") || arrHas(opponent.inventoryorder,"juggernaut")) && Object.keys(tryAccess(opponent,"relics",{})).includes("divineshield")) {
+        let chosen;
+        opponent.inventoryorder.forEach((name) => {
+            if (opponent.inventory[name] != attacked && (name.includes("etherealguardian") || name.includes("juggernaut"))) {
+                chosen = name;
+            }
+        })
+        if (chosen) {
+            opponent.inventory[chosen].hp -= damage;
+            if (opponent.inventory[chosen].hp <= 0) {
+                attacked.hp += damage/2;
+            } 
+            damage = 0;
+            showEventText("Divine Shield - Damage Redirected!","block");
         }
-        opponent.inventory[chosen].hp -= damage;
-        if (opponent.inventory[chosen].hp <= 0) {
-            attacked.hp += 50;
-        } 
-        damage = 0;
+        
     }
-    attacked.hp -= damage
+    console.log(user.effects);
+    // PLAYER EFFECT INTERVENTION
+    if (arrHas(Object.keys(user.effects),"strength")) {
+        let key = arrFirst(Object.keys(user.effects),"strength");
+        let effect = user.effects[key].attr;
+        let mult = effect.multiplier;
+        damage *= (100+mult)/100;
+        damage = Math.round(damage);
+    }
+    if (arrHas(Object.keys(opponent.effects),"block")) {
+        let key = arrFirst(Object.keys(opponent.effects),"block");
+        let effect = opponent.effects[key].attr;
+        let block = effect.block;
+        let damage_diff = damage;
+        effect.block -= damage;
+        damage -= block;
+        if (damage <= 0) {
+            damage = 0;
+        }
+        damage_diff -= damage;
+        showEventText(`${damage_diff} damage blocked!`,"block");
+        if (effect.block <= 0) {
+            delete opponent.effects[key];
+        }
+    }
+    if (arrHas(Object.keys(opponent.effects),"defense")) {
+        let key = arrFirst(Object.keys(opponent.effects),"defense");
+        let effect = opponent.effects[key].attr;
+        let mult = effect.multiplier;
+        let defended = effect.defended;
+        if (!defended) {
+            effect.defended = true;
+            damage = 0;
+            showEventText("ATTACK DEFENDED!","block");
+        } else {
+            damage *= (100-mult)/100;
+            damage = Math.round(damage);
+        }
+    }
+    // CARD INTERVENTIONS
+    if (arrHas(Object.keys(opponent.inventory),"beartrap")) {
+        let positions = [-1,1,-4,4]; // behind, front, up, down
+        let pos = objectToArray(opponent.inventory).indexOf(attacked);
+        positions.forEach((p) => {
+            if (objectToArray(opponent.inventory)[pos+p] != undefined) {
+                let chosen = objectToArray(opponent.inventory)[pos+p];
+                if (chosen.name == "beartrap" && chosen.activated == true) {
+                    chosen.coolleft = chosen.cool;
+                    chosen.activated = false;
+                    chosen.activating = false;
+                    damage /= 2;
+                    damage = Math.round(damage);
+                    damageCard(chosen,card,chosen.atk,strmain,stropp);
+                    addEffect(card,"bleeding",{s:chosen.stat,t:2},true,{s:chosen.stat});
+                    addEffect(card,"stunned",{s:1,t:1},true,{t:1});
+                }
+            }
+        });
+    }
+    attacked.hp -= damage;
+    let index = objectToArray(opponent.inventory).indexOf(attacked)+1;
+    let starter = stropp == "p1" ? "c" : "o";
+    indicators(getPosition(byId(starter+index)),`-${damage}`,"damage");
     if (attacked.hp <= 0) {
         if (card.name == "soulkeeper") {
             card.killcount += 1;
@@ -2959,6 +3344,22 @@ function damageCard(card,attacked,damage,stropp,strmain) {
             if (card.level >= 2 && card.killcount > 10 && (card.killcount-10) % 4 == 0) {
                 drawCard(strmain,true,"soul",["ignoreReload","query?keeper="]);
             }
+        }
+        if (attacked.name == "spearman") {
+            if (countCards(opponent.inventory,"bloodstainedspear") >= 1) {
+                countCards(opponent.inventory,"spearman",true).forEach((x) => {
+                    let y = getFirstWithValue(objectToArray(opponent.inventory),"name","bloodstainedspear",true).stat;
+                    x.hp += y;
+                    x.atk += y;
+                })
+                if (getFirstWithValue(objectToArray(opponent.inventory),"name","bloodstainedspear",true).level >= 1) {
+                    countCards(opponent.inventory,"bloodstainedspear",true).forEach((x) => {
+                        x.hp += x.stat*3;
+                    drawCard(stropp,true,"wrath",["ignoreReload"]);
+                    });
+                }
+                
+            } 
         }
         if (attacked.cardmods.includes("diamondfoil") && randNum(1,4) == 4){
             // diamond foil cards have 1/4 chance of getting deleted after dying
@@ -2986,6 +3387,86 @@ function damageCard(card,attacked,damage,stropp,strmain) {
     update();
 }
 /**
+ * Gets the first cards in a player's inventory.
+ * @param {Object} pool The object that is the player's inventory. Can be p1.inventory or p2.inventory 
+ * @param {Array} arr The array that has the card ids, like [c0,c1,c2]
+ * @param {Integer} n The amount of cards selected.
+ * @param {Boolean} alwaysArr Whether or not to return array or just return the first card. Generally false.
+ * @param {[]} args Any special arguments.
+ * @returns The first N cards in pool that are selected from given array.
+ * @example getFirstCards(p1.inventory,[c1,c3,c5,c6],3) // -> array containing first, third, and fifth card in player 1's inventory
+ */
+function getFirstCards(pool,arr=null,n,alwaysArr=false,args=[]) {
+    if (arr == null || arr.lenght < 1) {
+        arr = [];
+        for (let i =0; i < 100; i++) {
+            arr.push(1);
+        }
+    }
+    let select;
+    if (args.length < 1) {
+        select = arr.slice(0,n);
+    } else {
+        select = arr;
+    }
+    select = select.map((x) => {
+        if (typeof x == "string") {
+            return Number(x.replace(/[oc]/,""));
+        } else {
+            return x;
+        }
+    });
+    let newarr = [];
+    for (let c of select) {
+        if (typeof c != "number") {
+            console.error("Filtered index is not valid: "+c+", array given: "+arr.join(","));
+        }
+        let chosen = pool[Object.keys(pool)[c-1]];
+        if (args.includes('attack') && !targetable(chosen,"Attack")) {
+            continue;
+        }
+        newarr.push(chosen);
+    }
+    if (alwaysArr && newarr.length == 1) {
+        return newarr;
+    } else if (!alwaysArr && newarr.length == 1) {
+        return newarr[0];
+    }
+    return newarr;
+}
+/**
+ * Counts number of cards in pool with name
+ * @param {Object} pool
+ * @param {String} name
+ * @param {Boolean} giveArray Determines whether or not to return the cards found or return the number of cards
+ * @returns {Integer} The number of cards in pool with name
+ */
+function countCards(pool,name,giveArray=false) {
+    let arr = objectToArray(pool);
+    let found = [];
+    let count = 0;
+    for (let i = 0; i < arr.length; i++) {
+        // iterate through all elems in array, try to find where subkey is value
+        if (tryAccess(arr[i],"name") == name) {
+            count++;
+            if (giveArray) {
+                found.push(arr[i]);
+            }
+        }
+    }
+    if (giveArray) {
+        return found;
+    }
+    return count;
+}
+function idsToCard(pool,ids) {
+    let arr = [];
+    arr = ids.map((id) => {
+        return pool[Object.keys(pool)[Number(id.replace(/[oc]/,""))-1]];
+    });
+    return arr;
+}
+/**
  * 
  * @param {HTMLBodyElement} element element for card
  * @param {Boolean} opp whether or not user is opponent.
@@ -3000,7 +3481,7 @@ function damageCard(card,attacked,damage,stropp,strmain) {
 function useCard(element = null,opp = null,index = null,select = null,selectp) {
     let id;
     let fid;
-    let findex;
+    let findex; // first index, the index of the first selected card (if given, defaults to card 1)
     let fmain;
     let fattacked;
     let selected;
@@ -3008,6 +3489,8 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
     let user;
     let stropp;
     let strmain;
+    let selectMain = [];
+    let selectOpp = []; 
     // if there is an element, get the id and get the index then get the card
     if (element != null) {
         id = element.getAttribute("id");
@@ -3025,16 +3508,41 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
         user = p2;
         stropp = "p1";
         strmain = "p2";
-        if (select != null) {
+        if (select != null) { // if a selected card to attack is given, then it will handle it here. 
             selected = Game[selectp].inventory[select];
             fmain = selectp;
+            findex = index;
+        }/* else {
+            selected = opponent.inventory[Object.keys(opponent.inventory)[0]];
+        }*/
+        /*
+        selectMain = selectedCards.filter(x => x.includes("o"));
+        selectOpp = selectedCards.filter(x => x.includes("c"));
+        if (selectOpp.length > 0) {
+            selected = opponent.inventory[Object.keys(opponent.inventory)[Number(selectOpp[0].replace("c",""))]];
+        } else {
+            selected = opponent.inventory[Object.keys(opponent.inventory)[0]];
         }
+        if (selectedCards.length > 0) {
+            findex = Number(selectedCards[0].replace(/[co]/,""));
+        } */
     } else {
         opponent = p2;
         user = p1;
         stropp = "p2";
         strmain = "p1";
-        if (focused != null) {
+        selectMain = selectedCards.filter(x => x.includes("c"));
+        selectOpp = selectedCards.filter(x => x.includes("o"));
+        if (selectedCards.length > 0) {
+            selected = opponent.inventory[Object.keys(opponent.inventory)[Number(selectedCards[0].replace("o",""))]];
+        }
+        /* else {
+            selected = opponent.inventory[Object.keys(opponent.inventory)[0]];
+        }*/
+        if (selectedCards.length > 0) {
+            findex = Number(selectedCards[0].replace(/[co]/,""));
+        }
+        /*if (focused != null) {
             fid = focused.getAttribute("id");
             if (fid.includes('c')) {
                 findex = Number(fid.replace("c",""))-1;
@@ -3055,9 +3563,12 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
             }
             
             
-        }
+        }*/
         
     }
+    /*if (getFirstWithValue(selectedCards,"type","Sentinel")) {
+        selectedCards.splice(selectedCards.indexOf(getFirstWithValue(selectedCards,"type","Sentinel",false)));
+    }*/
     if (Object.keys(user.inventory).length < index+1) {
         return false;
     } else {
@@ -3073,6 +3584,9 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                 } else {
                     return false;
                 }
+            }
+            if (tryAccess(card,"activated") || tryAccess(card,"activating")) {
+                return false;
             }
             if (element != null) {
                 // add border effect to card
@@ -3098,6 +3612,14 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
             if (Object.hasOwn(card.effects,"harness")) {
                 // the first attribute, scale, determines mana gained
                 opponent.mana += card.effects.harness.attr.s;
+            }
+            if (card.subtypes.includes("cheesedino")) {
+                if (Object.keys(user.deck).includes("sentinel_cheesedino")) {
+                    user.deck.sentinel_cheesedino.charge += 1;
+                }
+                if (Object.keys(user.inventory).includes("sentinel_cheesedino")) {
+                    user.inventory.sentinel_cheesedino.charge += 1;
+                }
             }
             if (card.type == "Attack") {
                 let attacked = firstOpp(stropp);
@@ -3156,6 +3678,12 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                 if (card.name == "turret") {
                     card.atk += card.stat;
                 }
+                if (card.name == "cleaver") {
+                    if (attacked != "Opp" && Object.hasOwn(opponent.inventory[attacked].effects,"bleeding")) {
+                        extraatk += opponent.inventory[attacked].effects.bleeding.attr.s;
+                    }
+                    
+                }
                 if (card.name == "celestialstriker") {
                     drawCard(stropp,true,"comet",["summon"]);
                 }
@@ -3176,6 +3704,49 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                 
                 // HANDLE OPP/CARD DAMAGE
                 if (attacked == "Opp") {
+                    if (card.sound != undefined) {
+                        playAudio("sounds/"+card.sound);
+                    } else {
+                        playAudio("sounds/sword.mp3");
+                    }
+                    let damage = card.atk+extraatk;
+                    if (arrHas(Object.keys(user.effects),"strength")) {
+                        let key = arrFirst(Object.keys(user.effects),"strength");
+                        let effect = user.effects[key].attr;
+                        let mult = effect.multiplier;
+                        damage *= (100+mult)/100;
+                        damage = Math.round(damage);
+                    }
+                    if (arrHas(Object.keys(opponent.effects),"block")) {
+                        let key = arrFirst(Object.keys(opponent.effects),"block");
+                        let effect = opponent.effects[key].attr;
+                        let block = effect.block;
+                        let damage_diff = damage;
+                        effect.block -= damage;
+                        damage -= block;
+                        if (damage <= 0) {
+                            damage = 0;
+                        }
+                        damage_diff -= damage;
+                        showEventText(`${damage_diff} damage blocked!`,"block");
+                        if (effect.block <= 0) {
+                            delete opponent.effects[key];
+                        }
+                    }
+                    if (arrHas(Object.keys(opponent.effects),"defense")) {
+                        let key = arrFirst(Object.keys(opponent.effects),"defense");
+                        let effect = opponent.effects[key].attr;
+                        let mult = effect.multiplier;
+                        let defended = effect.defended;
+                        if (!defended) {
+                            effect.defended = true;
+                            damage = 0;
+                            showEventText("ATTACK DEFENDED!","block");
+                        } else {
+                            damage *= (100-mult)/100;
+                            damage = Math.round(damage);
+                        }
+                    }
                     opponent.health -= card.atk+extraatk;
                     if (card.name == "cultist") {
                         let add = -card.stat; // balance out for own cultist
@@ -3192,14 +3763,15 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                     // PRE DAMAGE EFFECTS
                     // get the attacked card
                     let zeattacked = opponent.inventory[attacked];
+                    let differentAttack = false; // VARIABLE USED TO DISABLE DEFAULT FIRST SELECTED ATTACK, USED FOR CARDS THAT ATTACK MULTIPLE CARDS
                     
-                    
-                    if (fmain == "p2") {
-                        zeattacked = selected;
-                        attacked = Object.keys(opponent.inventory)[findex];
+                    if (selectOpp.length > 0) {
+                        zeattacked = getFirstCards(opponent.inventory,selectOpp,1,false);
+                        attacked = Number(selectOpp[0].replace(/[co]/,""))-1;
                     }
+                    console.log(attacked);
                     // heal attacked if current card is confused
-                    if (Object.hasOwn(card.effects,"Confused")) {
+                    if (Object.hasOwn(card.effects,"confused")) {
                         zeattacked.hp += card.atk*2;
                     }
                     if (user.mods.some(str => str.includes("FlameTouch"))) {
@@ -3213,14 +3785,43 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                     if (tryAccess(user.relics,"feebolumbullets") && tryAccess(card,"subtypes",[]).includes("shoot")) {
                         addEffect(zeattacked,"brittle",{s:1,t:1});
                     }
+                    if (card.name == "deadstep") {
+                        let steps = 0;
+                        differentAttack = true;
+                        if (arrHas(user.inventoryorder,"sentinel_cheesedino")) {
+                            let i1 = user.inventoryorder.indexOf(arrFirst(user.inventoryorder,"sentinel_cheesedino"));
+                            user.inventoryorder.move(i1,i1+card.stat[0]);
+                            let i2 = user.inventoryorder.indexOf(arrFirst(user.inventoryorder,"sentinel_cheesedino"));
+                            steps = i2-i1;
+                            let newInv = {};
+                            user.inventoryorder.forEach((chosen) => {
+                                newInv[chosen] = user.inventory[chosen];
+                            });
+                            user.inventory = newInv;
+                        }
+                        for (let i =0; i < steps; i++) {
+                            let firstopp = firstOpp(stropp);
+                            if (firstopp != "Opp") {
+                                firstopp = opponent.inventory[firstopp];
+                                damageCard(card,firstopp,card.atk,stropp,strmain);
+                                if (firstopp) {
+                                    addEffect(firstopp,"bleeding",{s:card.stat[1],t:1},true,{s:card.stat[1]});
+                                }
+                            } else {
+                                opponent.health -= card.atk;
+                            }
+                        }
+                        showEventText("Cheese Dino took "+steps+" step(s) back.","critical");
+                    }
                     if (card.name == "spiritstaff") {
                         addEffect(zeattacked,"shock",{s:card.stat,t:1});
                         if (card.level >= 1) {
-                            for (let i =0; i<2; i++) { // attacks 2 more cards, using Spirit Range upgrade
-                                if (opponent.inventoryorder[i] != undefined) {
-                                    damageCard(card,opponent.inventory[opponent.inventoryorder[i]],card.atk,stropp,strmain)
-                                }
-                            }
+                            differentAttack = true;
+                            let count = 0;
+                            getFirstCards(opponent.inventory,selectedCards,3,true).forEach((chosen) => {
+                                count++;
+                                damageCard(card,chosen,card.atk,stropp,strmain);
+                            })
                         }
                     }
                     if (card.name == "spearman") { 
@@ -3230,6 +3831,12 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                         }
                         if (card.level >= 2) {
                             addEffect(zeattacked,"bleeding",{s:5,t:2}); // bleeding 5% for 2 turns
+                        }
+                        if (card.level >= 3) {
+                            let count = countCards(user.inventory,"wrath",false);
+                            if (count > 0) {
+                                addEffect(card,"strength",{s:count*10,t:1},true,{s:count*10});
+                            }
                         }
                     }
                     if (user == p1 && Object.hasOwn(p1.relics,"mammothtusk") && card.name == "spearman") {
@@ -3246,7 +3853,9 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                             zeattacked.hp -= Math.round(card.atk*0.5);
                         }
                     }
-                    
+                    if (card.name == "cleaver") {
+                        addEffect(zeattacked,"bleeding",{s:card.stat,t:1},{s:card.stat});
+                    }
                     if (card.name == "cannoneer") {
                         addEffect(zeattacked,"stunned",{s:1,t:2});
                         let attackAmount = 1;
@@ -3258,9 +3867,13 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                             attackMult = 0.7;
                             showEventText("Super Cannon Shot!","critical");
                         } 
+                        let attackPool = Object.keys(opponent.inventory).map((x) => opponent.inventory[x]);
+                        if (selectOpp.length > 0) {
+                            attackPool = getFirstCards(opponent.inventory,selectOpp,attackAmount,true);
+                        }
                         for (let i = 0; i < attackAmount; i++) {
                             let chosencard;
-                            chosencard = randKey(opponent.inventory);
+                            chosencard = attackPool.shift();
                             damageCard(card,chosencard,Math.round(card.atk*attackMult),stropp,strmain);
                             //chosencard.hp -= Math.round(card.atk*attackMult); // deal attackmult% of damage
                             if (superCannon) { // apply stun if super cannon
@@ -3278,6 +3891,9 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                         if (opponent.mana < 2) {
                             opponent.mana = 2;
                         }
+                        let starter = strmain == "p1" ? "c" : "o";
+                        let elem_id = starter+(objectToArray(user.inventory).indexOf(card)+1);
+                        indicators(getPosition(byId(elem_id)),`+${Math.round(managain)}`,"mana");
                     }
                     if (card.name == "corruptedclaw") {
                         addEffect(zeattacked,"poison",{s:card.poison,t:4},true,{s:Math.round(card.poison/2),t:1});
@@ -3329,7 +3945,7 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
 
                     predamagehp = zeattacked.hp;
                     preeffects = zeattacked.effects;
-                    damageCard(card,zeattacked,card.atk+extraatk,stropp,strmain);
+                    if (!differentAttack) damageCard(card,zeattacked,card.atk+extraatk,stropp,strmain);
                     //zeattacked.hp -= card.atk+extraatk;
                     if (Object.hasOwn(zeattacked.effects,"bubbly")) {
                         // heal for x% of the damage taken based off of bubbly effect scale 
@@ -3361,7 +3977,7 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                             if (card != undefined) {
                                 let substr = "Shock";
                                 addEffect(card,"shock",{s:1,t:1});
-                                if (randNum(1,2)) {
+                                if (randNum(1,3)) {
                                     substr = "Stunned";
                                     addEffect(card,"stunned",{s:1,t:1});
                                 }
@@ -3371,7 +3987,7 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                                 }
                             } else {
                                 // if no card to shock, deal 20 damage
-                                opponent.health -= 20;
+                                opponent.health -= card.atk/5;
                             }
                         }
                         if (superCharge) { // drain mana from opponent
@@ -3452,6 +4068,11 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                             if (tempchosen.effects.some(str => str.includes("Shock")) == false) {
                                 tempchosen.effects.push("Shock{1,1}");
                             }*/
+                        }
+                        let zapped = getFirstCards(opponent.inventory,selectOpp,2,true);
+                        console.log(zapped);
+                        for (let chosen of zapped) {
+                            damageCard(card,chosen,5,stropp,strmain);
                         }
                         
                     }
@@ -3731,10 +4352,17 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                 } else {
                     zechosen = "Opp";
                 }
+                let healmult = 1;
+                if (hasItem("p1","pinklily",1)) {
+                    healmult += 0.1;
+                }
+                if (hasItem("p1","pinklily",7)) {
+                    healmult += 0.4;
+                }
                 if (zechosen == "Opp") {
-                    user.health += card.heal;
+                    user.health += Math.round(card.heal*healmult);
                     if (card.name == "bubblemancer") {
-                        user.health += card.heal*2;
+                        user.health += Math.round(card.heal*2*healmult);
                     }
                     if (user == p1) {
                         if (user.health > user.maxhealth) {
@@ -3744,32 +4372,52 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                 } else {
                     if (!tryAccess(zechosen.effects,"poison")) { // you cannot heal poison, only bubblemancer can fix
                         if (card.name != "bubblemancer") {
-                            zechosen.hp += card.heal;
+                            console.log(Math.round(card.heal*healmult));
+                            zechosen.hp += Math.round(card.heal*healmult);
+                            let starter = strmain == "p1" ? "c" : "o";
+                            let elem_id = starter+(objectToArray(user.inventory).indexOf(zechosen)+1);
+                            indicators(getPosition(byId(elem_id)),`+${Math.round(card.heal*healmult)}`,"heal");
                             if (card.level >= 1 && card.name == "healorb") {
                                 let goodeffects = ["bubbly","phased","strength","regeneration"];
                                 addEffect(zechosen,randItem(goodeffects),{s:15,t:2});
                             }
                             if (card.level >= 1 && card.name == "healbubble") {
-                                addEffect(zechosen,"bubbly",{s:5,t:2});
+                                addEffect(zechosen,"bubbly",{s:5,t:2},true,{s:5,t:2});
                             }
+                        }
+                        if (card.name == "bubblemancer") {
+                            for (let i = 0; i < 3; i++) {
+                                let chosencard = randKey(user.inventory);
+                                chosencard.hp += Math.round(card.heal*healmult);
+                                let starter = strmain == "p1" ? "c" : "o";
+                                let elem_id = starter+(objectToArray(user.inventory).indexOf(chosencard)+1);
+                                indicators(getPosition(byId(elem_id)),`+${Math.round(card.heal*healmult)}`,"heal");
+                                //let badeffects = ["burning","death","fear","frozen","stunned","shock","poison"];
+                                for (let effect in chosencard.effects) {
+                                    if (effect.type == "bad") {
+                                        delete chosencard.effects[effect];
+                                    }
+                                }
+                                addEffect(chosencard,"bubbly",{s:15,t:2,d:5},true,{s:15});
+                            }
+                        }
+                        if (hasItem("p1","pinklily",3)) {
+                            addEffect(zechosen,"bubbly",{s:10,t:2,d:5},true,{s:10});
+                            addEffect(zechosen,"regeneration",{s:10,t:2,d:5},true,{s:10});
+                        }
+                        if (hasItem("p1","pinklily",7)) {
+                            for (let effect in zechosen.effects) {
+                                if (effect.type == "bad") {
+                                    delete zechosen.effects[effect];
+                                }
+                            }
+                        }
+                        if (hasItem("p1","pinklily",12)) {
+                            addEffect(zechosen,"strength",{s:30,t:1});
                         }
                     }
                     
                     
-                }
-                
-                if (card.name == "bubblemancer") {
-                    for (let i = 0; i < 3; i++) {
-                        let chosencard = randKey(user.inventory);
-                        chosencard.hp += card.heal;
-                        //let badeffects = ["burning","death","fear","frozen","stunned","shock","poison"];
-                        for (let effect in chosencard.effects) {
-                            if (effect.type == "bad") {
-                                delete chosencard.effects[effect];
-                            }
-                        }
-                        addEffect(chosencard,"bubbly",{s:15,t:2,d:5},true,{s:10});
-                    }
                 }
 
                 if (card.uses == -1) {
@@ -3800,8 +4448,8 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                     if (chosen == null || chosen.type != "Attack") {
                         return false;
                     }
-                    if (selected != null && selected.type == "Attack") {
-                        chosen = selected;
+                    if (selectMain.length > 0 && getFirstWithValue(idsToCard(user.inventory,selectMain),"type","Attack",true)) {
+                        chosen = getFirstWithValue(idsToCard(user.inventory,selectMain),"type","Attack",true);
                     }
                     let gain = Math.round((100-chosen.atk)/150*card.stat); // get 100-atk, so if atk is 80 it would be 20/150*card.stat (default 10), so 20/150*10 = 1.3 ammo. with upgrade would be 2
                     // minimum 3 ammo gained
@@ -3823,10 +4471,15 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                     if (chosen == null || chosen.type != "Attack") {
                         return false;
                     }
-                    if (selected != null && selected.type == "Attack") {
-                        chosen = selected;
+                    if (selectMain.length > 0 && getFirstWithValue(idsToCard(user.inventory,selectMain),"type","Attack",true)) {
+                        chosen = getFirstWithValue(idsToCard(user.inventory,selectMain),"type","Attack",true);
                     }
-                    chosen.atk *= 1+(card.stat/100);
+                    let atkMult = 1+(card.stat/100);
+                    if (card.level >= 1) {
+                        let wrathCount = countCards(user.inventory,"wrath");
+                        atkMult += wrathCount*0.1;
+                    }
+                    chosen.atk *= atkMult;
                     chosen.atk = Math.round(chosen.atk);
                     if (tryAccess(chosen.effects,"guarded") == false) {
                         addEffect(chosen,"guarded",{s:1,t:3});
@@ -3844,6 +4497,9 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                 }
                 if (card.name == "managenerator") {
                     user.mana += card.stat;
+                    let starter = strmain == "p1" ? "c" : "o";
+                    let elem_id = starter+(objectToArray(user.inventory).indexOf(card)+1);
+                    indicators(getPosition(byId(elem_id)),`+${Math.round(card.stat)}`,"mana");
                     card.ammo -= 1;
                     if (card.ammo <= 0) {
                         card.coolleft = card.cool;
@@ -3862,8 +4518,8 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                     if (chosen == null || chosen.type != "Attack") {
                         return false;
                     }
-                    if (selected != null && selected.type == "Attack") {
-                        chosen = selected;
+                    if (selectMain.length > 0 && getFirstWithValue(idsToCard(user.inventory,selectMain),"type","Attack",true)) {
+                        chosen = getFirstWithValue(idsToCard(user.inventory,selectMain),"type","Attack",true);
                     }
                     chosen.coolleft = 0;
                     chosen.ammo += 1;
@@ -3885,7 +4541,7 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                         chosen = opponent.inventory[chosen];
                         if (tryAccess(chosen.effects,"fear") == false) {
                             addEffect(chosen,"fear",{s:1,t:1});
-                            chosen.coolleft += 1;
+                            changeAttribute(chosen,"coolleft",(x) => x + 1);
                         }
                     }
                     if (card.ammo <= 0) {
@@ -3894,9 +4550,9 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                     }
                 }
                 if (card.name == "clonebox") {
-                    let cloneIndex = index;
-                    if (selected != null) {
-                        cloneIndex = findex;
+                    let cloneIndex = 0;
+                    if (selectMain.length > 0) {
+                        cloneIndex = Number(selectMain[0].replace(/[co]/,""));
                     }
                     if (cloneIndex == 0) {
                         drawCard(strmain,true,"oblivion",["ignoreReload"])
@@ -3912,13 +4568,11 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                 }
                 if (card.name == "bus") {
                     let card1 = user.inventory[Object.keys(user.inventory)[0]];
-                    let selectedindex = findex;
-                    if (selectedindex == undefined) {
-                        selectedindex = 0;
-                    }
+                    let selectedindex = 0; 
                     // choose selected or first card
-                    if (selected != null) {
-                        card1 = selected;
+                    if (selectMain.length > 0) {
+                        selectedindex = Number(selectMain[0].replace(/[co]/,""));
+                        card1 = selectMain[0];
                     }
                     card1.hp += 20;
                     let newobj = {};
@@ -3952,6 +4606,9 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                 if (card.name == "bank") {
                     if (card.storedmana > 0) {
                         user.mana += card.storedmana;
+                        let starter = strmain == "p1" ? "c" : "o";
+                        let elem_id = starter+(objectToArray(user.inventory).indexOf(card)+1);
+                        indicators(getPosition(byId(elem_id)),`+${Math.round(card.storedmana)}`,"mana");
                         delete user.inventory[Object.keys(user.inventory)[index]];
                     }
                     
@@ -3988,6 +4645,12 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                         loss = 20-user.health;
                     }
                     user.health -= loss;
+                }
+                if (card.name == "ashcore") {
+                    showEventText("It's quite smoky in here..","danger");
+                    drawCard(stropp,true,"ash",["addToBattleDeck"]);
+                    drawCard(stropp,true,"ash",["addToBattleDeck"]);
+                    delete user.inventory[Object.keys(user.inventory)[index]];
                 }
                 if (card.name == "drawback") {
                     let tempmana = 0;
@@ -4049,13 +4712,84 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                 if (card.name == "fishingrod") {
                     let chosen = firstOpp(stropp);
                     let chosenCard = opponent.inventory[chosen]
-                    if (selected != undefined && selected != null) {
+                    if (selectOpp.length > 0) {
                         chosen = opponent.inventoryorder[findex];
-                        chosenCard = selected;
+                        chosenCard = selectOpp[0];
                     }
                     drawCard(strmain,true,chosenCard,["setcard","ignoreReload"]);
                     delete opponent.inventory[chosen];
                     card.coolleft = card.cool;
+                }
+                if (card.name == "deafeningscream") {
+                    let chosens = getFirstCards(opponent.inventory,selectOpp.length > 0 ? selectOpp : [1,2,3,4,5,6],2,true);
+                    chosens.forEach((chosen) => {
+                        let positions = [-1,1,-4,4]; // behind, front, up, down
+                        let pos = objectToArray(opponent.inventory).indexOf(chosen);
+                        positions.forEach((p) => {
+                            if (objectToArray(opponent.inventory)[pos+p] != undefined) {
+                                let chosen = objectToArray(opponent.inventory)[pos+p];
+                                addEffect(chosen,"fear",{s:card.stat[0],t:1},true,{s:card.stat[0]});
+                            }
+                        });
+                        damageCard(card,chosen,card.atk,stropp,strmain);
+                    });
+                    if (arrHas(Object.keys(user.inventory),"sentinel_cheesedino")) {
+                        let chosen = user.inventory[arrFirst(Object.keys(user.inventory),"sentinel_cheesedino")];
+                        addEffect(chosen,"bleeding",{s:card.stat[1],t:2},true,{s:card.stat[1]});
+                    }
+                    objectToArray(user.inventory).forEach((chosen) => {
+                        if (chosen.subtypes.includes("cheesedino") && Object.hasOwn(chosen,"atk")) {
+                            chosen.atk *= 2;
+                        }
+                    });
+                    objectToArray(user.battledeck).forEach((chosen) => {
+                        if (chosen.subtypes.includes("cheesedino") && Object.hasOwn(chosen,"atk")) {
+                            chosen.atk *= 2;
+                        }
+                    });
+                    delete user.inventory[Object.keys(user.inventory)[index]];
+                }
+                if (card.subtypes.includes("player_effect")) {
+                    if (card.name == "enrage") {
+                        addPlayerEffect(strmain,"strength",{multiplier:card.stat,time:1});
+                    }
+                    if (card.name == "defensive_stance") {
+                        addPlayerEffect(strmain,"defense",{multiplier:card.stat,time:2,defended:false,});
+                    }
+                    if (card.name == "shield") {
+                        addPlayerEffect(strmain,"block",{block:card.stat[0]+card.stat[1],decay:card.stat[1],time:3});
+                    }
+                    delete user.inventory[Object.keys(user.inventory)[index]];
+                }
+            }
+            if (card.type == "Object") {
+                if (card.name == "beartrap") {
+                    card.activating = true;
+                }
+            }
+            if (card.type == "Sentinel") {
+                if (card.charge < card.ability.chargeuse) {
+                    return;
+                } else {
+                    card.charge -= card.ability.chargeuse;
+                }
+                if (card.name == "sentinel_nephew") {
+                    showEventText("UNEMPLOYMENT ACTIVATED!","critical");
+                    objectToArray(opponent.inventory).forEach((chosen) => {
+                        if (objectToArray(opponent.battledeck).includes(chosen.source)) {
+                            delete opponent.battledeck[chosen.source];
+                        }
+                    });
+                }
+                if (card.name == "sentinel_cheesedino") {
+                    showEventText("CARD MARKED!","critical");
+                    let chosen;
+                    if (selectOpp.length > 0) { 
+                        chosen = p2.inventory[p2.inventoryorder[selectOpp[0]]];
+                    } else {
+                        chosen = p2.inventory[p2.inventoryorder[0]];
+                    }
+                    addEffect(chosen,"marked",{s:1,t:1});
                 }
             }
             user.mana -= card.manause;
@@ -4069,16 +4803,26 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
     update();
 }
 function selectCard(element) {
-    if (focused != null) {
-        unborder(focused.getAttribute("id"));
+    // NEW MULTI-SELECT
+    if (!selectedCards.includes(element.id)) {
+        selectedCards.push(element.id);
+        element.style.border = "3px solid blue";
+    } else {
+        selectedCards.splice(selectedCards.indexOf(element.id),1);
+        unborder(element.id);
     }
-    if (focused != element) {
+    selectedCards.sort();
+    console.log(selectedCards);
+    /*if (focused != element) {
+        if (focused != null) {
+            unborder(focused.id);
+        }
         focused = element;
         element.style.border = "3px solid blue";
     } else {
         focused = null;
-    }
-    
+        unborder(element.id);
+    }*/
 }
 /**
  * Discards given card from player's inventory
@@ -4104,7 +4848,7 @@ function discard(player, index = null) {
         user = p1;
         stropp = "p2";
         strmain = "p1";
-        id = focused.getAttribute("id");
+        id = selectedCards[0];
         index = Number(id.replace("c",""))-1;
     }
     let card = user.inventory[Object.keys(user.inventory)[index]];
@@ -4116,6 +4860,11 @@ function discard(player, index = null) {
         
         if (card.name == "gold") {
             user.coins += card.stat*40; // give 40*cardvalue
+        }
+        if (strmain == "p1" && Object.hasOwn(p1.relics,"goldenshovel") && p1.mana >= 3 && card.name != "gold") {
+            // spawn gold when empty cell is dug
+            p1.mana -= 3;
+            drawCard("p1",true,"gold");
         }
         if (tryAccess(user.relics,"gregsbox")) {
             user.mana += user.relics.gregsbox.attr[0];
@@ -4147,12 +4896,7 @@ function discard(player, index = null) {
         
         update();
     } else {
-        if (strmain == "p1" && Object.hasOwn(p1.relics,"goldenshovel") && p1.mana >= 4) {
-            // spawn gold when empty cell is dug
-            user.discards -= 1;
-            p1.mana -= 4;
-            drawCard("p1",true,"gold");
-        }
+        
     }
     
 }
@@ -4163,7 +4907,14 @@ function setStartMod(mod) {
         drawCard("p1",true,"spearman","addToDeck");
     }
     if (mod == "janjo") {
-        for (let i = 0; i < 2; i++) {
+        let chosen = lib.weight(cardLootTables.standard);
+        let tries = 0;
+        do {
+            chosen = lib.weight(cardLootTables.standard);
+            tries++;
+        } while (cards[chosen].type != "Attack" || tries < 100);
+        drawCard("p1",true,chosen,"addToDeck");
+        for (let i = 0; i < 1; i++) {
             let chosen = lib.weight(cardLootTables.standard);
             drawCard("p1",true,chosen,"addToDeck");
         }
@@ -4228,8 +4979,10 @@ function setStartMod(mod) {
 }*/
 function handleSpecial(special) {
     let data = curspecials[special];
-    if (rerolls == 5) {
+    console.log(data);
+    if (!rerolled) {
         rerolls = tryAccess(data,"rerolls",5);
+        rerolled = true;
     }
     if (special == "conchange") {
         if (hasUnlock(data.con) && tryAccess(data,"used") != true) {
@@ -4266,6 +5019,26 @@ function handleSpecial(special) {
             let opt = specialEvent.addOption(`<h2>${choice.specialheader}</h2><p>${choice.specialdesc}</p>`,Object.keys(data.choices)[j],special,specialdiv);
         }
     }
+    if (special == "setloc" && textfinished == true) {
+        let specialdiv = specialEvent.createWrapper("setloc");
+        if (Object.hasOwn(data,"title")) {
+            specialEvent.setTitle(data.title,specialdiv);
+        }
+        for (let j =0; j < Object.keys(data.choices).length; j++) {
+            let choice = data.choices[Object.keys(data.choices)[j]];
+            let opt = specialEvent.addOption(`<h2>${choice.specialheader}</h2><p>${choice.specialdesc}</p>`,Object.keys(data.choices)[j],special,specialdiv);
+        }
+    }
+    if (special == "addloc" && textfinished == true) {
+        let specialdiv = specialEvent.createWrapper("addloc");
+        if (Object.hasOwn(data,"title")) {
+            specialEvent.setTitle(data.title,specialdiv);
+        }
+        for (let j =0; j < Object.keys(data.choices).length; j++) {
+            let choice = data.choices[Object.keys(data.choices)[j]];
+            let opt = specialEvent.addOption(`<h2>${choice.specialheader}</h2><p>${choice.specialdesc}</p>`,Object.keys(data.choices)[j],special,specialdiv);
+        }
+    }
     if (special == "gaincard" && textfinished == true) {
         // New Way
         offerwrapper.style.display = "flex";
@@ -4286,7 +5059,7 @@ function handleSpecial(special) {
         offeredCard = changePropertiesByQuery(structuredClone(cards[cardName]),cardQuery);
         console.log(offeredCard);
         displayCard(cardoffer,offeredCard);
-        if (tryAccess(data,"rerolls",5) == 0) {
+        if (rerolls <= 0) {
             byId("reroll").style.display = "none";
         } else {
             byId("reroll").style.display = "block";
@@ -4297,7 +5070,7 @@ function handleSpecial(special) {
         relicoffer.classList.remove("hide");
         offeredRelic = data.relicgain;
         displayRelic(relicoffer,relics[offeredRelic]);
-        if (tryAccess(data,"rerolls",5) == 0) {
+        if (rerolls <= 0) {
             byId("reroll").style.display = "none";
         } else {
             byId("reroll").style.display = "block";
@@ -4360,7 +5133,7 @@ function handleSpecial(special) {
             element.setAttribute("data-card",card.name);
             byId(element.getAttribute("id").replace("-main","-tag")).innerHTML = "";
         });
-        if (tryAccess(data,"rerolls",5) == 0) {
+        if (rerolls <= 0) {
             byId("reroll").style.display = "none";
         } else {
             byId("reroll").style.display = "block";
@@ -4456,7 +5229,7 @@ function handleSpecial(special) {
             console.log(element.innerHTML);*/
             displayCard(element,card);
         });
-        if (tryAccess(data,"rerolls",5) == 0) {
+        if (rerolls <= 0) {
             byId("reroll").style.display = "none";
         } else {
             byId("reroll").style.display = "block";
@@ -4509,7 +5282,7 @@ function handleSpecial(special) {
         Array.from(document.getElementsByClassName("tooltip")).forEach(function(element2) {
             element2.remove();
         })
-        if (tryAccess(data,"rerolls",5) == 0) {
+        if (rerolls <= 0) {
             byId("reroll").style.display = "none";
         } else {
             byId("reroll").style.display = "block";
@@ -4586,7 +5359,7 @@ function handleSpecial(special) {
         let specialdiv = specialEvent.createWrapper(special);
         byId("sc3").style.display = "none";
         specialEvent.addOption("<h2>Take the Cards</h2><p>Take all the cards you see, may or may not be yours.</p>",1,special,specialdiv);;
-        specialEvent.addOption("<h2>Leave Quickly</h2><p>Lose two random cards.</p>",2,special,specialdiv);;
+        specialEvent.addOption("<h2>Leave Quickly</h2><p>Lose a few random cards.</p>",2,special,specialdiv);;
     }
     if (special == "cardtornado") {
         let specialdiv = specialEvent.createWrapper(special);
@@ -5410,20 +6183,7 @@ function updateAdventureScreen() {
         }
     }
 }*/
-Array.from(document.getElementsByClassName("card")).forEach(function(element) {
-    element.addEventListener('click', function() {
-        if (turn == 1) {
-            if (cardmode == 1) {
-                useCard(element);
-            }
-            if (cardmode == 2) {
-                selectCard(element);
-            }
-            
-        }
-        
-    });
-});
+
 turnbtn.addEventListener('click',function(){
     if (turn == 1 && blockturnover == false) {
         oppTurn();
@@ -5446,7 +6206,7 @@ togglecardmode.addEventListener('click',function() {
     }
 })
 drawbtn.addEventListener('click',function(){
-    if (p1.mana >= 3 && turn == 1 && Object.keys(p1.inventory).length < 10 && reloading == false) {
+    if (p1.mana >= 3 && turn == 1 && reloading == false && Object.keys(p1.battledeck).length > 0) {
         p1.mana -= 3;
         if (Object.keys(p1.relics).includes("lightningbean")) {
             p1.mana += 1;
@@ -5556,7 +6316,8 @@ Array.from(document.getElementsByClassName("reroll")).forEach(function(element) 
     element.addEventListener('click', function() {
         if (rerolls > 0 && (p1.coins >= 15 || startmod == "greg")) {
             p1.coins -= 15;
-            rerolls--;
+            rerolls -= 1;
+            rerolled = true;
             unlockCounters.total_rerolls += 1;
             if (unlockCounters.total_rerolls >= 15) {
                 addUnlock("a2");
@@ -5581,7 +6342,7 @@ function handleSpecialCard(element) {
         currenttext = "";
         textfinished = false;
         currenttextnum = 0;
-        rerolls = 5;
+        rerolled = false;
         element.removeAttribute("data-fight");
     }
     let con1 = false;
@@ -5598,9 +6359,18 @@ function handleSpecialCard(element) {
         choice = element.getAttribute('data-choice');
     }
     let data = tryAccess(curlocation.special,special,{});
-    if (special == "custom" || special =="setpart") {
+    if (special == "custom") {
         // using data.id, you can add special stuff for custom events
         data = tryAccess(curlocation.special.custom.choices,choice,{});
+    }
+    if (special == "setpart") {
+        data = tryAccess(curlocation.special.setpart.choices,choice,{});
+    }
+    if (special == "setloc") {
+        data = tryAccess(curlocation.special.setloc.choices,choice,{});
+    }
+    if (special == "addloc") {
+        data = tryAccess(curlocation.special.addloc.choices,choice,{});
     }
     if (element.hasAttribute("data-specialset")) {
         curspecial1 = element.getAttribute("data-specialset");
@@ -5639,6 +6409,12 @@ function handleSpecialCard(element) {
     if (Object.hasOwn(data,"gainitem")) {
         addItem("p1",data.gainitem[0],data.gainitem[1]);
     }
+    if (Object.hasOwn(data,"gaincard")) {
+        drawCard("p1",true,data.gaincard,["addToDeck"]);
+    }
+    if (Object.hasOwn(data,"gainrelic")) {
+        addRelic("p1",data.gainrelic);
+    }
     if (Object.hasOwn(data,"loseitem")) {
         removeItem("p1",data.loseitem[0],data.loseitem[1]);
     }
@@ -5646,13 +6422,15 @@ function handleSpecialCard(element) {
         focusedSpecial = choice;
     }
     if (special == "setpart") {
-        setLoc("addpart",[curlocation.name,data.setpart]);
-        nextLoc();
+        setLoc("addpart",[curlocationindex,data.setpart]);
         travel();
     }
     if (special == "setloc") {
-        setLoc("addloc",[curlocation.name,data.setloc]);
-        nextLoc();
+        setLoc("setloc",[curlocationindex,data.setloc]);
+        travel();
+    }
+    if (special == "addloc") {
+        setLoc("addloc",[curlocationindex,data.addloc]);
         travel();
     }
     console.log(special);
@@ -5857,13 +6635,14 @@ function handleSpecialCard(element) {
     }
     if (special=="danceclubspill" && speciallock ==false) {
         speciallock = true;
+        let magnitude = [0,1];
         if (choice == 2 && Object.keys(p1.deck).length > 2) {
-            let zecards = sample(Object.keys(p1.deck),randNum(1,2));
+            let zecards = sample(Object.keys(p1.deck),randNum(magnitude[0],magnitude[1]));
             for (let i =0; i < zecards.length; i++) {
                 delete p1.deck[zecards[i]];
             }
         } else {
-            let zecards = sample(Object.keys(p1.deck),randNum(1,2));
+            let zecards = sample(Object.keys(p1.deck),randNum(magnitude[0],magnitude[1]));
             for (let i =0; i < zecards.length; i++) {
                 delete p1.deck[zecards[i]];
             }
@@ -5992,7 +6771,7 @@ function handleSpecialCard(element) {
         annotateText(byId("aftertext"));
     }
     if (con2) {
-        enterAdventureScreen();
+        travelbtn.style.display = "block";
     }
     updateAdventureScreen();
 }
@@ -6065,7 +6844,7 @@ function travel() {
             currenttext = "";
             textfinished = false;
             currenttextnum = 0;
-            rerolls = 5;
+            rerolled = false;
             return false;
             if (p1.coins < 600) {
                 resetBattleUI();
@@ -6092,7 +6871,7 @@ function travel() {
         textfinished = false;
         currenttext = "";
         currenttextnum = 0;
-        rerolls = 5;
+        rerolled = false;
         cardoffer.setAttribute("data-taken","no");
         relicoffer.setAttribute("data-taken","no");
         // reset offers
@@ -6109,7 +6888,7 @@ function travel() {
         currenttext = "";
         textfinished = false;
         currenttextnum = 0;
-        rerolls = 5;
+        rerolled = false;
     }
     if (travelbtn.innerHTML == "Next") {
         if (curlocation.loretext.includes("||") && textfinished == false) {
@@ -6159,7 +6938,7 @@ travelbtn.addEventListener("click", function() {
             currenttext = "";
             textfinished = false;
             currenttextnum = 0;
-            rerolls = 5;
+            rerolled = false;
             return false;
             if (p1.coins < 600) {
                 resetBattleUI();
@@ -6186,7 +6965,7 @@ travelbtn.addEventListener("click", function() {
         textfinished = false;
         currenttext = "";
         currenttextnum = 0;
-        rerolls = 5;
+        rerolled = false;
         cardoffer.setAttribute("data-taken","no");
         relicoffer.setAttribute("data-taken","no");
         // reset offers
@@ -6203,7 +6982,7 @@ travelbtn.addEventListener("click", function() {
         currenttext = "";
         textfinished = false;
         currenttextnum = 0;
-        rerolls = 5;
+        rerolled = false;
     }
     if (travelbtn.innerHTML == "Next") {
         if (curlocation.loretext.includes("||") && textfinished == false) {
@@ -6508,6 +7287,7 @@ function addUnlock(unlock) {
         byId("unlock-notif").style.background = "ghostwhite";
         byId("unlock-title").innerHTML = unlocks[unlock].formal;
         byId("unlock-desc").innerHTML = unlocks[unlock].desc;
+        loadedUnlocks = currentUnlocks;
     }
 }
 function hasUnlock(unlock) {
@@ -6546,7 +7326,16 @@ function handleUnlocks(unlockText) {
         if (unlockArr.includes(unlock)) {
             continue
         }
-        if (unlock == "a1") delete cardLootTables.standard.bloodstainedspear;
-        if (unlock == "d1") document.querySelectorAll("[data-character='greg']")[0].classList.add("hide");
+        //if (unlock == "a1") delete cardLootTables.standard.bloodstainedspear;
+        //if (unlock == "d1") document.querySelectorAll("[data-character='greg']")[0].classList.add("hide");
     }
 }
+
+/* RESPONSIVE LAYOUT */
+function responsive() {
+    if (window.matchMedia("(max-width:810px)").matches || screen.width/screen.height < 1.3) {
+        let enemyDiv = byId("enemy-div");
+        enemyDiv.style.position = "relative";
+    }
+}
+responsive();
