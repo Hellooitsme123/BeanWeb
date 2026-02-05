@@ -88,9 +88,9 @@ var enemies = {
         mana: 7,
         discards: 1,
         inventory: {},
-        simpledeck: ["flamethrower?level=1","weakener","soulkeeper","etherealguardian"],
+        simpledeck: ["flamethrower?level=1","weakener","spearman","etherealguardian"],
         deck: {},
-        mods: ["FlameTouch{3,2}","QuickUse{1}"],
+        mods: ["FlameTouch{3,2}"],
     },
     "helloitsme": {
         name: "helloitsme",
@@ -103,7 +103,7 @@ var enemies = {
         mana: 0,
         discards: 1,
         inventory: {},
-        simpledeck: ["teslacoil?level=1;manause=1","bandit","weakener?level=1","wizard","bus"],
+        simpledeck: ["teslacoil?level=1","weakener?level=1","wizard","bus"],
         deck: {},
         mods: ["Tank{20}","QuickUse{1}","SoulLantern{20}"],
     },
@@ -355,7 +355,7 @@ var enemies = {
         mana: 12,
         discards: 1,
         inventory: {},
-        simpledeck: ["fishingrod","rottenglob"],
+        simpledeck: ["fishingrod","rottenglob","corruptedclaw"],
         deck: {},
         mods: ["Tank{20}"],
         fightimg:"fishingdock.png",
@@ -372,7 +372,7 @@ var enemies = {
         mana: 22,
         discards: 1,
         inventory: {},
-        simpledeck: ["fishingrod?cool=0;manause=1;coolleft=0","rottenglob?manause=0;poison=100"],
+        simpledeck: ["fishingrod?cool=0;manause=1;coolleft=0","rottenglob?manause=0;poison=100","corruptedclaw"],
         deck: {},
         mods: ["Tank{20}"],
         fightimg:"fishingdock.png",
@@ -578,7 +578,7 @@ var locations = {
         desc: "They lurk along the roads.",
         loretext: "Hey, what's that strange, blue blip? || Why's it getting bigger? Is it going towards me? Is this my calling? || Wait.. what's that noise? || Hold up. .text-maxi{.text-bold{IT'S COMING FOR-}}",
         special: {"speedingcar":{}},
-        forcedaction: true,
+        forceaction: true,
         proceedtext: "Continue. That car was nothing.",
         nextloc: "tallmart",
         locimg: "speedingcar.png",
@@ -661,6 +661,60 @@ var locations = {
         proceedtext: "Enter the Dance Club and see what you can do there.",
         nextloc: "danceclub",
         locimg: "owarpcenter.png",
+    },
+    "loanshark": {
+        name: "loanshark",
+        formal: "Loan Shark",
+        desc: "You owe some money..",
+        loretext: "Loan Shark: Hey Greg, seems like you're quite a bit in debt. Better pay up, man. || You: I don't have any money.. || Loan Shark: Then you're going to have to pay somehow.. ",
+        special: {
+            "custom": {
+                id: "loanshark",
+                choices:{
+                    1: {
+                        h2: "Relinquish Relics",
+                        p: "Give away a random relic.",
+                        id: "randomrelicloss",
+                        con: "haverelic",
+                    },
+                    2: {
+                        h2: "Mana Loss",
+                        p: "Lose 0.5 mana gain.",
+                        managain: -0.5,
+                    },
+                    3: {
+                        h2: "Off Balance",
+                        p: "Lose 2 starting mana.",
+                        startingmana: -2,
+                    },
+                    4: {
+                        h2: "Give a card",
+                        p: "Choose a card to give away.",
+                        id: "givecard",
+                        con: "disposablecard",
+                    },
+                    5: {
+                        h2: "Desolation",
+                        p: "Lose a part of your soul.",
+                        gainitem:["emptiness",1],
+                    },
+                },
+                choicepool: {
+                    1: 1,
+                    2: 1,
+                    3: 1,
+                    4: 1,
+                    5: 1,
+                },
+                choicecount: 3,
+                choicecap: 1,
+                choicesmade: 0,
+            },
+        },
+        forceaction: true,
+        locimg: "danceclub.png",
+        proceedtext: "Look around.",
+        nextloc: "helloitsmeappear",
     },
     "danceclub": {
         name: "danceclub",
@@ -777,7 +831,8 @@ var locations = {
         loretext: "As you were about to leave, you smelt a .text-green{.text-bold{pungent odor}}, almost as if something was .text-bold{rotting}. To your right laid a skeleton that seemed to be decades old, with tiny strips of moldy green and brown flesh left. The scent was terrible, but you decided to go towards it. Next to the skeleton was a slightly damaged shield. Despite the feeling that you shouldn't mess with something you didn't understand, you decided to look at the shield cloesr. Before you could react, a bluish ghost manifested out of the skeleton. || \n.text-bold{Ghost:} I was once a warrior before Owarp truly became a city. In the days where there were no walls and only dense forests.. Unfortunately, I died defending the village from Lord K. I sense that you too are on a mission akin to mine, defeating the greatest of evils. Do you want to learn a skill that I acquired on my ventures?",
         special: {
             "custom": {
-                choices: {1: {h2: "Learn Old Ways", p: "Perhaps this'll help for your journey..", cost: 0,gaincard:"defensivestance"}, 2: {h2: "Take the Shield", p: "Objects are more useful than ideas.", cost: 0,gaincard:"shield"}}
+                choices: {1: {h2: "Learn Old Ways", p: "Perhaps this'll help for your journey..", cost: 0,gaincard:"defensivestance"}, 2: {h2: "Take the Shield", p: "Objects are more useful than ideas.", cost: 0,gaincard:"shield"}},
+                choicecap: 1,
             }
         },
         sacrificedcard: undefined,
@@ -1686,8 +1741,8 @@ var locations = {
         nextloc: "codastreets2",
         locimg: "fishingdock.png",
     },
-    "marcotunnel": {
-        name: "marcotunnel",
+    "strangetunnel": {
+        name: "strangetunnel",
         formal: "Strange Tunnel",
         desc: "A random tunnel in the ground.",
         loretext: "Leaving the docks, you walked towards the main city. However, you noticed a strange hole in the ground. You wanted to investigate what was inside, but it was covered by a metal grate. It seemed to go very deep, and you were able to see a few paths. Maybe you can enter another time..",
@@ -1968,16 +2023,27 @@ var relics = {
         attrtype: "int",
         img: "morningglory.png",
     },
-    blueprint: {
-        name: "blueprint",
-        formal: "Blueprint",
-        desc: "Planning.. planning.. planning...",
-        advdesc: "Gain 2 extra starting mana.",
+    sireshelmet: {
+        name: "sireshelmet",
+        formal: "Sire's Helmet",
+        desc: "An old knight's helmet, possibly enchanted..",
+        advdesc: "Gain 1 extra starting mana for every level of SIREE'S helmet.",
         rarity: 3,
-        attr: 2,
+        attr: 1,
         attrincrease: 1,
         attrtype: "int",
-        img: "blueprint.png",
+        img: "sireshelmet.png",
+    },
+    sireeshelmet: {
+        name: "sireeshelmet",
+        formal: "Siree's Helmet",
+        desc: "An old knight's helmet, possibly enchanted..",
+        advdesc: "Gain 15 extra starting block for every level of SIRE's helmet.",
+        rarity: 3,
+        attr: 1,
+        attrincrease: 1,
+        attrtype: "int",
+        img: "sireshelmet.png",
     },
     engineerswrench: {
         name: "engineerswrench",
@@ -2402,7 +2468,7 @@ var cards = {
                 desc: "Add a random positive effect when applied.",
             },
         },
-        subtypes: [""],
+        subtypes:[],
     },
     healbubble: {
         name: "healbubble",
@@ -2428,7 +2494,7 @@ var cards = {
                 desc: "Applies bubbly 5.",
             },
         },
-        subtypes: [""],
+        subtypes: [],
     },
     juggernaut: {
         name: "juggernaut",
@@ -2959,7 +3025,7 @@ var cards = {
         type: "Attack",
         obtainable: false,
         img: "oblivion.png",
-        subtypes: [""],
+        subtypes: [],
     },
     bus: {
         name: "bus",
@@ -2993,7 +3059,7 @@ var cards = {
         img: "clonebox.png",
         exhaust: true,
         obtainable: false,
-        subtypes: [""],
+        subtypes: [],
     },
     drawback: {
         name: "drawback",
@@ -3010,7 +3076,7 @@ var cards = {
         img: "drawback.png",
         exhaust: true,
         obtainable: false,
-        subtypes: [""],
+        subtypes: [],
     },
     bank: {
         name: "bank",
@@ -3075,6 +3141,7 @@ var cards = {
         funnyname: "ARMAGEDDONCI",
         type: "Action",
         img: "armageddon.png",
+        subtypes: [],
     },
     ritual: {
         name: "ritual",
@@ -3393,7 +3460,7 @@ var cards = {
         atk: 35,
         ammo: 1,
         maxammo: 1,
-        stat: 5,
+        stat: 10,
         statdesc: "Increase in stats per death",
         cool: 1,
         coolleft: 1,
@@ -3412,7 +3479,7 @@ var cards = {
                 desc: "Create wrath cards when spearmen die.",
             }
         },
-        subtypes: [],
+        subtypes: ["creator"],
     },
     wrath: {
         name: "wrath",
@@ -3424,7 +3491,7 @@ var cards = {
         img: "wrath.png",
         sound: "sword.mp3",
         advdesc: "Used to increase damage of spearman-related cards.",
-        subtypes: [],
+        subtypes: ["creation"],
     },
     radiantfists: {
         name: "radiantfists",
@@ -3638,13 +3705,13 @@ var cards = {
         name: "sentinel_nephew",
         formal: "Nephew",
         hp: 300,
-        manause: 10,
+        manause: 8,
         desc: "Unemployed man",
         ability: {
             name: "unemployment",
             formal: "Unempl*yment",
             desc: "Fire all of the cards in the opponent's inventory. Those cards can no longer be used in battle.",
-            chargeuse: 2, // charge needed 
+            chargeuse: 2, // charge needed
         },
         charge: 0, // charge have currently
         exhaust: true,
@@ -3662,13 +3729,31 @@ var cards = {
             name: "huntersmark",
             formal: "Hunter's Mark",
             desc: "Mark a card in the opponent's inventory. After 1 turn, adjacent cards and the card will be destroyed.",
-            chargeuse: 8, // charge needed 
+            chargeuse: 8, // charge needed
         },
         charge: 0, // charge have currently
         exhaust: true,
         type: "Sentinel",
         img: "sentinel_cheesedino.png",
         subtypes: ["cheesedino"],
+    },
+    sentinel_greg: {
+        name: "sentinel_greg",
+        formal: "Greg",
+        hp: 120,
+        manause: 6,
+        desc: "Poor? What's that?",
+        ability: {
+            name: "default",
+            formal: "Default",
+            desc: "Deal damage to opponent cards based on how much CC you are in debt. Damage overflows.",
+            chargeuse: 2, // charge needed
+        },
+        charge: 0, // charge have currently
+        exhaust: true,
+        type: "Sentinel",
+        img: "sentinel_greg.png",
+        subtypes: [""],
     },
     cleaver: {
         name: "cleaver",
@@ -3681,7 +3766,7 @@ var cards = {
         statdesc: "Bleeding inflicted",
         cool: 1,
         coolleft: 1,
-        manause: 1.5,
+        manause: 1,
         desc:"A shiny cleaver with a hint of blood on it.",
         funnyname: "CLEAVA-ER",
         type: "Attack",
@@ -3694,7 +3779,7 @@ var cards = {
         name: "beartrap",
         formal: "Bear Trap",
         hp: 30,
-        atk: 30,
+        atk: 50,
         ammo: 1,
         maxammo: 1,
         stat: 15,
@@ -3734,7 +3819,7 @@ var cards = {
         name: "deadstep",
         formal: "Deadstep",
         hp: 15,
-        atk: 10,
+        atk: 18,
         ammo: 1,
         maxammo: 1,
         stat: [4,5],
@@ -3748,6 +3833,37 @@ var cards = {
         sound: "sword.mp3",
         advdesc: "Moves Cheese Dino card up to stat[0] steps backwards. For every step taken, attack that many times and apply bleeding stat[1] that many times.",
         subtypes: ["cheesedino","cultist"],
+    },
+    tetrafluoresce: {
+        name: "tetrafluoresce",
+        formal: "Tetrafluoresce",
+        hp: 40,
+        manause:3,
+        ammo: 1,
+        maxammo: 1,
+        coolleft: 0,
+        cool: 0,
+        exhaust: true,
+        desc:"The light shines so bright..",
+        advdesc: "Add glowing effect to player. (passively deal 10 damage to every opponent card). For every block retained at end of opponent's turn, gain 0.1 mana. Exhaust.",
+        type: "Action",
+        img: "tetrafluoresce.png",
+        subtypes: ["player_effect"],
+    },
+    hollowcore: {
+        name: "hollowcore",
+        formal: "Hollow Core",
+        hp: 20,
+        manause:4,
+        ammo: 1,
+        maxammo: 1,
+        coolleft: 1,
+        cool: 1,
+        desc:"A faint memory.",
+        advdesc: "Add a memory card to inventory. On use, that card will turn into the last drawn card.",
+        type: "Action",
+        img: "hollowcore.png",
+        subtypes: ["creator"],
     },
 };
 var items = {
@@ -3777,7 +3893,7 @@ var items = {
     power: {
         formal: "Power",
         name: "power",
-        desc: "THE ABILITY TO ACHIEVE, DOMINANCE ABOVE OTHERS",
+        desc: "THE ABILITY TO ACHIEVE DOMINANCE ABOVE OTHERS",
         attr: 0,
         attrname: "Amount",
     },
@@ -3799,6 +3915,13 @@ var items = {
         formal: "Pink Lily",
         name: "pinklily",
         desc: "The flower that can heal anything instantly.",
+        attr: 0,
+        attrname: "Amount",
+    },
+    emptiness: {
+        formal: "Emptiness",
+        name: "emptiness",
+        desc: "Take 20 damage at the start of each battle.",
         attr: 0,
         attrname: "Amount",
     },
@@ -3911,7 +4034,7 @@ var effects = {
         formal: "Marked",
         name: "marked",
         desc: "Card has 1 turn before being shot.",
-        img: "",
+        img: "marked.png",
     },
 
 };
@@ -3937,6 +4060,13 @@ var player_effects = {
         attr: {block: 30,decay: 10,time: 3,},
         img: "Block.png",
     },
+    glowing: {
+        name: "glowing",
+        formal: "Glowing",
+        desc: "Deal {x} damage to all enemy cards. Heal player 2% of damage dealt.",
+        attr: {glow: 10,heal:2,decay:5,time:2},
+        img: "Glowing.png",
+    }
 }
 var modifiers = {
     "flametouch": {
@@ -4047,6 +4177,8 @@ var relicCosts = {
     flamebean: 500,
     lightningbean: 500,
     phasershot:300,
+    sireshelmet: 100,
+    sireeshelmet: 100,
 };
 // in process of implementation
 var relicLootTables = {
@@ -4060,11 +4192,10 @@ var relicLootTables = {
         gregsbox: 3,
         coinsack: 1,
         mammothtusk: 2,
-        gamblersdice: 2,
+        gamblersdice: 4,
         soullantern: 2,
         hammerhammer: 2,
         morningglory: 1,
-        blueprint: 3,
         engineerswrench: 3,
         watch: 2,
         knowledgejar: 1,
@@ -4072,12 +4203,16 @@ var relicLootTables = {
         beamturret: 3,
         flamebean: 7,
         lightningbean: 7,
+        sireshelmet:2,
+        sireeshelmet:2,
     },
     "tallmart": { // excluded: frostyhorn
         emberring: 3,
         //grandfatheroak: 2,
         lifecapsule: 1,
         redstarmedallion: 3,
+        sireshelmet:2,
+        sireeshelmet:2,
         partyhat: 4,
         trashcan: 1,
         gregsbox: 3,
@@ -4088,7 +4223,6 @@ var relicLootTables = {
         hammerhammer: 1,
         quincyspillar: 1,
         morningglory: 1,
-        blueprint: 3,
         engineerswrench: 3,
         watch: 2,
         knowledgejar: 2,

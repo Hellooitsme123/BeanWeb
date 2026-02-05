@@ -125,7 +125,6 @@ const specialEvent = {
      */
     addOption(html,choice,special,elem) {
         let option = document.createElement("div");
-        console.log(option);
         option.classList.add("specialcard");
         option.innerHTML = html;
         option.setAttribute("data-choice",choice);

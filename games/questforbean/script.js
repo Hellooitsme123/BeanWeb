@@ -196,7 +196,8 @@ var locationplacing = {
             },
             stage2: {
                 name: "CityOutskirts",
-                set: ["roadtocoda3","danceclub","mysteryfight","mysteryloc","danceclub2","djneonvictory","danceclubbasement","rottenskeleton","mysteryloc2","power","mysteryloc3","danceclubexit","hotel","beanfactory2"],
+                set: ["roadtocoda3","gregevent","danceclub","mysteryfight","mysteryloc","danceclub2","djneonvictory","danceclubbasement","rottenskeleton","mysteryloc2","power","mysteryloc3","danceclubexit","hotel","beanfactory2"],
+                gregevent: ["loanshark"],
                 mysteryfight: ["helloitsmeappear,helloitsmevictory","danceclubsign,fakecoinsvictory"],
                 mysteryloc: ["beancandispenser","neonrobot","slotmachine","none"],
                 mysteryloc2: ["danceclubroof","danceclubspill"],
@@ -268,7 +269,7 @@ var locationplacing = {
         name: "Jarj",
     }
 };
-var keywords = ["anyshops","mysteryloc","mysteryloc2","mysteryloc3","mysteryloc4","mysteryfight","mysteryfight2","testfight"];
+var keywords = ["anyshops","mysteryloc","mysteryloc2","mysteryloc3","mysteryloc4","mysteryfight","mysteryfight2","testfight","gregevent"];
 var locationsarr = [];
 var curlocationindex = 0;
 var curlocationstage =1;
@@ -492,7 +493,6 @@ function setLoc(type,data) {
         let index = data[0];
         locationsarr = locationsarr.toSpliced(index,(locationsarr.indexOf(data[1],index)-index)-1);
     }
-    
 }
 // LOCATIONSMAXXING //
 // UNIMPORTANCE //
@@ -1110,7 +1110,6 @@ function showStats(player) {
     manaText.innerHTML = Game[player].mana;
     let modDisplay = byId("mod-display-"+player);
     modDisplay.innerHTML = "";
-    
     if (Game[player].mods.length > 0) {
         for (let i =0; i < Game[player].mods.length; i++) {
             let mod = Game[player].mods[i];
@@ -1485,8 +1484,8 @@ function addRelic(player,relic,changes=null) {
                 plr.maxdiscards += 0.5;
                 plr.discards += 0.5;
             }
-            if (relic == "blueprint") {
-                plr.startingmana += 0.5;
+            if (relic == "sireeshelmet" && Object.hasOwn(plr.relics,"sireshelmet")) {
+                plr.startingmana += 1;
             }
         }
         let list = ["thundercrate","frostyhorn","hammerhammer"]
@@ -1505,9 +1504,6 @@ function addRelic(player,relic,changes=null) {
         }
         if (relic == "soullantern") {
             p1.startingmana += 1;
-        }
-        if (relic == "blueprint") {
-            plr.startingmana += 1;
         }
     }
     if (relic == "watch" && plr.relics[relic].attr > 1) {
@@ -2087,7 +2083,7 @@ function update(reset = null) {
             card.style.backgroundImage = null;  
             return false;
         }
-        console.log(id,index,curcard);
+        //console.log(id,index,curcard);
         if (curcard.hp <= 0 && id.includes("c")) {
             delete p1.inventory[Object.keys(Game.p1.inventory)[index]];
             update();
@@ -2247,7 +2243,7 @@ function startBattle(enemy) {
     battletext.innerHTML = "Next Card: "+p1.drawarr[p1.drawarrindex];
 
     objectToArray(p1.deck).forEach((card) => {
-        if (card.name == "sentinel_nephew") {
+        if (card.name == "sentinel_nephew" || card.name == "sentinel_greg") {
             card.charge += 1;
         }
     });
@@ -2286,6 +2282,9 @@ function startBattle(enemy) {
     if (Object.hasOwn(p1.relics,"soullantern")) {
         let relic = p1.relics["soullantern"];
         p1.mods.push("SoulLantern{"+relic.attr+"}");
+    }
+    if (Object.hasOwn(p1.relics,"sireeshelmet") && Object.hasOwn(p1.relics,"sireshelmet")) {
+        addPlayerEffect("p1","block", {block: 15*p1.relics.sireshelmet.attr,decay: 10,time: 3,},)
     }
     // ITEMS
     for (let i = 0; i < Object.keys(p1.items).length; i++) {
@@ -2730,6 +2729,8 @@ function turnover(player) {
             if (effect == "bleeding") {
                 // scale value = % of hp lost
                 zecard.hp -= Math.round(zecard.hp*(attr.s/100));
+                zecard.hp -= attr.s/2;
+                zecard.hp = Math.round(zecard.hp);
                 // added with the default 1, loses 5 scale per turn.
                 attr.s -= 4; 
             }
@@ -3230,7 +3231,7 @@ function damageCard(card,attacked,damage,stropp,strmain) {
     if (tryAccess(Game,stropp) == false) {
         return false;
     }
-    
+    let predamagehp = attacked.hp;
     if (card.sound != undefined) {
         playAudio("sounds/"+card.sound);
     } else {
@@ -3323,6 +3324,7 @@ function damageCard(card,attacked,damage,stropp,strmain) {
     let index = objectToArray(opponent.inventory).indexOf(attacked)+1;
     let starter = stropp == "p1" ? "c" : "o";
     indicators(getPosition(byId(starter+index)),`-${damage}`,"damage");
+    let endDamage = predamagehp-Math.max(attacked.hp,0);
     if (attacked.hp <= 0) {
         if (card.name == "soulkeeper") {
             card.killcount += 1;
@@ -3378,13 +3380,14 @@ function damageCard(card,attacked,damage,stropp,strmain) {
         }
     } else {
         if (user == p1 && Object.hasOwn(p1.relics,"morningglory") && turns == 0) {
-            p1.coins -= 15;
-            if (p1.coins < 0) {
-                p1.coins = 0;
+            p1.health -= 15;
+            if (p1.health < 0) {
+                p1.health = 0;
             }
         }
     }
     update();
+    return endDamage;
 }
 /**
  * Gets the first cards in a player's inventory.
@@ -3613,7 +3616,7 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                 // the first attribute, scale, determines mana gained
                 opponent.mana += card.effects.harness.attr.s;
             }
-            if (card.subtypes.includes("cheesedino")) {
+            if (card.subtypes?.includes("cheesedino")) {
                 if (Object.keys(user.deck).includes("sentinel_cheesedino")) {
                     user.deck.sentinel_cheesedino.charge += 1;
                 }
@@ -3701,7 +3704,17 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                         }
                     }
                 }
-                
+                if (card.name == "cultist") {
+                    let add = -card.stat; // balance out for own cultist
+                    let chosen;
+                    for (let i = 0; i < Object.keys(user.inventory).length; i++) { // add 8 extra damage per cultist, undodgeable
+                        let tempchosen = user.inventory[Object.keys(user.inventory)[i]];
+                        if (tempchosen.name == "cultist") {
+                            add += card.stat;
+                        }
+                    }
+                    extraatk += add;
+                }
                 // HANDLE OPP/CARD DAMAGE
                 if (attacked == "Opp") {
                     if (card.sound != undefined) {
@@ -3748,17 +3761,6 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                         }
                     }
                     opponent.health -= card.atk+extraatk;
-                    if (card.name == "cultist") {
-                        let add = -card.stat; // balance out for own cultist
-                        let chosen;
-                        for (let i = 0; i < Object.keys(user.inventory).length; i++) { // add 8 extra damage per cultist, undodgeable
-                            let tempchosen = user.inventory[Object.keys(user.inventory)[i]];
-                            if (tempchosen.name == "cultist") {
-                                add += card.stat;
-                            }
-                        }
-                        opponent.health -= add;
-                    }
                 } else {
                     // PRE DAMAGE EFFECTS
                     // get the attacked card
@@ -3778,7 +3780,7 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                         let cm = cleanseModifier("Norm",user.mods.filter(str => str.includes("FlameTouch"))[0]);
                         addEffect(zeattacked,'burning',{s:cm[0],t:cm[1]});
                     }
-                    if (arrHas(user.mods,"SoulLantern") == true && card.subtypes.includes("magic")) {
+                    if (arrHas(user.mods,"SoulLantern") == true && card.subtypes?.includes("magic")) {
                         let cm = cleanseModifier("Norm",arrFirst(user.mods,"SoulLantern"));
                         zeattacked.hp -= Math.round(card.atk*(cm/100));
                     }
@@ -3973,17 +3975,17 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                         card.atk = 40;
                         for (let i = 0; i < chargeAmount; i++) {
                             // shocks and (50%) stuns 4 opponent cards
-                            let card = opponent.inventory[Object.keys(opponent.inventory)[i]];
-                            if (card != undefined) {
+                            let chosen = opponent.inventory[Object.keys(opponent.inventory)[i]];
+                            if (chosen != undefined) {
                                 let substr = "Shock";
-                                addEffect(card,"shock",{s:1,t:1});
+                                addEffect(chosen,"shock",{s:1,t:1});
                                 if (randNum(1,3)) {
                                     substr = "Stunned";
-                                    addEffect(card,"stunned",{s:1,t:1});
+                                    addEffect(chosen,"stunned",{s:1,t:1});
                                 }
                                 if (superCharge) { // add manasteal
                                     manaSteal += 1;
-                                    card.hp -= 8;
+                                    chosen.hp -= 8;
                                 }
                             } else {
                                 // if no card to shock, deal 20 damage
@@ -4277,21 +4279,10 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                         
                     }
                     if (card.name == "cultist") {
-                        let add = 0;
-                        let chosen;
-                        for (let i = 0; i < Object.keys(user.inventory).length; i++) {
-                            let tempchosen = user.inventory[Object.keys(user.inventory)[i]];
-                            if (tempchosen.name == "cultist") {
-                                add += 30;
-                            }
-                        }
-                        zeattacked.hp -= add;
                         if (arrHas(user.mods,"RedStarMedallion")) {
                             user.mana += 0.5;
                             if (extraatk > 0) {
-                                card.atk += Math.round(extraatk);
-                                extraatk = Math.round(extraatk)*2;
-                                user.health += extraatk/4;
+                                user.health += extraatk/8;
                                 user.health = Math.round(user.health);
                             }
                         }
@@ -4738,22 +4729,25 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                         addEffect(chosen,"bleeding",{s:card.stat[1],t:2},true,{s:card.stat[1]});
                     }
                     objectToArray(user.inventory).forEach((chosen) => {
-                        if (chosen.subtypes.includes("cheesedino") && Object.hasOwn(chosen,"atk")) {
+                        if (chosen.subtypes?.includes("cheesedino") && Object.hasOwn(chosen,"atk")) {
                             chosen.atk *= 2;
+                        }
+                        if (chosen.subtypes?.includes("cheesedino") && Object.hasOwn(chosen,"coolleft")) {
+                            chosen.coolleft = 0;
                         }
                     });
                     objectToArray(user.battledeck).forEach((chosen) => {
-                        if (chosen.subtypes.includes("cheesedino") && Object.hasOwn(chosen,"atk")) {
+                        if (chosen.subtypes?.includes("cheesedino") && Object.hasOwn(chosen,"atk")) {
                             chosen.atk *= 2;
                         }
                     });
                     delete user.inventory[Object.keys(user.inventory)[index]];
                 }
-                if (card.subtypes.includes("player_effect")) {
+                if (card.subtypes?.includes("player_effect")) {
                     if (card.name == "enrage") {
                         addPlayerEffect(strmain,"strength",{multiplier:card.stat,time:1});
                     }
-                    if (card.name == "defensive_stance") {
+                    if (card.name == "defensivestance") {
                         addPlayerEffect(strmain,"defense",{multiplier:card.stat,time:2,defended:false,});
                     }
                     if (card.name == "shield") {
@@ -4790,6 +4784,23 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                         chosen = p2.inventory[p2.inventoryorder[0]];
                     }
                     addEffect(chosen,"marked",{s:1,t:1});
+                }
+                if (card.name == "sentinel_greg") {
+                    let damageDeal = -user.coins;
+                    if (damageDeal > 0) {
+                        let originorder = opponent.inventoryorder;
+                        for (let i = 0; i <= originorder.length; i++) {
+                            console.log(originorder,originorder[i],i);
+                            let x = originorder[i];
+                            let chosen = opponent.inventory[x];
+                            let damageDealt = damageCard(card,chosen,damageDeal,stropp,strmain);
+                            damageDeal -= damageDealt;
+                            console.log(damageDeal,damageDealt);
+                            if (damageDeal <= 0) {
+                                break;
+                            }
+                        }
+                    }
                 }
             }
             user.mana -= card.manause;
@@ -4873,7 +4884,7 @@ function discard(player, index = null) {
         if (tryAccess(user.relics,"engineerswrench")) {
             for (card in user.inventory) {
                 card = user.inventory[card];
-                if (card.subtypes.includes("mechanical")) {
+                if (card.subtypes?.includes("mechanical")) {
                     // add scrap
                     if (tryAccess(card,"scraps")) {
                         card.scraps += 1;
@@ -4929,9 +4940,11 @@ function setStartMod(mod) {
     }
     if (mod == "greg") {
         addRelic("p1","goldenshovel");
-        drawCard("p1",true,changePropertiesByQuery(structuredClone(cards.spearman),"hp=15"),["addToDeck","setcard"])
-        p1.maxhealth = 300;
-        p1.health = 300;
+        drawCard("p1",true,changePropertiesByQuery(structuredClone(cards.spearman),"?hp=15"),["addToDeck","setcard"]);
+        drawCard("p1",true,changePropertiesByQuery(structuredClone(cards.spearman),"?hp=15"),["addToDeck","setcard"]);
+        drawCard("p1",true,structuredClone(cards.sentinel_greg),["addToDeck","setcard"]);
+        p1.maxhealth = 120;
+        p1.health = 120;
         p1.maxdiscards = 1;
         p1.coins = 0;
         p1.discards = 1;
@@ -5004,9 +5017,44 @@ function handleSpecial(special) {
         if (Object.hasOwn(data,"title")) {
             specialEvent.setTitle(data.title,specialdiv);
         }
-        for (let j =0; j < Object.keys(data.choices).length; j++) {
-            let choice = data.choices[Object.keys(data.choices)[j]];
-            let opt = specialEvent.addOption(`<h2>${choice.h2}</h2><p>${choice.p}</p>`,Object.keys(data.choices)[j],special,specialdiv);
+        let possiblechoices = structuredClone(data.choices);
+        for (let possible of Object.keys(possiblechoices)) {
+            let choice = possiblechoices[possible];
+            if (Object.hasOwn(choice,"con")) {
+                if (typeof choice.con == "string") {
+                    choice.con = [choice.con]
+                }
+                if (choice.con.includes("disposablecard") && Object.keys(p1.deck).length < 2) {
+                    delete possiblechoices[possible];
+                }
+                if (choice.con.includes("haverelic") && Object.keys(p1.relics).length < 1) {
+                    delete possiblechoices[possible];
+                }
+            }
+        }
+
+        if (Object.hasOwn(data,"choicepool") && Object.hasOwn(data,"choicecount")) {
+            let choices = [];
+            let pool = structuredClone(data.choicepool);
+            for (let sampler of Object.keys(pool)) {
+                if (Object.keys(possiblechoices).includes(sampler) == false) {
+                    delete pool[sampler];
+                }
+            }
+            for (let i = 0; i < data.choicecount; i++) {
+                let chosen = lib.weight(pool);
+                choices.push(chosen);
+                delete pool[chosen];
+            }
+            for (let j =0; j < choices.length; j++) {
+                let choice = data.choices[choices[j]];
+                let opt = specialEvent.addOption(`<h2>${choice.h2}</h2><p>${choice.p}</p>`,choices[j],special,specialdiv);
+            }
+        } else {
+            for (let j =0; j < Object.keys(possiblechoices).length; j++) {
+                let choice = data.choices[Object.keys(possiblechoices)[j]];
+                let opt = specialEvent.addOption(`<h2>${choice.h2}</h2><p>${choice.p}</p>`,Object.keys(possiblechoices)[j],special,specialdiv);
+            }
         }
     }
     if (special == "setpart" && textfinished == true) {
@@ -6151,6 +6199,17 @@ function updateAdventureScreen() {
                 invspecial.innerHTML = "Card Duplicated!";
                 updateAdventureScreen();
             }
+            if (focusedSpecial == "givecard" && speciallock == false) {
+                speciallock = true;
+                if (Object.keys(p1.deck).length < 2) {
+                    invspecial.innerHTML = "Can't give away last card!";
+                    return;
+                }
+                let card = p1.deck[element.getAttribute("data-card")];
+                delete p1.deck[element.getAttribute("data-card")];
+                invspecial.innerHTML = "CARD HAS BEEN GIVEN AWAY!";
+                updateAdventureScreen();
+            }
         });
     });
 }
@@ -6359,6 +6418,13 @@ function handleSpecialCard(element) {
         choice = element.getAttribute('data-choice');
     }
     let data = tryAccess(curlocation.special,special,{});
+    if (Object.hasOwn(data,"choicecap") && Object.hasOwn(data,"choicesmade")) {
+        if (data.choicesmade >= data.choicecap) {
+            return;
+        } else {
+            data.choicesmade += 1;
+        }
+    }
     if (special == "custom") {
         // using data.id, you can add special stuff for custom events
         data = tryAccess(curlocation.special.custom.choices,choice,{});
@@ -6376,6 +6442,9 @@ function handleSpecialCard(element) {
         curspecial1 = element.getAttribute("data-specialset");
     }
     console.log(data,choice,special);
+    if (data.id == "randomrelicloss") {
+        delete p1.relics[randItem(Object.keys(p1.relics))];
+    }
     if (Object.hasOwn(data,"cost")) {
         console.log(data.cost);
         if ((Object.hasOwn(data,"pay") || startmod == "greg") || p1.coins >= data.cost) {
@@ -6383,7 +6452,6 @@ function handleSpecialCard(element) {
         } else {
             return;
         }
-        
     }
     if (Object.hasOwn(data,"heal")) {
         p1.health += data.heal;
@@ -6399,9 +6467,11 @@ function handleSpecialCard(element) {
     if (Object.hasOwn(data,"coins")) {
         p1.coins += data.coins;
     }
-    
     if (Object.hasOwn(data,"managain")) {
         p1.managain += data.managain;
+    }
+    if (Object.hasOwn(data,"startingmana")) {
+        p1.startingmana += data.startingmana;
     }
     if (Object.hasOwn(data,"maxdiscards")) {
         p1.maxdiscards += data.maxdiscards;
@@ -6827,6 +6897,15 @@ function travel() {
     });
     invspecial.innerHTML = "";
     playAudio("sounds/pop.mp3");
+    console.log(curlocation);
+    if (Object.hasOwn(curlocation,'special')) {
+        if (Object.hasOwn(curlocation.special,'custom')) {
+            if (Object.hasOwn(curlocation.special.custom,'choicesmade')) {
+                curlocation.special.custom.choicesmade = 0;
+            }
+        }
+    }
+
     if (travelbtn.innerHTML == "Travel") {
         if (curlocation.name == "danceclubsign") {
             skipped = true;
@@ -6840,7 +6919,6 @@ function travel() {
             playbtn.innerHTML = "CONTINUE";
             byId("changelog-btn").style.display = "none";
             nextLoc();
-            
             currenttext = "";
             textfinished = false;
             currenttextnum = 0;
@@ -6911,6 +6989,8 @@ function travel() {
     }
 }
 travelbtn.addEventListener("click", function() {
+    travel();
+    return false;
     skipped = false;
     speciallock = false;
     speciallock2 = false;
