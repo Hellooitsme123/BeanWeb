@@ -65,12 +65,11 @@ span {
     -0.07em 0 black,
     0 -0.07em black;*/
     -webkit-background-clip: text !important;
+    background-clip: text !important;
     -webkit-text-fill-color: transparent;
     background: radial-gradient(circle at 100%,rgb(215, 255, 255),rgb(255, 191, 252),rgb(229, 255, 185));
     -webkit-text-stroke-width: 1px;
     -webkit-text-stroke-color: rgba(201, 116, 159, 0.536);
-}
-#background {
 }
 
 #modes, #startingmods {
@@ -808,12 +807,14 @@ button:hover {
 }
 .text-feebolum {
     -webkit-background-clip: text !important;
+    background-clip: text !important;
     -webkit-text-fill-color: transparent;
     background: linear-gradient(40deg,rgb(98, 73, 39),rgb(62, 112, 47));
     font-weight:bolder;
 }
 .text-woah {
     -webkit-background-clip: text !important;
+    background-clip: text !important;
     -webkit-text-fill-color: transparent;
     background: linear-gradient(rgb(255, 255, 255),rgb(176, 176, 176));
     -webkit-text-stroke-width: 1px;

@@ -216,7 +216,8 @@ var locationplacing = {
             },
             stage3: {
                 name: "LordKSearch",
-                set: ["mysteryloc","roadtocoda4","cheesedinofan","mysteryfight","lordkarena","lordkvictory","roadtocoda5","roadtocoda6","blessing","forestlake","mysteryloc2","trafficlordappear","trafficlordvictory"],
+                set: ["mysteryloc","roadtocoda4","gregevent","cheesedinofan","mysteryfight","lordkarena","lordkvictory","roadtocoda5","roadtocoda6","blessing","forestlake","mysteryloc2","trafficlordappear","trafficlordvictory"],
+                gregevent: ["loanshark"],
                 mysteryloc: ["strangealtar","unclemanstatue","none"],
                 mysteryloc2: ["crowattack","cardtornado","none"],
                 blessing: ["blessing_buriedsavings","blessing_purity"],
@@ -229,8 +230,9 @@ var locationplacing = {
         stages: {
             stage1: {
                 name: "CodaCity",
-                set: ["coda","hotel2","cheesedinofan","jamodarcards","jamodarcards2","mysteryloc","madmechanicappear","madmechanicvictory","jamodarcards3","jamodarcardsroof","mysteryloc2","ancientlibrary","constructionsite","mysteryloc3","stoneguardianappear","stoneguardianvictory","pathnorth"],
+                set: ["coda","hotel2","cheesedinofan","jamodarcards","jamodarcards2","mysteryloc","madmechanicappear","madmechanicvictory","jamodarcards3","jamodarcardsroof","mysteryloc2","ancientlibrary","constructionsite","gregevent","mysteryloc3","stoneguardianappear","stoneguardianvictory","pathnorth"],
                 // stoneguardian could possibly be mysteryfight
+                gregevent: ["loanshark"],
                 mysteryloc: ["jamodarcardsvendingmachine","jamodarcardsdealer"],
                 mysteryloc3: ["bridge","maskedpeople"],
                 mysteryloc2: ["collectorshut","none"],
@@ -2000,12 +2002,11 @@ function update(reset = null) {
         let card = p1.inventory[p1.inventoryorder[i]];
         if (hasItem("p1","stonefish",1)) {
             if (card.hp <= 40 && !Object.hasOwn(card.effects,"regeneration")) {
-                card.coolleft += 1;
+                Object.hasOwn(card, "coolleft") && card.coolleft++;
                 addEffect(card,"regeneration",{s:20,t:2});
             }
         }
-    } 
-    
+    }
     /*if (p1.health <= 0 || p2.health <= 0) {
         whichturn.innerHTML = "<a href='.'>PLAY AGAIN</a>";
         throw new Error('GAME ENDED');
@@ -2302,8 +2303,8 @@ function startBattle(enemy) {
                 addMod("p1","QuickUse",1);
             }
             if (item.name == "moneymagic") {
-                p1.mana += Math.round(p1.coins/4);
-                p1.coins = Math.round(p1.coins*3/4);
+                p1.mana += Math.round(p1.coins/20);
+                p1.coins = Math.round(p1.coins*0.5);
             }
         }
     }
@@ -2558,7 +2559,7 @@ function turnover(player) {
             for (let i = 0; i < 2; i++) {
                 let card = randKey(p1.inventory);
                 if (card != null) {
-                    card.coolleft += 2;
+                    Object.hasOwn(card, "coolleft") && (card.coolleft += 2);
                 }
             }
         }
@@ -2573,7 +2574,6 @@ function turnover(player) {
                         card.hp -= 11+(i*2);
                         addEffect(card,"shock",{s:2,t:2});
                     }
-                    
                 }
             }
         } 
@@ -2658,7 +2658,7 @@ function turnover(player) {
     if (plr.name == "trafficlord" && randNum(1,3) == 3) {
         let card = randKey(p1.inventory);
         if (card) {
-            card.coolleft += 2;
+            Object.hasOwn(card, "coolleft") && (card.coolleft += 2);
             showEventText(`${card.formal} Slowed!`,"danger");
         }
         
@@ -3934,13 +3934,13 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                         for (let i =0; i < opponent.inventoryorder.length; i++) {
                             let chosen = opponent.inventory[opponent.inventoryorder[i]];
                             damageCard(card,chosen,card.atk+randNum(0,20),stropp,strmain);
-                            chosen.coolleft += randNum(0,1);
+                            Object.hasOwn(chosen, "coolleft") && (chosen.coolleft += randNum(0,1));
                             addEffect(chosen,"stunned",{s:1,t:2},true,{s:1,t:1});
                             if (card.level >= 1) {
                                 addEffect(chosen,"brittle",{s:2,t:1});
                             }
                         }
-                        zeattacked.coolleft += card.stat;
+                        Object.hasOwn(zeattacked, "coolleft") && (zeattacked.coolleft += card.stat);
                     }
                     
                     /* MAIN DAMAGE (deals damage to opponent themselves) */
@@ -4615,7 +4615,7 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                             chosen = opponent.inventory[chosen];
                             if (tryAccess(chosen.effects,"fear") == false) {
                                 addEffect(chosen,"fear",{s:1,t:1});
-                                chosen.coolleft += 1;
+                                Object.hasOwn(chosen, "coolleft") && chosen.coolleft++;
                             }
                         }
                     }
@@ -6444,6 +6444,9 @@ function handleSpecialCard(element) {
     console.log(data,choice,special);
     if (data.id == "randomrelicloss") {
         delete p1.relics[randItem(Object.keys(p1.relics))];
+    }
+    if (data.id == "losecard") {
+        delete p1.deck[Object.keys(p1.deck)[0]];
     }
     if (Object.hasOwn(data,"cost")) {
         console.log(data.cost);
