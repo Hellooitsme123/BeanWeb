@@ -415,6 +415,49 @@ var locations = {
         nextloc: "andreasappear",
         locimg: "roadtocoda.png",
     },
+    "cavern": {
+        name: "cavern",
+        formal: "Cavern",
+        desc: "A dimly lit cavern filled with strange, humanoid rockmen.",
+        loretext: "AHHHHHHHHHH!H!!!!! || You strugged to get up, hurt by the sharp pain in your bum that was caused by the large fall. Eyes adjusting to the darkness, you were shocked to see that you had not fallen into an ordinary hole. It seemed as if there were people living here, below Owarp.||.text-bold{Rock Dude:} .text-italic{*cough*} I guess you need an introduction. .text-italic{*wheeze*}||You: An introduction?||.text-bold{Rock Dude:} .text-italic{*cough* *cough*} Yes.. .text-italic{*cough*} This is the cave of opportunities.||You: Oh? What opportunities are there?||.text-bold{Rock Dude:} Uh- .text-italic{*cough* .text-bold{*BIG COUGH*}} The opp- .text-italic{*difficulty breathing*} The opportunities, .text-italic{*cough*}, to start a new life. You know.. Those with bad images and reputations go here. It's like, .text-italic{*cough*}||You: Like what?||.text-bold{Rock Dude:} Like a second chance. This place.. is a whole nother world. Imagine reincarnating, but with the same body and the same thoughts.||You: Huh. So this is the land of all the evil people that couldn't accept their reality? I guess this place isn't for me then.||.text-bold{Rock Dude:} No.. no. It's- .text-italic{*cough*} not like that. This place is for random people too. It's not like the D- .text-italic{*wheeze*} The Desolate Opening.||You: The Desolate what?||.text-bold{Rock Dude:} Sh.. We don't talk about that. ",
+        proceedtext: "Explore the cavern.",
+        nextloc: "stoneplatform",
+        locimg: "cavern.png",
+    },
+    "stoneplatform": {
+        name: "stoneplatform",
+        formal: "Cavern",
+        desc: "A dimly lit cavern filled with strange, humanoid rockmen.",
+        loretext: "After talking to the rock dude, you found this strange, wooden bridge connected by thin ropes above you. It was barely above the ground, so you pushed yourself up. At the end of the bridge was a decently sized stone platform. Where you saw another rock dude sitting in a fabric tent on top of a beige carpet.||.text-bold{Rock Dude:} .text-italic{*cough*} ahem.. Hello.||You: Hi.. what's this tent doing here?||.text-bold{Rock Dude:} Another visitor it seems. Haven't had one in quite a while..||You: Huh? Why are there no other people like me here?||.text-bold{Rock Dude:} Almost all that come here join our village.. .text-italic{*cough*} All of us rock people here.. We've all- .text-italic{*wheeze* *cough*} completed the transfo- .text-italic{.text-bold{*big coughing*}} -rmation. .text-italic{*wheezing*}||You: Transformation? Is that what makes it so hard for you guys to breathe?||.text-bold{Rock Dude:} .text-italic{*difficulty breathing*}||...||.text-bold{Rock Dude:} .text-italic{*cough*} Yes. .text-italic{*cough*} Rocks cannot handle a lot.. .text-italic{*cough*} before cou- .text-italic{*cough*} It is better I stop talking.||You: Oh. Welp, I guess it's time for me to go on my way then. Is there anything special here?||.text-bold{Rock Dude:} Yep. There's a guy over there with a shop. .text-italic{*cough*} And that purple thing over there. That's the thing that starts the transformation.",
+        special: {"setloc":{choices:{1:{setloc: "jollyshop",specialopt: true,specialheader: "Rockshop",specialdesc: "Go to the bright shop to your left.",},2:{setloc:"transformer",specialopt: true,specialheader: "Purple Column",specialdesc: "Check out the strange force..",}}}},
+        proceedtext: "Explore the cavern.",
+        nextloc: "jollyshop",
+        locimg: "cavern.png",
+    },
+    "jollyshop": {
+        name: "jollyshop",
+        formal: "Jolly Shop",
+        desc: "In such a dark place, how can there be such a bright and happy shop?",
+        loretext: ".text-bold{Jolly Rock:} Hello hello hello what brings you here good sir? Come on in right now I've got everything you'll ever need!||You: You can breathe fine?||.text-bold{Jolly Rock:} Of course I can breathe fine why shouldn't I? Everyone else here is old and slow and boring, all frozen in time. If you do nothing you'll succumb to the rockness, it's in our nature to be set in stone. But I, I was brave enough to set up my own store and be happy and jolly!||You: Let's see what you have in store..",
+        special: {"custom":{
+            choices:{
+                1: {h2: "Buy the Raygun", p: "Will apparently be useful in the very near future.", cost: 10,gainitem:["raygun",1]},
+                2: {h2: "Buy the Glowrock", p: "SOURCE OF ALL JOLLINESS! YIP YIP HOORAY!", cost: 10,gainitem:["glowrock",1]},
+            }}},
+        proceedtext: "Explore the cavern.",
+        nextloc: "jollyshop",
+        locimg: "cavern.png",
+    },
+    "transformer": {
+        name: "transformer",
+        formal: "Transformer",
+        desc: "The neon purple light..",
+        loretext: ".text-bold{Rock Dude:} You're here for the transformer, aren't you? You- .text-italic{*cough*} want to be like us? ||You: I'm not sure yet.. I'm just checking it out.||.text-bold{Rock Dude:} Once you transform, you can never go back. Some cons- .text-italic{*cough*} -ider it to be the best choice of their life. .text-italic{*cough*} Some will regret it for eternity.||You: Hmm..",
+        special: {"transformer":{}},
+        proceedtext: "Explore the cavern.",
+        nextloc: "desolateopening",
+        locimg: "cavern.png",
+    },
     "andreasappear": {
         name: "andreasappear",
         formal: "Road To Coda",
@@ -627,7 +670,7 @@ var locations = {
         formal: "Floating Newspaper",
         desc: "As you were about to leave, you see a floating newspaper blown by the wind.",
         loretext: "Seeing this floating newspaper, you decided to pick it up and look further. On the sheet was a large, bold text in an old, fancy font reading, .text-maxi{.text-bold{'DRSAM UPDATE CONFIRMED FEBRUARY 29 2026'}}||Wow! It truly is real! The DRSAM Remastered will finally come! Despite the fact that you did not trust this piece of news one bit, you decided to keep reading.\n\n .text-large{'Do not fall for the lies. Transcend beyond reality and find us. Find the truth. Beyond the HEDGEWALL.'}||Hmm.. It seems like, the hedgewall.. is right in front you. Do you want to see what lies ahead?",
-        special: {"setpart":{choices:{1:{setpart: ["1a"],specialheader: "Go through the hedgewall.",
+        special: {"setpart":{choices:{1:{setpart: ["1b"],specialheader: "Go through the hedgewall.",
         specialdesc: "Curiosity killed the cat. And yet, the cat had seen what no one else had.",}}}},
         specialopt: true,
         proceedtext: "Leave Greg's place and continue along the road.",
@@ -721,7 +764,7 @@ var locations = {
         formal: "Deric's Dance Club",
         desc: "A wild and frivolous club where people can vibe, shout, and dance in a vivid array of lights.",
         loretext: "Walking up to the receptionist, you were asked the question of where your Dance Card was. You quickly pulled it out, giving it to the receptionist and jumping on the floating elevator before any further questioning could begin. Once you reached the dance floor, you were met with yet another blast of intense noise and lights. You were left staggered, weakened by your long journey without any sleep. So, do you want to enter or not?",
-        special: {"setloc":{choices:{1:{setloc: "beanfactory2",specialheader: "Skip the dance club.",specialdesc:"It's not worth it anyways..",}}}},
+        special: {"setloc":{choices:{1:{setloc: "hotel",specialheader: "Skip the dance club.",specialdesc:"It's not worth it anyways..",}}}},
         locimg: "danceclub.png",
         proceedtext: "Look around.",
         nextloc: "helloitsmeappear",
@@ -3578,6 +3621,7 @@ var cards = {
         shock: 5,
         stat: 10,
         statdesc: "Healing done",
+        range: 2,
         cool: 2,
         coolleft: 1,
         manause: 2,
@@ -3592,7 +3636,7 @@ var cards = {
                 name: "Spirit Range",
                 stats: [["atk",-10],["shock",3]],
                 cost: 200,
-                desc: "Attack 3 enemies.",
+                desc: "Every soul in inventory adds 1 extra range.",
             }
         },
         subtypes: ["soul","magic","electricity"],
@@ -3845,7 +3889,7 @@ var cards = {
         cool: 0,
         exhaust: true,
         desc:"The light shines so bright..",
-        advdesc: "Add glowing effect to player. (passively deal 10 damage to every opponent card). For each reality shard you have:\nArcana - Gain 3 mana.\n",
+        advdesc: "Add glowing effect to player. (passively deal 10 damage to every opponent card). For each reality shard you have:\n<br>Arcana - Gain 6 mana.\n<br>Primal - Gain 10 enrage.\n<br>Chaos - Apply bleeding 20 to all cards in opponent inventory.\n<br>Decay - Remove every status effect from your cards, heal each card 10 health per status effect.\n<br>Void - Lose 50 mana.\n<br>Lustre - Add a Pink Lily to your inventory. Increase player max health by 10.\n<br>Purity - Apply defense 100 for 1 turn.",
         type: "Action",
         img: "tetrafluoresce.png",
         subtypes: ["player_effect"],
@@ -3854,11 +3898,11 @@ var cards = {
         name: "hollowcore",
         formal: "Hollow Core",
         hp: 20,
-        manause:4,
+        manause:3,
         ammo: 1,
         maxammo: 1,
         coolleft: 1,
-        cool: 1,
+        cool: 3,
         desc:"A faint memory.",
         advdesc: "Add a memory card to inventory. On use, that card will turn into the last drawn card.",
         type: "Action",
@@ -3869,7 +3913,7 @@ var cards = {
         name: "memory",
         formal: "Memory",
         hp: 20,
-        manause:2,
+        manause:1,
         ammo: 1,
         maxammo: 1,
         coolleft: 0,
@@ -4296,6 +4340,7 @@ var cardLootTables = {
         reaper:8,
         fishingrod:8,
         spiritstaff:8,
+        bubblemancer:8,
     },
     "filo": {
         // excluded: reaper, froster, oblivion, bus, clonebox, drawback, jester, healbubble, wizard
@@ -4363,7 +4408,10 @@ var eventTextStyles = {
     },
     "block": {
         style: "color:yellow;-webkit-text-stroke:1px black;",
-    }
+    },
+    "void": {
+        style: "color:rgb(39, 39, 39);font-weight:bold;-webkit-text-stroke:0.2px rgb(69, 21, 92);"
+    },
 }
 var unlocks = {
     // a = new item, b = new enemy, c = new location, d = new character

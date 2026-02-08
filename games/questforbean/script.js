@@ -191,7 +191,15 @@ var locationplacing = {
                 mysteryfight2: ["tavern,taverngroupvictory","potato,potatovictory"]
             },
             stage1a: {
-                name: "MarcoLabs",
+                name: "HoleOfOpportunities",
+                set: ["cavern"],
+            },
+            "stage1a.1": {
+                name: "DesolateOpening",
+                set: ["tunnel"],
+            },
+            stage1b: {
+                name: "MarcoWarehouse",
                 set: ["hedges","outcastvillage"],
             },
             stage2: {
@@ -244,7 +252,7 @@ var locationplacing = {
             },
             stage2: {
                 name: "FiloFields",
-                set: ["pathnorth2","filofields","mysteryfight","cheesedinofan","mysteryloc","filoriver","filocenter","filomeats","filodesert","redstarburstappear","redstarburstvictory","mysteryloc2","darkwaystone"],
+                set: ["pathnorth2","filofields","mysteryfight","cheesedinofan","mysteryloc","wizardtree","filoriver","filocenter","filomeats","filodesert","redstarburstappear","redstarburstvictory","mysteryloc2","darkwaystone"],
                 mysteryfight: ["grasslurker,grasslurkervictory"],
                 mysteryloc: ["strongwinds"],
                 mysteryloc2: ["crimsonpedestal","lostexplorer"],
@@ -255,7 +263,8 @@ var locationplacing = {
             },
             stage3: {
                 name: "Feebole",
-                set: ["feeboledocks","fisherappear","fishervictory","strangetunnel","miningstore","cashiervictory"],
+                set: ["feeboledocks","blessing","fisherappear","fishervictory","strangetunnel","miningstore","cashiervictory"],
+                blessing: ["blessing_buriedsavings","blessing_purity"],
             },
             stage3a: {
                 name: "FeeboleMines",
@@ -320,6 +329,9 @@ function createLocations() {
  * @param {Boolean} success success or failure, can be null
  */
 function logPoint(type,success=null) {
+    if (logPoints[type] == undefined) {
+        logPoints[type] = {console:{success:"success",failure:"failure"},active:true}
+    }
     if (logPoints[type].active == true) {
         if (success != null) {
             if (success == true) {
@@ -677,7 +689,6 @@ function magnify(card) {
     });
     if (Object.hasOwn(card,"upgrades")) {
         let cardUpgradesList = card.upgrades;
-        console.log(cardUpgradesList);
         clearChildren(byId("magnify-upgrades-wrapper"));
         byId('upgrades-tablink').classList.remove("hide");
         for (let i =0; i < Object.keys(cardUpgradesList).length; i++) {
@@ -716,7 +727,6 @@ function magnify(card) {
             upgradeDiv.appendChild(h4);
             upgradeDiv.appendChild(h4a);
             upgradeDiv.appendChild(p);
-            console.log(upgradeDiv.innerHTML);
             byId("magnify-upgrades-wrapper").appendChild(upgradeDiv);
         }
     } else {
@@ -1854,6 +1864,13 @@ function drawCard(player,specific = false,choice = null,otherargs = ["None"]) {
                 addEffect(chosen,"guarded",{s:1,t:5});
             }
         }
+        if (arrHas(Object.keys(Game[player].inventory),"memory") && key.name != "memory") { // sets memory storage on all cards but memory
+            objectToArray(Game[player].inventory).forEach((chosen) => {
+                if (chosen.name == "memory") {
+                    chosen.storage = structuredClone(key);
+                }
+            });
+        }
         // sandstorms gain stat health
         for (let i = 0; i < Object.keys(Game[player].inventory).length; i++) {
             let chosen = Game[player].inventory[Object.keys(Game[player].inventory)[i]]; // chosen card 
@@ -2673,14 +2690,21 @@ function turnover(player) {
         
         
     }
-    
+    if (plr.name == "trafficlord" && randNum(1,6) == 6) {
+        p1.mana -= 5;
+        if (p1.mana < 0){
+            p1.mana = 0;
+        }
+        p1.discards = 0;
+        showEventText("MANA DRAIN!","mana");
+    }
     plr.discards = plr.maxdiscards;
     plr.mana += plr.managain;
     if (plr == p1 && arrHas(Object.keys(plr.relics),"gamblersdice")) {
         plr.mana -= plr.managain;
         plr.mana += Math.round((randNum(plr.relics.gamblersdice.attr[0], plr.relics.gamblersdice.attr[1])/100)*plr.managain);
     }
-    // HANDLE EFFECTS
+    //-- EFFECT ITERATOR
     for (let i = 0; i < Object.keys(plr.inventory).length; i++) {
         let zecard = plr.inventory[Object.keys(plr.inventory)[i]];
         if (Object.hasOwn(zecard,"coolleft") && zecard.coolleft != 0) {
@@ -2693,7 +2717,7 @@ function turnover(player) {
         if ((currentmode == "Cataclysm" || (currentmode == "Custom" && customtype == "decay")) && player == "p1") {
             zecard.hp -= 20;
         }
-        // EFFECT HANDLE
+        //-- EFFECTS HANDLER
         for (let effect in zecard.effects) {
             let data = zecard.effects[effect];
             let attr = data.attr;
@@ -2838,26 +2862,36 @@ function turnover(player) {
             
         }
     }
-    // HANDLE PLAYER EFFECTS
+    //-- PLAYER EFFECTS ITERATOR
     Object.keys(plr.effects).forEach((key) => {
         let effect = plr.effects[key];
+        //-- PLAYER EFFECT HANDLER
+        if (effect.name == "glowing") {
+            let totalglow = 0;
+            Object.keys(opp.inventory).forEach((cardkey) => {
+                let chosen = opp.inventory[cardkey];
+                let prehp = chosen.hp;
+                chosen.hp -= effect.glow;
+                let damageDealt = prehp-Math.max(chosen.hp,0);
+                totalglow += damageDealt;
+            });
+            plr.health += Math.round(totalglow*(effect.heal/100));
+        }
+
+        //-- TURNOVER HANDLER
         effect.attr.time -= 1;
         if (effect.attr.time <= 0) {
             delete plr.effects[key];
         } else {
+            //-- DECAY HANDLER
             if (effect.name == "block") {
                 effect.attr.block -= effect.attr.decay;
             }
+            if (effect.name == "glowing") {
+                effect.attr.glow -= effect.attr.decay;
+            }
         }
     });
-    if (plr.name == "trafficlord" && randNum(1,6) == 6) {
-        p1.mana -= 5;
-        if (p1.mana < 0){
-            p1.mana = 0;
-        }
-        p1.discards = 0;
-        showEventText("MANA DRAIN!","mana");
-    }
 }
 function unborder(id) {
     let zeelement = document.getElementById(id);
@@ -4743,6 +4777,22 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                     });
                     delete user.inventory[Object.keys(user.inventory)[index]];
                 }
+                if (card.name == "hollowcore") {
+                    showEventText("Memory materialized.","void");
+                    drawCard(strmain,true,"memory",["ignoreReload"]);
+                    ////delete user.inventory[Object.keys(user.inventory)[index]];
+                    // maybe nerf to 1 use
+                }
+                if (card.name == "memory") {
+                    let chosen = card.storage;
+                    if (Object.keys(chosen).length == 0) {
+                        showEventText("No memories found.","void");
+                        return false;
+                    }
+                    drawCard(strmain,true,card.storage,["ignoreReload","setcard"]);
+                    showEventText(`Memory of ${card.storage.formal} restored.`,"void");
+                    delete user.inventory[Object.keys(user.inventory)[index]];
+                }
                 if (card.subtypes?.includes("player_effect")) {
                     if (card.name == "enrage") {
                         addPlayerEffect(strmain,"strength",{multiplier:card.stat,time:1});
@@ -4814,7 +4864,7 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
     update();
 }
 function selectCard(element) {
-    // NEW MULTI-SELECT
+    // -- NEW MULTI-SELECT
     if (!selectedCards.includes(element.id)) {
         selectedCards.push(element.id);
         element.style.border = "3px solid blue";
@@ -4824,7 +4874,7 @@ function selectCard(element) {
     }
     selectedCards.sort();
     console.log(selectedCards);
-    /*if (focused != element) {
+    /* if (focused != element) {
         if (focused != null) {
             unborder(focused.id);
         }
@@ -4954,7 +5004,6 @@ function setStartMod(mod) {
     if (currentmode == "Hard") {
         p1.health *= 0.7;
         p1.maxhealth *= 0.7;
-        //p1.managain *= 0.8;
     }
     if (currentmode == "Cataclysm") {
         p1.health *= 0.2;
@@ -4969,27 +5018,6 @@ function setStartMod(mod) {
     p1.maxhealth = Math.round(p1.maxhealth);
     p1.managain = stepRound(p1.managain,0.1);
 }
-/*function transitionScreen(arg) {
-    // SET TO DISPLAY; E.G. BOOL TRUE = DISPLAY; BOOL FALSE = DON'T DISPLAY;
-    let elem = byId("transition");
-    if (arg == true) {
-        adventurescreen.style.display = "none";
-        adventurescreen.style.opacity = 0;
-        elem.style.display = "block";
-        elem.style.opacity = 1;
-        window.setTimeout(transitionScreen, 500, false);
-    }
-    if (arg == false) {
-        elem.style.opacity = 0;
-        adventurescreen.style.display = "block";
-        
-        window.setTimeout(transitionScreen, 500, "falser");
-    }
-    if (arg == "falser") {
-        elem.style.display = "none";
-        adventurescreen.style.opacity = 1;
-    }
-}*/
 function handleSpecial(special) {
     let data = curspecials[special];
     console.log(data);
@@ -5197,9 +5225,6 @@ function handleSpecial(special) {
                 tempLootTable = data.cardloottable;
             }
             let card = shopcards[lib.weight(cardLootTables[tempLootTable])]; // gets card from loot table, then gets version in shopcards
-            /*let tempobj = {};
-            assign(tempobj,card);
-            card = tempobj;*/
             let chance = randNum(1,10);
             if (chance >= 6) { // 50% chance of getting stat buff
                 let chance2 = randNum(1,10);
@@ -5259,22 +5284,6 @@ function handleSpecial(special) {
             element.setAttribute("data-cost",cost);
             
             byId(element.getAttribute("id").replace("-main","-tag")).innerHTML = cost+" Coda Coins";
-            /*let text = `<p>${card.desc}<br>${card.hp} HP`;
-            if (Object.hasOwn(card, "atk")) {
-                text +=` | ${card.atk} ATK`;
-            }
-            if (Object.hasOwn(card, "heal")) {
-                text +=` | ${card.heal} HEAL`;
-            }
-            text += ` | ${card.manause} MU`;
-            if (Object.hasOwn(card, "cool")) {
-                text +=` | ${card.cool} COOLDOWN`;
-            }
-            text += ` | ${cost} COST`;
-            text += "</p>";
-            console.log(text);
-            element.innerHTML += text;
-            console.log(element.innerHTML);*/
             displayCard(element,card);
         });
         if (rerolls <= 0) {
@@ -5296,7 +5305,6 @@ function handleSpecial(special) {
             let cost = relicCosts[relic.name];
             element.setAttribute("data-cost",cost);
             element.classList.remove("tooltipholder");
-            //let relic = randKey(relics,"subobj?obtainable=false"); // old random method
             
             
             let text = `<p>${relic.desc}<br>${relic.rarity} RARITY`;
@@ -5326,7 +5334,6 @@ function handleSpecial(special) {
             element.appendChild(relictooltip);
             element.classList.add("tooltipholder");
         }
-        //specialdiv2.style.display = "block";
         Array.from(document.getElementsByClassName("tooltip")).forEach(function(element2) {
             element2.remove();
         })
@@ -5335,6 +5342,11 @@ function handleSpecial(special) {
         } else {
             byId("reroll").style.display = "block";
         }
+    }
+    if (special == "transformer") { // transform to rock dude
+        let specialdiv = specialEvent.createWrapper(special);
+        let opt1 = specialEvent.addOption("<h2>TRANSFORM</h2><p>Once you join the stone, there is no going back.</p>",1,special,specialdiv);;
+        // TODO - ACTUALLY ADD THE HANDLER FOR THE SPECIAL EVENT
     }
     if (special == "speedingcar") {
         let specialdiv = specialEvent.createWrapper("speedingcar");
@@ -5442,13 +5454,6 @@ function handleSpecial(special) {
         let specialdiv = specialEvent.createWrapper(special);
         specialEvent.addOption("<h2>Donate</h2><p>Donate 10 coda coins for the greater good</p>",1,special,specialdiv);
     }
-    /*if (special == "gamble") {
-        let specialdiv = specialEvent.createWrapper(special);
-        specialdiv2.style.display = "none";
-        byId("sc1").style.display = "none";
-        byId("sc2").style.display = "none";
-        byId("sc3").style.display = "none";
-    }*/
     if (special == "jamodarcardsdealer") {
         let specialdiv = specialEvent.createWrapper(special);
         specialdiv2.style.display = "none";
@@ -5490,11 +5495,6 @@ function handleSpecial(special) {
             focusedSpecial = special;
         }
     }
-    // IMPORTANT
-    /*if (special == "setpart" || special == "setloc") {
-        let specialdiv = specialEvent.createWrapper(special);
-        specialEvent.addOption(`<h2>${data.specialheader}</h2><p>${data.specialdesc}</p>`,1,special,specialdiv);
-    }*/
 }
 function enterAdventureScreen() {
     adventurescreen.style.opacity = 1;
