@@ -25,6 +25,7 @@ var eventText = byId("battle-event");
 var eventTextDisplayTimeout;
 var p1table = byId("cards");
 var p2table = byId("oppcards");
+var consumabletable = byId("consumables");
 // menu
 var playbtn = byId("play");
 var menuscreen = byId("menu");
@@ -98,7 +99,7 @@ var Game = {
         mods: [],
         effects: {},
         skills: [],
-        // battlestats
+        // -- BATTLE STATS
         health: 300,
         mana: 10,
         discards: 1,
@@ -110,6 +111,8 @@ var Game = {
         relics: {},
         drawarr: [],
         drawarrindex: 0,
+        // -- EVENT STATS
+        agility: 0,
     },
     p2: {
         managain: 5,
@@ -179,8 +182,8 @@ var locationplacing = {
     1: {
         name: "Owarp",
         stages: {
-            stage1: {
-                name: "AdventureStart",
+            adventureStart: {
+                name: "adventureStart",
                 // change testfight to mysteryfight
                 set: ["home","roadtocoda","mysteryfight","owarpcenter","anyshops","mysteryfight2","janjovictory","mysteryloc","tallmart","mysteryloc2","behindtallmart","floatingnewspaper"],
                 anyshops: ["cosmeticshop"],
@@ -188,22 +191,33 @@ var locationplacing = {
                 mysteryloc2: ["tallmartroof","suddenurge"],
                 testfight: [],
                 mysteryfight: ["andreasappear,andreasvictory","goldslimeappear,goldslimevictory","phaserwizardappear,phaserwizardvictory"],
-                mysteryfight2: ["tavern,taverngroupvictory","potato,potatovictory"]
+                mysteryfight2: ["tavern,taverngroupvictory","potato,potatovictory"],
+                nextStage: "1.danceClub",
             },
-            stage1a: {
-                name: "HoleOfOpportunities",
+            holeOfOpportunities: {
+                name: "holeOfOpportunities",
                 set: ["cavern"],
+                nextStage: "1.desolateOpening",
+                successor: "1.adventureStart"
             },
-            "stage1a.1": {
-                name: "DesolateOpening",
+            "desolateOpening": {
+                name: "desolateOpening",
                 set: ["tunnel"],
+                nextStage: "1.marcoLabs",
             },
-            stage1b: {
-                name: "MarcoWarehouse",
+            "marcoLabs": {
+                name: "marcoLabs",
+                set: ["marcolabs"],
+                nextStage: "2.feebole:strangetunnel", // the marco labs route takes you all the way to part 2 (coda) stage 3 (feebole) at the location of strangetunnel
+            },
+            cityOutskirts: {
+                name: "cityOutskirts",
                 set: ["hedges","outcastvillage"],
+                substage: true,
+                successor: "1.adventureStart",
             },
-            stage2: {
-                name: "CityOutskirts",
+            danceClub: {
+                name: "danceClub",
                 set: ["roadtocoda3","gregevent","danceclub","mysteryfight","mysteryloc","danceclub2","djneonvictory","danceclubbasement","rottenskeleton","mysteryloc2","power","mysteryloc3","danceclubexit","hotel","beanfactory2"],
                 gregevent: ["loanshark"],
                 mysteryfight: ["helloitsmeappear,helloitsmevictory","danceclubsign,fakecoinsvictory"],
@@ -211,68 +225,81 @@ var locationplacing = {
                 mysteryloc2: ["danceclubroof","danceclubspill"],
                 power: ["power_discard","power_mana"],
                 mysteryloc3: ["collectorshut","none"],
+                nextStage: "1.beanFactory",
             },
-            stage2a: {
-                name: "BeanFactory",
+            beanFactory: {
+                name: "beanFactory",
                 set: ["mysteryfight","unclerictorappear","mysteryloc"],
                 mysteryfight: ["beanfactory,cheesedinovictory"],
                 mysteryloc: ["securityguard","shippingsector","tastetestingsector"],
+                successor: "1.danceClub",
+                nextStage: "1.lordKSearch",
             },
-            stage2b: {
-                name: "BurntFactory",
+            burntFactory: {
+                name: "burntFactory",
                 set: ["burningfactory","dyinghuskappear","dyinghuskvictory","flamebean"],
+                nextStage: "1.lordKSearch",
+                successor: "1.danceClub",
             },
-            stage3: {
-                name: "LordKSearch",
+            lordKSearch: {
+                name: "lordKSearch",
                 set: ["mysteryloc","roadtocoda4","gregevent","cheesedinofan","mysteryfight","lordkarena","lordkvictory","roadtocoda5","roadtocoda6","blessing","forestlake","mysteryloc2","trafficlordappear","trafficlordvictory"],
                 gregevent: ["loanshark"],
                 mysteryloc: ["strangealtar","unclemanstatue","none"],
                 mysteryloc2: ["crowattack","cardtornado","none"],
                 blessing: ["blessing_buriedsavings","blessing_purity"],
                 mysteryfight: ["forest1,banditsvictory","leafo,leafovictory"/*,"forestclearing,forestcastle,wisespiritsvictory"*/,"forest1,banditsvictory","leafo,leafovictory","forestclearing,forestcastle,wisespiritsvictory","lostcave"],
+                nextStage: "2.codaCity",
             },
         },
     },
     2: {
         name: "Coda",
         stages: {
-            stage1: {
-                name: "CodaCity",
+            codaCity: {
+                name: "codaCity",
                 set: ["coda","hotel2","cheesedinofan","jamodarcards","jamodarcards2","mysteryloc","madmechanicappear","madmechanicvictory","jamodarcards3","jamodarcardsroof","mysteryloc2","ancientlibrary","constructionsite","gregevent","mysteryloc3","stoneguardianappear","stoneguardianvictory","pathnorth"],
                 // stoneguardian could possibly be mysteryfight
                 gregevent: ["loanshark"],
                 mysteryloc: ["jamodarcardsvendingmachine","jamodarcardsdealer"],
                 mysteryloc3: ["bridge","maskedpeople"],
                 mysteryloc2: ["collectorshut","none"],
+                nextStage: "2.filoFields",
             },
-            stage1a: {
-                name: "AncientLibrary",
+            ancientLibrary: {
+                name: "ancientLibrary",
                 set: ["ancientlibrary1","moneymagic","mysteryfight","knowledge"],
                 mysteryfight: ["cursedtome,cursedtomevictory","owllibrarian,owllibrarianvictory"],
+                substage: true,
+                successor: "2.codaCity",
             },
-            stage2: {
-                name: "FiloFields",
+            filoFields: {
+                name: "filoFields",
                 set: ["pathnorth2","filofields","mysteryfight","cheesedinofan","mysteryloc","wizardtree","filoriver","filocenter","filomeats","filodesert","redstarburstappear","redstarburstvictory","mysteryloc2","darkwaystone"],
                 mysteryfight: ["grasslurker,grasslurkervictory"],
                 mysteryloc: ["strongwinds"],
                 mysteryloc2: ["crimsonpedestal","lostexplorer"],
+                nextStage: "2.feebole",
             },
-            stage2a: {
-                name: "LodaFortress",
-                set: [],
+            lodaFortress: {
+                name: "lodaFortress",
+                set: [], // alt route
             },
-            stage3: {
-                name: "Feebole",
+            feebole: {
+                name: "feebole",
                 set: ["feeboledocks","blessing","fisherappear","fishervictory","strangetunnel","miningstore","cashiervictory"],
                 blessing: ["blessing_buriedsavings","blessing_purity"],
+                nextStage: "2.feeboleMines" // default option, you get to choose between fm and mf
             },
-            stage3a: {
-                name: "FeeboleMines",
+            feeboleMines: {
+                name: "feeboleMines",
                 set: ["zeend"],
+                successor: "2.feebole",
             },
-            stage3b: {
-                name: "MysticForest",
+            mysticForest: {
+                name: "mysticForest",
                 set: ["zeend"],
+                successor: "2.feebole",
             },
         },
     },
@@ -283,13 +310,16 @@ var locationplacing = {
 var keywords = ["anyshops","mysteryloc","mysteryloc2","mysteryloc3","mysteryloc4","mysteryfight","mysteryfight2","testfight","gregevent"];
 var locationsarr = [];
 var curlocationindex = 0;
-var curlocationstage =1;
+// TODO: VERY IMPORTANT! SWAPPING CURLOCATIONSTAGE.
+// curlocationstage is now the stage like 1.adventureStart
+// curlocationpart is now 1, 2, etc. like Coda
+var curlocationstage ="adventureStart";
 var curlocationpart = 1;
 var curlocation;
 
 function createLocations() {
     for (let i = 0; i < 100; i++) {
-        let zestage = locationplacing[curlocationstage].stages["stage"+curlocationpart];
+        let zestage = locationplacing[curlocationpart].stages[curlocationstage];
         let zeloc = zestage.set[i];
         if (arrHas(keywords,zeloc)) {
             console.log(zeloc,randItem(zestage[zeloc]));
@@ -350,75 +380,11 @@ function nextLoc() {
     if (curlocation.name == "zeend") {
         curlocation = locations.home;
         curlocationpart = 1;
-        curlocationstage = 1;
+        curlocationstage = "1.adventureStart";
         locationsarr = [];
         curlocationindex = 0;
         for (let i = 0; i < 100; i++) {
-            let zestage = locationplacing[curlocationstage].stages["stage"+curlocationpart];
-            let zeloc = zestage.set[i];
-            if (arrHas(keywords,zeloc)) {
-                zeloc = randItem(zestage[zeloc]);
-                
-            }
-            if (zeloc.includes(",")) {
-                zeloc = zeloc.split(",");
-                for (let j = 0; j < zeloc.length; j++) {
-                    if (arrHas(keywords,zeloc[j])) {
-                        zeloc[j] = randItem(zestage[zeloc[j]]);
-                    }
-                }
-            } else {
-                
-            }
-            if (zeloc != "none") {
-                if (typeof zeloc == "string") {
-                    locationsarr.push(zeloc);
-                } else {
-                    for (let k =0; k < zeloc.length; k++) {
-                        locationsarr.push(zeloc[k]);
-                    }
-                }
-            }
-            if (zestage.set.length == i+1) {
-                break;
-            }
-        }
-        curlocation = locationsarr[0];
-    }
-    if (curlocationindex+1 != locationsarr.length) {
-        curlocationindex++;
-        if (locationsarr[curlocationindex] == "power") {
-            if (!hasItem("p1","power",1)) {
-                curlocationindex++;
-            } else {
-                locationsarr[curlocationindex] = randItem(locationplacing[curlocationstage].stages['stage'+curlocationpart].power)
-            }
-        }
-        if (locationsarr[curlocationindex] == "blessing") {
-            if (!hasItem("p1","blessing",1)) {
-                curlocationindex++;
-            } else {
-                locationsarr[curlocationindex] = randItem(locationplacing[curlocationstage].stages['stage'+curlocationpart].blessing)
-            }
-        }
-        if (locationsarr[curlocationindex] == "cheesedinofan") {
-            if (!arrHas(Object.keys(p1.deck),"sentinel_cheesedino")) {
-                curlocationindex++;
-            } else {
-                locationsarr[curlocationindex] = "cheesedinofan";
-            }
-        }
-        curlocation = locations[locationsarr[curlocationindex]];
-    } else {
-        if (!tryAccess(locationplacing[curlocationstage].stages,"stage"+(curlocationpart+1))) {
-            curlocationstage += 1;
-            curlocationpart = 0;
-        }
-        curlocationpart += 1;
-        locationsarr = [];
-        curlocationindex = 0;
-        for (let i = 0; i < 100; i++) {
-            let zestage = locationplacing[curlocationstage].stages["stage"+curlocationpart];
+            let zestage = locationplacing[curlocationpart].stages[curlocationstage];
             let zeloc = zestage.set[i];
             if (arrHas(keywords,zeloc)) {
                 zeloc = randItem(zestage[zeloc]);
@@ -449,21 +415,104 @@ function nextLoc() {
         }
         curlocation = locations[locationsarr[0]];
     }
+    if (curlocationindex+1 < locationsarr.length) {
+        curlocationindex++;
+        if (locationsarr[curlocationindex] == "power") {
+            if (!hasItem("p1","power",1)) {
+                curlocationindex++;
+            } else {
+                locationsarr[curlocationindex] = randItem(locationplacing[curlocationpart].stages[curlocationstage].power)
+            }
+        }
+        if (locationsarr[curlocationindex] == "blessing") {
+            if (!hasItem("p1","blessing",1)) {
+                curlocationindex++;
+            } else {
+                locationsarr[curlocationindex] = randItem(locationplacing[curlocationpart].stages[curlocationstage].blessing)
+            }
+        }
+        if (locationsarr[curlocationindex] == "loanshark" && startmod != "greg") {
+            curlocationindex++;
+        }
+        if (locationsarr[curlocationindex] == "cheesedinofan") {
+            if (!arrHas(Object.keys(p1.deck),"sentinel_cheesedino")) {
+                curlocationindex++;
+            } else {
+                locationsarr[curlocationindex] = "cheesedinofan";
+            }
+        }
+        curlocation = locations[locationsarr[curlocationindex]];
+    } else {
+        console.log(locationplacing[curlocationpart].stages[curlocationstage]);
+        if (tryAccess(locationplacing[curlocationpart].stages[curlocationstage],"nextStage")) {
+            let stageIntent = locationplacing[curlocationpart].stages[curlocationstage].nextStage;
+            curlocationpart = stageIntent.split(".")[0];
+            curlocationstage = stageIntent.split(".")[1];
+            locationsarr = [];
+            curlocationindex = 0;
+            for (let i = 0; i < 100; i++) {
+                let zestage = locationplacing[curlocationpart].stages[curlocationstage];
+                let zeloc = zestage.set[i];
+                if (arrHas(keywords,zeloc)) {
+                    zeloc = randItem(zestage[zeloc]);
+                    
+                }
+                if (zeloc.includes(",")) {
+                    zeloc = zeloc.split(",");
+                    for (let j = 0; j < zeloc.length; j++) {
+                        if (arrHas(keywords,zeloc[j])) {
+                            zeloc[j] = randItem(zestage[zeloc[j]]);
+                        }
+                    }
+                } else {
+                    
+                }
+                if (zeloc != "none") {
+                    if (typeof zeloc == "string") {
+                        locationsarr.push(zeloc);
+                    } else {
+                        for (let k =0; k < zeloc.length; k++) {
+                            locationsarr.push(zeloc[k]);
+                        }
+                    }
+                }
+                if (zestage.set.length == i+1) {
+                    break;
+                }
+            }
+            curlocation = locations[locationsarr[0]];
+        } else if (tryAccess(locationplacing[curlocationpart].stages[curlocationstage],"substage")) {
+            let stageIntent = locationplacing[curlocationpart].stages[curlocationstage].successor.split(".");
+            curlocationpart = stageIntent[0];
+            curlocationstage = stageIntent[1];
+            let locationData = locationplacing[curlocationpart].stages[curlocationstage];
+            curlocationindex = locationData.oldindex+1 ?? 0; // travel so it doesnt lead to the area that led to the substage
+            locationsarr = locationData.oldarr; // REQUIRED
+            if (curlocationindex >= locationsarr.length) {
+                console.log("RETURNING",curlocationpart,curlocationstage);
+                nextLoc();
+                return; // makes sure the location isnt set after the next loc is conducted
+            }
+            console.log("why no return?");
+            curlocation = locations[locationsarr[curlocationindex]];
+        }
+    }
     byId("locationsarr_show").innerHTML = locationsarr.join(" ");
     
 }
 function setLoc(type,data) {
-    if (type == "addpart") {
-        /*curlocation = locations.home;
-        curlocationpart = 1;
-        curlocationstage = 1;
-        locationsarr = [];
-        curlocationindex = 0;*/
-        // For 'addpart', data[0] is the curlocation index, and data[1] is the part
+    if (type == "addstage") {
+        // For 'addstage', data[0] is the curlocation index, and data[1] is the stage
+        // Addstage is adding a part to the current location array. This means a substage or aan extra path.
         let index = data[0];
         data[1] = randItem(data[1]);
         let temparr = [];
-        let zestage = locationplacing[curlocationstage].stages["stage"+data[1]];
+        let stageIntent = data[1].split(".");
+        oldpart = curlocationpart;
+        oldstage = curlocationstage;
+        curlocationpart = stageIntent[0];
+        curlocationstage = stageIntent[1];
+        let zestage = locationplacing[curlocationpart].stages[curlocationstage];
         for (let i = 0; i < 100; i++) {
             
             let zeloc = zestage.set[i];
@@ -494,9 +543,17 @@ function setLoc(type,data) {
                 break;
             }
         }
-        let part1 = locationsarr.slice(0,index+1);
+        let oldarr = structuredClone(locationsarr);
+        let oldindex = curlocationindex;
+        locationplacing[oldpart].stages[oldstage].oldarr = oldarr;
+        locationplacing[oldpart].stages[oldstage].oldindex = oldindex;
+
+        /*let part1 = locationsarr.slice(0,index+1);
         let part2 = locationsarr.slice(index+1,locationsarr.length);
-        locationsarr = part1.concat(temparr).concat(part2);
+        locationsarr = part1.concat(temparr).concat(part2);*/
+        // NEW EXPERIMENTAL SCRIPT
+        locationsarr = temparr;
+        curlocationindex = -1; // (travel will set to 0)
     }
     // For :addloc, data[0] is the index of the curlocation, and data[1] is the location to be added. 
     if (type == "addloc") {
@@ -674,6 +731,7 @@ function magnify(card) {
     byId("magnify-name").innerHTML = card.formal;
     byId("magnify-desc").innerHTML = card.desc;
     byId("magnify-desc").innerHTML += `<br>${tryAccess(card,"advdesc","")}`;
+    annotateText(byId("magnify-desc"));
     byId("magnify-stats").innerHTML = "";
     Object.keys(card).forEach(function (key) {
         let val = card[key];
@@ -1184,6 +1242,7 @@ function indicators(pos,text,type="default") {
     elem.addEventListener("animationend", () => elem.remove(), { once: true });
 }
 function displayCard(elem,card) {
+    // ! deprecated - elem.classList.add("tooltipholder");
     elem.style.width = "140px";
     elem.style.height = "160px";
     if (window.matchMedia("(max-width:950px)").matches) {
@@ -1200,11 +1259,12 @@ function displayCard(elem,card) {
     }
     let id = elem.getAttribute("id");
     if (card != null && card != undefined) {
-        elem.innerHTML = "<span class='title'>"+card.formal+":</span><br>"+card.hp+" HP | ";
-        let statstr = "";
+        //elem.innerHTML = "<span class='title'>"+card.formal+":</span><br>"+card.hp+" HP | ";
+        /*
         if (Object.hasOwn(card,"timer")) {
             elem.innerHTML += card.timer+" TIME LEFT | ";
         }
+        // MOVE ALL CARD TEXT TO TOOLTIPS
         if (Object.hasOwn(card,"atk")) {
             elem.innerHTML += card.atk+" ATK | ";
         }
@@ -1248,7 +1308,7 @@ function displayCard(elem,card) {
         }
         if (Object.hasOwn(card,"manause")) {
             elem.innerHTML += card.manause+" MU";
-        }
+        }*/
         if (Object.keys(card.effects).length > 0) {
             elem.innerHTML += "<br>";
             for (let effect in card.effects) {
@@ -1258,14 +1318,16 @@ function displayCard(elem,card) {
                 }
             }
         }
-        elem.innerHTML += "<br><hr><span class='desc'>"+card.desc+"</span>";
-        // CARD IMAGES //
+        //elem.innerHTML += "<br><hr><span class='desc'>"+card.desc+"</span>";
+        // -- CARD IMAGES //
         /*#c1 {
             background-image:url("img/cards/solarprism.png");
             background-size: 140px 160px;
         }*/
         elem.style.position = "relative";
+        byId(elem.id+"-imgwrapper")?.remove(); // delete if image existed before
         let imgwrapper = document.createElement("img");
+        imgwrapper.id = elem.id+"-imgwrapper"; // IMPORTANT FOR IMG REMOVAL
         elem.appendChild(imgwrapper);
         imgwrapper.addEventListener("error",() => {
             imgwrapper.style.display = 'none';
@@ -1276,9 +1338,9 @@ function displayCard(elem,card) {
         imgwrapper.style.width = elem.style.width;
         imgwrapper.style.height = elem.style.height;
         imgwrapper.style.zIndex = "-100";
-        imgwrapper.style.opacity = "0.8";
+        imgwrapper.style.opacity = "1";
         imgwrapper.alt = "";
-        imgwrapper.src = `img/cards/${tryAccess(card,"img",card.name).replace('.png','')}.png`;
+        imgwrapper.src = `img/cards/${tryAccess(card,"img",card.name+".png")}`;
         let tempimg = "url()";
         if (card.img != "") {
             //tempimg = "url(img/cards/"+card.name+".png)";  
@@ -1288,7 +1350,7 @@ function displayCard(elem,card) {
                 elem.style.backgroundSize = "126px 144px";
             }
             if (card.name == "oblivion" && card.manause == 0.5 && card.cool == 1) {
-                tempimg = "url('img/cards/enragedoblivion.png')";
+                imgwrapper.src="img/cards/enragedoblivion.png";
             }
             
         }
@@ -1297,6 +1359,18 @@ function displayCard(elem,card) {
             if (Object.hasOwn(data,"img")) {
                 tempimg += `, url(img/foils/${data.img})`;
             }
+        }
+        if (tempimg.length >= 5) {
+            let extraimg = document.createElement("div");
+            extraimg.style.position = "absolute";
+            extraimg.style.top = "0";
+            extraimg.style.left = "0";
+            extraimg.style.width = elem.style.width;
+            extraimg.style.height = elem.style.height;
+            extraimg.style.zIndex = "-30";
+            extraimg.style.opacity = "0.6";
+            extraimg.style.backgroundImage = tempimg;
+            elem.appendChild(extraimg);
         }
         /*if (Object.hasOwn(card.effects,"Camouflaged")) {
             tempimg += ", url(img/foils/camofoil.png)";
@@ -1326,7 +1400,6 @@ function displayCard(elem,card) {
             tempimg += ", url(img/foils/deathfoil.png)";
         }*/
         elem.style.backgroundSize = "140px 160px";
-        elem.style.backgroundImage = tempimg;
         if (Object.hasOwn(card,"maskeffect")) {
             elem.style.mask = "url(#"+card.maskeffect+")";
         }
@@ -1347,6 +1420,170 @@ function displayCard(elem,card) {
             card.innerHTML = "<span class='title'>"+curcard.formal+":</span><br>"+curcard.hp+" HP | "+curcard.manause+" MU<br><hr><span class='desc'>"+curcard.desc+"</span>";
         }*/
         
+        // -- CARD WRAPPER -- 
+        byId(elem.id+"-cardwrapper")?.remove();
+        let cardWrapper = document.createElement("div");
+        cardWrapper.id = elem.id+"-cardwrapper"; // identify for removal later
+        cardWrapper.className = "card-wrap";
+        elem.appendChild(cardWrapper);
+        cardWrapper.style.position = "absolute";
+        cardWrapper.style.top = "-5px";
+        cardWrapper.style.left = "-5px";
+        cardWrapper.style.width = Number(elem.style.width.replace("px",""))+10+"px"; // (126 -> 136)
+        cardWrapper.style.height = Number(elem.style.height.replace("px",""))+20+"px"; // (144 -> 164, 3 top 17 bottom)
+        let cardText = document.createElement("span");
+        cardText.className = "card-wrap-text";
+        cardWrapper.appendChild(cardText);
+        cardText.style.position = "absolute";
+        cardText.style.bottom = "0";
+        cardText.style.left = "6px";
+        if (Object.hasOwn(card,"manause")) {
+            cardText.innerHTML += `<span class='mana-display' style='display:inline-block;width:10px;height:10px;transform:translateY(4px);'></span> ${card.manause} &ensp;`;
+        }
+        if (Object.hasOwn(card,"hp")) {
+            cardText.innerHTML += `<img src='https://upload.wikimedia.org/wikipedia/commons/thumb/f/f1/Heart_coraz%C3%B3n.svg/250px-Heart_coraz%C3%B3n.svg.png' style='display:inline-block;width:10px;height:10px;transform:translateY(1px);'> ${card.hp} &ensp;`;
+        }
+        if (Object.hasOwn(card,"atk")) {
+            cardText.innerHTML += `<img src='https://cdn-icons-png.flaticon.com/512/9774/9774388.png' style='display:inline-block;width:10px;height:10px;transform:translateY(1px)'> ${card.atk ?? 0} &ensp;`;
+        }
+        if (tryAccess(card,"coolleft") > 0) {
+            let cooldownText = document.createElement("span");
+            elem.append(cooldownText);
+            cooldownText.style.position = "absolute";
+            cooldownText.style.top = "-20px";
+            cooldownText.style.right = "0";
+            cooldownText.style.fontSize = "24px";
+            cooldownText.style.fontWeight = "900";
+            cooldownText.innerHTML += `<img src='img/other/cooldown.png' style='display:inline-block;width:20px;height:30px;transform:translateY(6px);'> ${card.coolleft}`;
+            imgwrapper.style.opacity = "0.5"; // make less visible if card is on cooldown
+            imgwrapper.style.filter = "blur(1px)";
+        } else {
+            if (tryAccess(card,"timer") > 0) {
+                let timerText = document.createElement("span");
+                elem.append(timerText);
+                timerText.style.position = "absolute";
+                timerText.style.top = "-20px";
+                timerText.style.right = "0";
+                timerText.style.fontSize = "24px";
+                timerText.style.fontWeight = "900";
+                timerText.innerHTML += `<img src='img/other/timer.png' style='display:inline-block;width:25px;height:25px;transform:translateY(8px);'> ${card.timer}`;
+            }
+        }
+        
+
+        // TODO: change heart & sword icon in the bottom text to own art + fix hourglass design
+        // -- TOOLTIP HANDLER --
+       // ! deprecated to make change data, not replace byId(elem.id+"-tooltip")?.remove();
+        let tooltip;
+        let existed = false; // track if making new tooltip
+        if (byId(elem.id+"-tooltip")) {
+            
+            existed = true;
+            tooltip = byId(elem.id+"-tooltip")
+        } else {
+            tooltip = document.createElement("span");
+        }
+        console.log(existed);
+        // TODO: remove the two lines below as they are not necessary.
+        tooltip.className = "card-tooltip";
+        tooltip.id = elem.id+"-tooltip";
+        let zehtml = `<h3 style="font-size:22px;margin:0;">${card.formal} [${card.level}]</h3>`;
+        // stats handler
+        zehtml += `<p style="font-size:14px;">HP: ${card.hp}`;
+        if (Object.hasOwn(card,"atk")) {
+            zehtml += `&ensp; ATK: ${card.atk}`;
+        }
+        if (Object.hasOwn(card,"heal")) {
+            zehtml += `&ensp; HEAL: ${card.heal}`;
+        }
+        if (Object.hasOwn(card,"ammo")) {
+            zehtml += `<br> AMMO: ${card.ammo}`;
+            if (Object.hasOwn(card,"maxammo")) {
+                zehtml += `/${card.maxammo}`;
+            }
+        }
+        if (Object.hasOwn(card,"uses")) {
+            zehtml += `<br> USES LEFT: ${card.uses}`;
+        }
+        if (Object.hasOwn(card,"timer")) {
+            zehtml += `<br> TIMER LEFT: ${card.timer}`;
+        }
+        if (Object.hasOwn(card,"ability") && Object.hasOwn(card.ability,"charge")) {
+            zehtml += `<br> CHARGES: ${card.ability.charge}/${card.ability.chargeuse}`;
+        }
+        if (Object.hasOwn(card,"storedmana")) {
+            zehtml += `<br> STORED MANA: ${card.storedmana}`;
+        }
+        if (Object.hasOwn(card,"scraps")) {
+            zehtml += `<br> SCRAPS: ${card.scraps}`;
+        }
+        // info handler
+        zehtml += `<p style="font-size:14px;">${card.desc}<br>`;
+        if (Object.hasOwn(card,"advdesc")) {
+            zehtml += `${card.advdesc}<br>`;
+        }
+        zehtml += '</p>';
+        let tries = 0;
+        do {
+            console.log("YE");
+            if (zehtml.includes("${")) {
+                let zefunc = zehtml.splitTwo("${","}");
+                let result = card[zefunc];
+                if (result != null && result != undefined) {
+                    zehtml = zehtml.replace("${"+zehtml.splitTwo("${","}")+"}",result);
+                }
+            }
+            tries++;
+        } while (tries < 50 && zehtml.includes("${"));
+        tooltip.innerHTML = zehtml;
+        annotateText(tooltip);
+        elem.addEventListener("mouseenter", (e) => {
+            tooltip.style.visibility = "visible";
+            const offset = 14;
+            let left = e.clientX + offset;
+            let top = e.clientY + offset;
+
+            const rect = tooltip.getBoundingClientRect();
+
+            if (left + rect.width > window.innerWidth) {
+                left = e.clientX - rect.width - offset;
+            }
+
+            if (top + rect.height > window.innerHeight) {
+                top = e.clientY - rect.height - offset;
+            }
+
+            tooltip.style.left = left + "px";
+            tooltip.style.top = top + "px";
+        });
+        elem.addEventListener("mousemove", (e) => {
+            const offset = 14;
+            let left = e.clientX + offset;
+            let top = e.clientY + offset;
+
+            const rect = tooltip.getBoundingClientRect();
+
+            if (left + rect.width > window.innerWidth) {
+                left = e.clientX - rect.width - offset;
+            }
+
+            if (top + rect.height > window.innerHeight) {
+                top = e.clientY - rect.height - offset;
+            }
+
+            tooltip.style.left = left + "px";
+            tooltip.style.top = top + "px";
+        });
+
+        elem.addEventListener("mouseleave", () => {
+            tooltip.style.visibility = "hidden";
+        });
+        if (!existed) {
+            
+            byId("global-tooltips").appendChild(tooltip);
+        }
+        
+        elem.style.border = "none";
     } else {
         elem.innerHTML = "NO CARD";
         elem.style.backgroundImage = null;  
@@ -1368,7 +1605,7 @@ function displayRelic(elem,relic) {
     }
     elem.style.backgroundSize = "120px 120px";
     elem.style.backgroundImage = tempimg;
-    elem.className = "tooltipholder";
+    elem.classList.add("tooltipholder");
     let relictooltip = document.createElement("span");
     relictooltip.className = "tooltip";
     let secretdesc ="";
@@ -1391,6 +1628,52 @@ function displayRelic(elem,relic) {
     } while (tries < 50 && zehtml.includes(".EXEC"));
     relictooltip.innerHTML = zehtml;
     elem.appendChild(relictooltip);
+}
+function displayItem(elem,item) {
+    elem.style.width = "120px";
+    elem.style.height = "120px";
+    elem.innerHTML = "<span class='title'>"+item.formal+":</span>";
+    elem.innerHTML += "<br><hr><span class='desc'>"+item.desc+"</span>";
+    let tempimg;
+    if (item.img != "") {
+        tempimg = "url(img/items/"+item.name+".png)";
+        elem.style.backgroundSize = "120px 120px";
+    } else {
+        tempimg = "url()";
+        elem.style.backgroundSize = "120px 120px";
+    }
+    elem.style.backgroundSize = "120px 120px";
+    elem.style.backgroundImage = tempimg;
+    elem.classList.add("tooltipholder");
+    let itemtooltip = document.createElement("span");
+    itemtooltip.className = "tooltip";
+    let zehtml = `<h3 style="font-size:22px;margin:0;">${item.formal}</h3><p style="font-size:14px;">${item.desc}<br><br>${item.advdesc}<br><br>${item.attrname}: ${item.attr.toString()}</p>`;
+    itemtooltip.innerHTML = zehtml;
+    elem.appendChild(itemtooltip);
+}
+function displayConsumable(elem,item) {
+    // ! Consumables are items that are able to be used in battle.
+    elem.style.width = "50px";
+    elem.style.height = "50px";
+    // ! all consumables should have images
+    //elem.innerHTML = "<span class='title'>"+item.formal+":</span>";
+    //elem.innerHTML += "<br><hr><span class='desc'>"+item.desc+"</span>";
+    let tempimg;
+    if (item.img != "") {
+        tempimg = "url(img/items/"+item.name+".png)";
+        elem.style.backgroundSize = "50px 50px";
+    } else {
+        tempimg = "url()";
+        elem.style.backgroundSize = "50px 50px";
+    }
+    elem.style.backgroundSize = "50px 50px";
+    elem.style.backgroundImage = tempimg;
+    elem.classList.add("tooltipholder");
+    let itemtooltip = document.createElement("span");
+    itemtooltip.className = "tooltip";
+    let zehtml = `<h3 style="font-size:22px;margin:0;">${item.formal}</h3><p style="font-size:14px;">${item.desc}<br><br>${item.advdesc}<br><br>${item.attrname}: ${item.attr.toString()}</p>`;
+    itemtooltip.innerHTML = zehtml;
+    elem.appendChild(itemtooltip);
 }
 // BATTLE TEXT
 /**
@@ -1601,6 +1884,28 @@ function hasItem(player,item,attr) {
             return true;
         }
     }
+}
+function useConsumable(player,consumable) {
+    let user = Game[player];
+    let inv = user.consumables;
+    let data = inv[consumable];
+    let defaultUsage = (!tryAccess(data,""))
+    if (data.name == "crimsonwheatjuice") {
+        for (let key in user.inventory) {
+            let card = user.inventory[key];
+            card.effects = {}; // remove all effects.
+        }
+    }
+    if (defaultUsage) {data.attr -= 1;};
+    // make sure to change this part in the future in case there are consumables with inf. uses
+    if (data.attr <= 0) {
+        removeConsumable(player,consumable);
+    }
+    update();
+}
+function removeConsumable(player,consumable) {
+    delete Game[player].consumables[consumable];
+    delete Game[player].items[consumable];
 }
 function distinctName(names,name) {
     if (names.includes(name)) {
@@ -1990,7 +2295,18 @@ function update(reset = null) {
     // handle inventoryorder
     p1.inventoryorder = Object.keys(p1.inventory);
     p2.inventoryorder = Object.keys(p2.inventory);
+    // handle consumable order
+    let entries = Object.entries(p1.items);
+    let filteredEntries = entries.filter((x) => {
+        let data = x[1];
+        if (tryAccess(data,"consumable") == true) {
+            return true;
+        } else {
+            return false;
+        }
+    });
 
+    p1.consumables = Object.fromEntries(filteredEntries);
     showStats("p1");
     showStats("p2");
 
@@ -2028,7 +2344,7 @@ function update(reset = null) {
         whichturn.innerHTML = "<a href='.'>PLAY AGAIN</a>";
         throw new Error('GAME ENDED');
     }*/
-    // SHOW ALL CARDS IN INV
+    // -- ADD CARD TABLE ELEMENT
     p1table.innerHTML = "";
     for (let i =0; i < Math.ceil(p1.inventoryorder.length); i++) {
         let td = document.createElement("div");
@@ -2037,11 +2353,7 @@ function update(reset = null) {
         td.id = "c"+(i+1);
         
         p1table.appendChild(td);   
-        if (selectedCards.includes(td.id)) {
-            td.style.border = "3px solid blue";
-        } else {
-            unborder(td.id);
-        }
+        
         /*let row = document.createElement("tr");
         row.classList.add("cardrow");
         p1table.appendChild(row);
@@ -2065,13 +2377,15 @@ function update(reset = null) {
         td.id = "o"+(i+1);
         
         p2table.appendChild(td);   
-        if (selectedCards.includes(td.id)) {
-            td.style.border = "3px solid blue";
-        } else {
-            unborder(td.id);
-        }
     }
+    document.querySelectorAll(".card-tooltip").forEach((tip) => {
+        if (!byId(tip.id.replace("-tooltip"))) {
+            tip.remove();
+        }
+        // removes tooltips that dont have parents
+    });
     selectedCards = selectedCards.filter((x) => byId(x));
+    // -- DISPLAY CARDS
     Array.from(document.getElementsByClassName("card")).forEach(function(element) {
         element.addEventListener('click', function() {
             if (turn == 1) {
@@ -2113,6 +2427,11 @@ function update(reset = null) {
             return false; 
         }
         displayCard(element,curcard);
+        if (selectedCards.includes(id)) {
+            byId(id+"-cardwrapper").style.border = "3px solid blue";
+        } else {
+            unborder(id);
+        }
         /*let card = element;
         let id = element.getAttribute("id");
         let index;
@@ -2232,6 +2551,48 @@ function update(reset = null) {
         
     
     });
+    // -- ADD CONSUMABLE ELEMENT TO TABLE
+    consumabletable.innerHTML = "";
+    for (let i =0; i < Math.ceil(Object.keys(p1.consumables).length); i++) {
+        let td = document.createElement("div");
+        td.classList.add("consumable");
+        let item = p1.consumables[Object.keys(p1.consumables)[i]];
+        td.id = "player-consumables-"+i;
+        td.setAttribute("data-consumable",Object.keys(p1.consumables)[i]);
+        consumabletable.appendChild(td);
+        displayConsumable(td,item);
+        td.addEventListener('click', function() {
+            if (turn == 1) {
+                useConsumable("p1",td.getAttribute("data-consumable"));
+            }
+        });
+        /*let row = document.createElement("tr");
+        row.classList.add("cardrow");
+        p1table.appendChild(row);
+        for (let j =0; j < 4; j++) {
+            let curindex = (i*4)+j;
+            if (curindex >= p1.inventoryorder.length) {
+                break;
+            }
+            let td = document.createElement("td");
+            td.classList.add("card");
+            let card = p1.inventory[p1.inventoryorder[curindex]];
+            td.id = "c"+(curindex+1);
+            row.appendChild(td);
+        }*/
+    }
+    // -- HANDLE CARDS
+    let player = "p1";
+    if (arrHas(Game[player].inventoryorder,"soul")) {
+        // add range for every soul on board
+        let count = Game[player].inventoryorder.filter((x) => x.includes("soul")).length+2;
+        Game[player].inventoryorder.forEach((card) => {
+            let data = Game[player].inventory[card];
+            if (data.name == "spiritstaff" && data.level >= 1) {
+                data.range = count;
+            }
+        })
+    }
 }
 function resetBattleUI(){
     p1.inventory = {};
@@ -2894,9 +3255,13 @@ function turnover(player) {
     });
 }
 function unborder(id) {
-    let zeelement = document.getElementById(id);
-    zeelement.style.border = "1px solid black";
-    zeelement.style.backgroundColor = null;
+    //let zeelement = document.getElementById(id); 
+    if (byId(id+"-cardwrapper") != null) {
+        byId(id+"-cardwrapper").style.border = "none";
+    }
+     // ? not sure if to change back to 1px solid black, dont see a reason to
+    //zeelement.style.backgroundColor = null;
+    // ! deprecated because idk why its there first place
 }
 function unblockOpp() {
     blockoppturn = false;
@@ -3627,7 +3992,7 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
             }
             if (element != null) {
                 // add border effect to card
-                element.style.border = "3px solid maroon";
+                byId(element.id+"-cardwrapper").style.border = "3px solid maroon";
                 window.setTimeout(unborder,500,id);
             }
             if (user == p1 && Object.hasOwn(p1.relics,"frostyhorn") && card.name != "froster") {
@@ -3852,10 +4217,9 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                     if (card.name == "spiritstaff") {
                         addEffect(zeattacked,"shock",{s:card.stat,t:1});
                         if (card.level >= 1) {
+                            // level one ability allows the card to attack 1 exstra for every soul on board
                             differentAttack = true;
-                            let count = 0;
-                            getFirstCards(opponent.inventory,selectedCards,3,true).forEach((chosen) => {
-                                count++;
+                            getFirstCards(opponent.inventory,selectedCards,card.range,true).forEach((chosen) => {
                                 damageCard(card,chosen,card.atk,stropp,strmain);
                             })
                         }
@@ -4357,25 +4721,32 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
             if (card.type == "Healing") {
                 
                 playAudio("sounds/heal.mp3");
-                let chosen;
-                for (let i = 0; i < Object.keys(user.inventory).length; i++) {
-                    let tempchosen = user.inventory[Object.keys(user.inventory)[i]];
-                    if (tempchosen.type == "Attack") {
-                        chosen = tempchosen;
-                        break;
-                    }
-                }
-                if (chosen == null || chosen.type != "Attack") {
-                    chosen = "Opp";
-                }
                 let zechosen;
-                if (chosen != "Opp") {
-                    zechosen = chosen;
-                    if (selected != null) {
-                        zechosen = selected;
-                    }
+                if (selected != null) {
+                    zechosen = selected;
                 } else {
-                    zechosen = "Opp";
+                    let chosen;
+                    for (let i = 0; i < Object.keys(user.inventory).length; i++) {
+                        let tempchosen = user.inventory[Object.keys(user.inventory)[i]];
+                        if (tempchosen.type == "Attack") {
+                            chosen = tempchosen;
+                            break;
+                        }
+                    }
+                    if (chosen == null) {
+                        let min = Number.POSITIVE_INFINITY;
+                        for (let i = 0; i < Object.keys(user.inventory).length; i++) {
+                            let tempchosen = user.inventory[Object.keys(user.inventory)[i]];
+                            if (tempchosen.hp < min) {
+                                chosen = tempchosen;
+                                min = chosen.hp;
+                            }
+                        }
+                    }
+                    zechosen = chosen;
+                    if (zechosen == null) {
+                        zechosen = "plr";
+                    }
                 }
                 let healmult = 1;
                 if (hasItem("p1","pinklily",1)) {
@@ -4384,7 +4755,7 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                 if (hasItem("p1","pinklily",7)) {
                     healmult += 0.4;
                 }
-                if (zechosen == "Opp") {
+                if (zechosen == "plr") {
                     user.health += Math.round(card.heal*healmult);
                     if (card.name == "bubblemancer") {
                         user.health += Math.round(card.heal*2*healmult);
@@ -4445,7 +4816,7 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                     
                 }
 
-                if (card.uses == -1) {
+                if (!Object.hasOwn(card,"uses")) {
                     card.ammo -= 1;
                     if (card.ammo <= 0) {
                         card.coolleft = card.cool;
@@ -4661,14 +5032,14 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
             if (card.type == "Action") {
                 if (card.name == "ritual") {
                     showEventText("Cultists Summoned...","danger");
-                    drawCard(strmain,true,"cultist",["ignoreReload"]);
-                    drawCard(strmain,true,"cultist",["ignoreReload"]);
-                    drawCard(strmain,true,"cultist",["ignoreReload"]);
-                    delete user.inventory[Object.keys(user.inventory)[index]];
-                    let loss = 20;
-                    if (user.health - 20 < 1) {
-                        loss = 20-user.health;
+                    for (let i =0; i<card.cultist_spawns;i++) {
+                        drawCard(strmain,true,"cultist",["ignoreReload"]);
                     }
+                    delete user.inventory[Object.keys(user.inventory)[index]];
+                    let loss = card.sacrifice;
+                    /*if (user.health - 15 < 1) {
+                        loss = user.health-1;
+                    }*/ // ! safety removed to punish non-careful players
                     user.health -= loss;
                 }
                 if (card.name == "ashcore") {
@@ -4867,7 +5238,7 @@ function selectCard(element) {
     // -- NEW MULTI-SELECT
     if (!selectedCards.includes(element.id)) {
         selectedCards.push(element.id);
-        element.style.border = "3px solid blue";
+        byId(element.id+"-cardwrapper").style.border = "3px solid blue";
     } else {
         selectedCards.splice(selectedCards.indexOf(element.id),1);
         unborder(element.id);
@@ -5085,8 +5456,8 @@ function handleSpecial(special) {
             }
         }
     }
-    if (special == "setpart" && textfinished == true) {
-        let specialdiv = specialEvent.createWrapper("setpart");
+    if (special == "setstage" && textfinished == true) {
+        let specialdiv = specialEvent.createWrapper("setstage");
         if (Object.hasOwn(data,"title")) {
             specialEvent.setTitle(data.title,specialdiv);
         }
@@ -5160,54 +5531,56 @@ function handleSpecial(special) {
         emtitle.innerHTML = "Choose Card";
         
         Array.from(document.getElementsByClassName("asp-main")).forEach(function(element) {
-            let tempLootTable = "standard";
-            if (tryAccess(data,"cardloottable") && Object.hasOwn(cardLootTables,tryAccess(data,"cardloottable"))) {
-                tempLootTable = data.cardloottable;
-            }
-            let card = shopcards[lib.weight(cardLootTables[tempLootTable])]; // gets card from loot table, then gets version in shopcards
-            card.effects = {};
-            let chance = randNum(1,3); // 1/3 chance of increasing stats
-            if (chance > 2) {
-                let chance2 = randNum(1,10);
-                if (chance2 > 0) { // guaranteed to provide 0.7-1.3x buff
-                    if (Object.hasOwn(card,"atk")) {
-                        card.atk *= randNum(7,13)/10;
-                        card.atk = Math.round(card.atk);
-                    }
-                    if (Object.hasOwn(card,"heal")) {
-                        card.heal *= randNum(7,13)/10;
-                        card.heal = Math.round(card.heal);
-                    }
-                } 
-                if (chance2 > 4) { // 60% chance of decreasing cooldown by 1
-                    let prevcool = card.cool;
-                    card.cool -= randNum(1,3);
-                    if (card.cool < 1 && prevcool != 0) {
-                        card.cool = 1;
-                    }
-                    if (card.cool < 0) {
-                        card.cool = 0;
-                    }
-                    card.hp *= randNum(7,13)/10; // also further applies buff
-                    card.hp = Math.round(card.hp);
+            if (element.classList.contains("asp-card")) {
+                let tempLootTable = "standard";
+                if (tryAccess(data,"cardloottable") && Object.hasOwn(cardLootTables,tryAccess(data,"cardloottable"))) {
+                    tempLootTable = data.cardloottable;
                 }
-                if (chance2 > 7) { // 30% chance of decreasing manause by 0.5-1.5
-                    let prevuse = card.manause;
-                    if (card.manause >= 1) {
-                        card.manause -= randNum(1,3)/2;
+                let card = shopcards[lib.weight(cardLootTables[tempLootTable])]; // gets card from loot table, then gets version in shopcards
+                card.effects = {};
+                let chance = randNum(1,3); // 1/3 chance of increasing stats
+                if (chance > 2) {
+                    let chance2 = randNum(1,10);
+                    if (chance2 > 0) { // guaranteed to provide 0.7-1.3x buff
+                        if (Object.hasOwn(card,"atk")) {
+                            card.atk *= randNum(7,13)/10;
+                            card.atk = Math.round(card.atk);
+                        }
+                        if (Object.hasOwn(card,"heal")) {
+                            card.heal *= randNum(7,13)/10;
+                            card.heal = Math.round(card.heal);
+                        }
+                    } 
+                    if (chance2 > 4) { // 60% chance of decreasing cooldown by 1
+                        let prevcool = card.cool;
+                        card.cool -= randNum(1,3);
+                        if (card.cool < 1 && prevcool != 0) {
+                            card.cool = 1;
+                        }
+                        if (card.cool < 0) {
+                            card.cool = 0;
+                        }
+                        card.hp *= randNum(7,13)/10; // also further applies buff
+                        card.hp = Math.round(card.hp);
                     }
-                    // ensures manause stays above 0.5 (cannot make below)
-                    if (prevuse >= 0.5 && card.manause < 0.5) {
-                        card.manause = 0.5;
+                    if (chance2 > 7) { // 30% chance of decreasing manause by 0.5-1.5
+                        let prevuse = card.manause;
+                        if (card.manause >= 1) {
+                            card.manause -= randNum(1,3)/2;
+                        }
+                        // ensures manause stays above 0.5 (cannot make below)
+                        if (prevuse >= 0.5 && card.manause < 0.5) {
+                            card.manause = 0.5;
+                        }
                     }
                 }
+                element.style.width = "140px";
+                element.style.height = "160px";
+                displayCard(element,card);
+                //element.innerHTML = `<h2>${card.formal}</h2>`;
+                element.setAttribute("data-card",card.name);
+                byId(element.getAttribute("id").replace("-main","-tag")).innerHTML = "";
             }
-            element.style.width = "140px";
-            element.style.height = "160px";
-            displayCard(element,card);
-            //element.innerHTML = `<h2>${card.formal}</h2>`;
-            element.setAttribute("data-card",card.name);
-            byId(element.getAttribute("id").replace("-main","-tag")).innerHTML = "";
         });
         if (rerolls <= 0) {
             byId("reroll").style.display = "none";
@@ -5220,71 +5593,74 @@ function handleSpecial(special) {
         embtn.innerHTML = "Open Shop";
         emtitle.innerHTML = "Buy Card";
         Array.from(document.getElementsByClassName("asp-main")).forEach(function(element) {
-            let tempLootTable = "standard";
-            if (tryAccess(data,"cardloottable") && Object.hasOwn(cardLootTables,tryAccess(data,"cardloottable"))) {
-                tempLootTable = data.cardloottable;
-            }
-            let card = shopcards[lib.weight(cardLootTables[tempLootTable])]; // gets card from loot table, then gets version in shopcards
-            let chance = randNum(1,10);
-            if (chance >= 6) { // 50% chance of getting stat buff
-                let chance2 = randNum(1,10);
-                if (chance2 > 0) { // guaranteed to increase stats by 1-1.4x
-                    if (Object.hasOwn(card,"atk")) {
-                        card.atk *= randNum(10,14)/10;
-                        card.atk = Math.round(card.atk);
-                    }
-                    if (Object.hasOwn(card,"heal")) {
-                        card.heal *= randNum(10,14)/10;
-                        card.heal = Math.round(card.heal);
-                    }
-                } 
-                if (chance2 > 4) { // 60% chance of decreasing cooldown from 1-2
-                    let prevcool = card.cool;
-                    card.cool -= randNum(1,2);
-                    if (card.cool < 1 && prevcool != 0) {
-                        card.cool = 1;
-                    }
-                    card.hp *= randNum(10,14)/10; // further applies buff
-                    card.hp = Math.round(card.hp);
+            if (element.classList.contains("asp-card")) {
+                let tempLootTable = "standard";
+                if (tryAccess(data,"cardloottable") && Object.hasOwn(cardLootTables,tryAccess(data,"cardloottable"))) {
+                    tempLootTable = data.cardloottable;
                 }
-                if (chance2 > 7) { // 30% chance of decreasing mana use
-                    let prevuse = card.manause;
-                    if (card.manause >= 1) {
-                        card.manause -= randNum(1,3)/2;
+                let card = shopcards[lib.weight(cardLootTables[tempLootTable])]; // gets card from loot table, then gets version in shopcards
+                let chance = randNum(1,10);
+                if (chance >= 6) { // 50% chance of getting stat buff
+                    let chance2 = randNum(1,10);
+                    if (chance2 > 0) { // guaranteed to increase stats by 1-1.4x
+                        if (Object.hasOwn(card,"atk")) {
+                            card.atk *= randNum(10,14)/10;
+                            card.atk = Math.round(card.atk);
+                        }
+                        if (Object.hasOwn(card,"heal")) {
+                            card.heal *= randNum(10,14)/10;
+                            card.heal = Math.round(card.heal);
+                        }
+                    } 
+                    if (chance2 > 4) { // 60% chance of decreasing cooldown from 1-2
+                        let prevcool = card.cool;
+                        card.cool -= randNum(1,2);
+                        if (card.cool < 1 && prevcool != 0) {
+                            card.cool = 1;
+                        }
+                        card.hp *= randNum(10,14)/10; // further applies buff
+                        card.hp = Math.round(card.hp);
                     }
-                    // ensures manause stays above 0.5 (cannot make below)
-                    if (prevuse >= 0.5 && card.manause < 0.5) {
-                        card.manause = 0.5;
+                    if (chance2 > 7) { // 30% chance of decreasing mana use
+                        let prevuse = card.manause;
+                        if (card.manause >= 1) {
+                            card.manause -= randNum(1,3)/2;
+                        }
+                        // ensures manause stays above 0.5 (cannot make below)
+                        if (prevuse >= 0.5 && card.manause < 0.5) {
+                            card.manause = 0.5;
+                        }
                     }
                 }
-            }
-            //element.innerHTML = `<h2>${card.formal}</h2>`;
-            element.setAttribute("data-card",card.name);
-            let cost = Math.round(Math.log(card.hp)**1.3)*3;
-            console.log(cost);
-            if (Object.hasOwn(card,"atk")) {
-                if (card.cool != 0 && card.manause != 0) {
-                    cost +=((card.atk/card.cool)*5)/(Math.log(card.manause*20)/1.8);
-                } else {
-                    cost += card.atk*2;
-                }
+                //element.innerHTML = `<h2>${card.formal}</h2>`;
+                element.setAttribute("data-card",card.name);
+                let cost = Math.round(Math.log(card.hp)**1.3)*3;
                 console.log(cost);
-            }
-            if (Object.hasOwn(card,"heal")) {
-                cost += (card.heal)/card.manause;
-                if (card.name == "bubblemancer") {
-                    cost *= 1.2;
+                if (Object.hasOwn(card,"atk")) {
+                    if (card.cool != 0 && card.manause != 0) {
+                        cost +=((card.atk/card.cool)*5)/(Math.log(card.manause*20)/1.8);
+                    } else {
+                        cost += card.atk*2;
+                    }
+                    console.log(cost);
                 }
+                if (Object.hasOwn(card,"heal")) {
+                    cost += (card.heal)/card.manause;
+                    if (card.name == "bubblemancer") {
+                        cost *= 1.2;
+                    }
+                }
+                
+                if (card.type == "Support" || card.type == "Action") {
+                    cost *= Math.log((card.manause+2)*2);
+                }
+                cost = Math.round(cost);
+                element.setAttribute("data-cost",cost);
+                
+                byId(element.getAttribute("id").replace("-main","-tag")).innerHTML = cost+" Coda Coins";
+                displayCard(element,card);
             }
             
-            if (card.type == "Support" || card.type == "Action") {
-                cost *= Math.log((card.manause+2)*2);
-            }
-            cost = Math.round(cost);
-            element.setAttribute("data-cost",cost);
-            
-            byId(element.getAttribute("id").replace("-main","-tag")).innerHTML = cost+" Coda Coins";
-            displayCard(element,card);
         });
         if (rerolls <= 0) {
             byId("reroll").style.display = "none";
@@ -5293,7 +5669,23 @@ function handleSpecial(special) {
         }
     }
     if (special == "buyrelic") {
-        let specialdiv = specialEvent.createWrapper("relics");
+        Array.from(document.getElementsByClassName("asp-main")).forEach(function(element) {
+            if (element.classList.contains("asp-relic")) {
+                let tempLootTable = "standard";
+                if (tryAccess(data,"relicloottable") && Object.hasOwn(relicLootTables,tryAccess(data,"relicloottable"))) {
+                    tempLootTable = data.relicloottable;
+                }
+                let relic = structuredClone(relics[lib.weight(relicLootTables[tempLootTable])]);
+                element.setAttribute('data-relic',relic.name);
+                let cost = relicCosts[relic.name];
+                element.setAttribute("data-cost",cost);
+                byId(element.getAttribute("id").replace("-main","-tag")).innerHTML = cost+" Coda Coins";
+                displayRelic(element,relic);
+            }
+        });
+        // ! SPECIAL EVENT DEPRECATED, MOVE TO THE OPEN SHOP AREA
+        // TODO: HANDLE THE BUYING
+        /*let specialdiv = specialEvent.createWrapper("relics");
         specialEvent.setTitle("RELICS",specialdiv);
         for (let i =0; i<3; i++) {
             let element = specialEvent.addOption("",i,"buyrelic",specialdiv);
@@ -5337,6 +5729,7 @@ function handleSpecial(special) {
         Array.from(document.getElementsByClassName("tooltip")).forEach(function(element2) {
             element2.remove();
         })
+        */
         if (rerolls <= 0) {
             byId("reroll").style.display = "none";
         } else {
@@ -5764,7 +6157,7 @@ function updateAdventureScreen() {
     if (screen.width/screen.height < 1.5) {
         rowlen = 3;
     }
-    // CARDS
+    // -- DISPLAY INVENTORY CARDS
     if (inventorytable != null) {
         inventorytable.remove();
     }
@@ -5784,7 +6177,8 @@ function updateAdventureScreen() {
             if ((j*rowlen)+i > Object.keys(p1.deck).length-1) {
                 break;
             }
-            let card = document.createElement('td');
+            let card = document.createElement('td'); // ? TESTING
+            card.id = "inventorytablecard-"+Number((j*rowlen)+i);
             let curcard = p1.deck[Object.keys(p1.deck)[(j*rowlen)+i]];
             displayCard(card,curcard);
             card.setAttribute("data-card",Object.keys(p1.deck)[(j*rowlen)+i]);
@@ -5850,9 +6244,10 @@ function updateAdventureScreen() {
             let item = document.createElement('td');
             item.style.width = "120px";
             item.style.height = "120px";
-            
             let curitem = p1.items[Object.keys(p1.items)[(j*rowlen)+i]];
-            
+            displayItem(item,curitem);
+            // Replaced the display Item method
+            /*
             item.innerHTML = "<span class='title'>"+curitem.formal+":</span>";
             item.innerHTML += "<br><hr><span class='desc'>"+curitem.desc+"</span>";
             let tempimg;
@@ -5871,8 +6266,8 @@ function updateAdventureScreen() {
             zerow.appendChild(item);
             let zehtml = `<h3 style="font-size:22px;margin:0;">${curitem.formal}</h3><p style="font-size:14px;">${curitem.desc}<br><br>${curitem.advdesc}<br><br>${curitem.attrname}: ${curitem.attr.toString()}</p>`;
             itemtooltip.innerHTML = zehtml;
-            item.appendChild(itemtooltip);
-            
+            item.appendChild(itemtooltip);*/
+            zerow.appendChild(item);
         }
     }
     Array.from(document.getElementsByClassName("inventorytablecard")).forEach(function(element) {
@@ -6429,8 +6824,8 @@ function handleSpecialCard(element) {
         // using data.id, you can add special stuff for custom events
         data = tryAccess(curlocation.special.custom.choices,choice,{});
     }
-    if (special == "setpart") {
-        data = tryAccess(curlocation.special.setpart.choices,choice,{});
+    if (special == "setstage") {
+        data = tryAccess(curlocation.special.setstage.choices,choice,{});
     }
     if (special == "setloc") {
         data = tryAccess(curlocation.special.setloc.choices,choice,{});
@@ -6494,8 +6889,8 @@ function handleSpecialCard(element) {
     if (special == "focus-special") {
         focusedSpecial = choice;
     }
-    if (special == "setpart") {
-        setLoc("addpart",[curlocationindex,data.setpart]);
+    if (special == "setstage") {
+        setLoc("addstage",[curlocationindex,data.setstage]);
         travel();
     }
     if (special == "setloc") {
@@ -6873,8 +7268,8 @@ Array.from(document.getElementsByClassName("asp-main")).forEach(function(element
             } else {
                 speciallock2 = true;
             }
-            
-            element.style.border = "7px solid black";
+            // do this to impact the card wrapper
+            byId(element.id+"-cardwrapper").style.border = "7px solid black";
         }
         if (Object.keys(curspecials).includes("buycard") == true && element.hasAttribute("data-card") && element.hasAttribute("data-cost")) {
             let card = element.getAttribute("data-card");
@@ -6884,6 +7279,17 @@ Array.from(document.getElementsByClassName("asp-main")).forEach(function(element
                 return false;
             }
             drawCard("p1",true,card,"addToDeck");
+            updateAdventureScreen();
+            byId(element.id+"-cardwrapper").style.border = "7px solid black";
+        }
+        if (Object.keys(curspecials).includes("buyrelic") == true && element.hasAttribute("data-relic") && element.hasAttribute("data-cost")) {
+            let relic = element.getAttribute("data-relic");
+            if (p1.coins >= Number(element.getAttribute("data-cost")) || startmod=="greg") {
+                p1.coins -= Number(element.getAttribute("data-cost"));
+            } else {
+                return false;
+            }
+            addRelic("p1",relic);
             updateAdventureScreen();
             element.style.border = "7px solid black";
         }
@@ -6938,8 +7344,8 @@ function travel() {
                 return false;
             }
         }
-        if (curlocation.special == "setpart" && Object.hasOwn(curlocation,"specialopt") == false) {
-            setLoc("addpart",[curlocation.name,curlocation.setpart]);
+        if (curlocation.special == "setstage" && Object.hasOwn(curlocation,"specialopt") == false) {
+            setLoc("addstage",[curlocation.name,curlocation.setstage]);
         }
         if (curlocation.special == "setloc" && Object.hasOwn(curlocation,"specialopt") == false) {
             setLoc("addloc",[curlocation.name,curlocation.setloc]);
@@ -6994,6 +7400,7 @@ function travel() {
 travelbtn.addEventListener("click", function() {
     travel();
     return false;
+    // ! DEPRECATED SCRIPT, USE TRAVEL() FOR FUNCTIONALITY
     skipped = false;
     speciallock = false;
     speciallock2 = false;
@@ -7150,13 +7557,24 @@ function replaceChar(origString, replaceChar, index) {
 var changelogtab = byId("changelogtab");
 var tutorialtab = byId("tutorialtab");
 var importanttab = byId("importanttab");
-var annot_in = [".text-yell{",".text-blue{",".text-purp{",".text-green{",".text-red{",".text-highlight~~{",".text-linedeco~~{",".text-custom~~{",".text-woah{",".text-skewdash{",".text-italic{",".text-bold{",".text-maxi{",".text-positive{",".text-negative{",".text-number{",".text-quote{",".text-large{",".text-mini{",".text-small{",".text-white-hi{",".text-yell-hi{",".text-purp-hi{",".text-black-hi{",".text-code{",".text-feebolum{"
+var annot_in = [".text-yell{",".text-blue{",".text-purp{",".text-green{",".text-red{",".text-highlight~~{",".text-linedeco~~{",".text-custom~~{",".text-woah{",".text-skewdash{",".italic{",".bold{",".text-maxi{",".plus{",".minus{",".text-number{",".text-quote{",".text-large{",".text-mini{",".text-small{",".text-white-hi{",".text-yell-hi{",".text-purp-hi{",".text-black-hi{",".text-code{",".text-feebolum{"
 ];
 var annot_out = ["<span class='text-yell'>|||</span>","<span class='text-blue'>|||</span>","<span class='text-purp'>|||</span>","<span class='text-green'>|||</span>","<span class='text-red'>|||</span>","<mark style='background-color:zespecial;'>|||</mark>","<span style='text-decoration:zespecial;'>|||</span>","<span style='zespecial'>|||</span>","<span class='text-woah'>|||</span>","<div class='text-skewdash'><span>|||</span></div>","<span style='font-style:italic;'>|||</span>","<span style='font-weight:bolder;'>|||</span>","<span class='text-maxi'>|||</span>","<span class='text-positive'>|||</span>","<span class='text-negative'>|||</span>","<span class='text-number'>|||</span>","<span class='text-quote'>|||</span>","<span class='text-large'>|||</span>","<span class='text-mini'>|||</span>","<span class='text-small'>|||</span>","<mark class='text-white-hi'>|||</mark>","<mark class='text-yell-hi'>|||</mark>","<mark class='text-purp-hi'>|||</mark>","<mark class='text-black-hi'>|||</mark>","<span class='text-code'>|||</span>","<span class='text-feebolum'>|||</span>"];
 function annotateText(element) {
+    let zehtml = element.innerHTML;
+    let tri = 0;
+    do {
+        if (zehtml.includes("${")) {
+            let zefunc = zehtml.splitTwo("${","}");
+            console.log(zefunc);
+            zehtml = zehtml.replace("${"+zefunc+"}","["+zefunc+"]");
+            element.innerHTML = zehtml;
+        }
+        tri++;
+    } while (tri < 20 && zehtml.includes("${"));
     for (let i =0; i < annot_in.length; i++) {
         let annot = annot_in[i];
-        if (element.innerHTML.includes(annot.replace("~~{","")) == false) {
+        if (element.innerText.includes(annot.replace("~~{","")) == false) {
             continue;
         }
         let tries = 0;
@@ -7278,6 +7696,9 @@ Array.from(document.getElementsByClassName("cheat-btn")).forEach(function(elemen
                 travel();
                 enterAdventureScreen();
             }
+        }
+        if (zecheat == 7) {
+            addItem("p1",val.split(",")[0],Number(val.split(",")[1]));
         }
         updateAdventureScreen();
     });

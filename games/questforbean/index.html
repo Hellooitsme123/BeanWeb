@@ -49,6 +49,7 @@
             </mask>
         </defs>
     </svg>
+    <div id="global-tooltips"></div>
     <div id="transition">
         <p>FILLER</p>
     </div>
@@ -108,7 +109,7 @@
                 </div>
                 
             </div>
-            <button id="reroll" class="reroll" type="button">Reroll (15 coda coins)</button>
+            
             <p id="aftertext"></p>
             <hr>
             <div id="proceedoverview">
@@ -161,35 +162,66 @@
                     <div class="modal-content" id="modal-content3">
                         <h2 style="text-align:center;">Cards</h2>
                         <div id="asp-1-flex" class="event-flex">
-                            <div id="opt1" class="asp-1">
-                                <div id="opt1-main" class="asp-main">
+                            <div id="shop-card-1" class="asp-1">
+                                <div id="shop-card-1-main" class="asp-main asp-card">
 
                                 </div>
-                                <div id="opt1-tag" class="asp-tag">
-
-                                </div>
-                            </div>
-                            
-                            <div id="opt2" class="asp-1">
-                                <div id="opt2-main" class="asp-main">
-
-                                </div>
-                                <div id="opt2-tag" class="asp-tag">
+                                <div id="shop-card-1-tag" class="asp-tag">
 
                                 </div>
                             </div>
                             
-                            <div id="opt3" class="asp-1">
-                                <div id="opt3-main" class="asp-main">
+                            <div id="shop-card-2" class="asp-1">
+                                <div id="shop-card-2-main" class="asp-main asp-card">
 
                                 </div>
-                                <div id="opt3-tag" class="asp-tag">
+                                <div id="shop-card-2-tag" class="asp-tag">
+
+                                </div>
+                            </div>
+                            
+                            <div id="shop-card-3" class="asp-1">
+                                <div id="shop-card-3-main" class="asp-main asp-card">
+
+                                </div>
+                                <div id="shop-card-3-tag" class="asp-tag">
 
                                 </div>
                             </div>
                             
                         </div>
-                        
+                        <h2 style="text-align:center;">Relics</h2>
+                        <div id="asp-2-flex" class="event-flex">
+                            <div id="shop-relic-1" class="asp-1">
+                                <div id="shop-relic-1-main" class="asp-main asp-relic">
+
+                                </div>
+                                <div id="shop-relic-1-tag" class="asp-tag">
+
+                                </div>
+                            </div>
+                            
+                            <div id="shop-relic-2" class="asp-1">
+                                <div id="shop-relic-2-main" class="asp-main asp-relic">
+
+                                </div>
+                                <div id="shop-relic-2-tag" class="asp-tag">
+
+                                </div>
+                            </div>
+                            
+                            <div id="shop-relic-3" class="asp-1">
+                                <div id="shop-relic-3-main" class="asp-main asp-relic">
+
+                                </div>
+                                <div id="shop-relic-3-tag" class="asp-tag">
+
+                                </div>
+                            </div>
+                            
+                        </div>
+                        <!-- * IMPORTANT, MOVE REROLL TO SPECIAL EVENT ONLY IF THERE IS A SPECIAL EVENT -->
+                        <button id="reroll" class="reroll" type="button">Reroll (15 coda coins)</button>
                     </div>
                 </div>
                 
@@ -284,7 +316,7 @@
         <div class="startmods" data-character="janjo">
             <h2 style="color:gray;">Janjo</h2>
             <hr>
-            <p>Start with 2 .text-bold{random} cards and a .text-bold{random} relic. 100 health and 4.5 mana gain.</p>
+            <p>Start with 2 .bold{random} cards and a .bold{random} relic. 100 health and 4.5 mana gain.</p>
         </div>
         <div class="startmods" data-character="greg" class="hide">
             <h2 style="color:rgb(208, 113, 113);">Greg</h2>
@@ -293,7 +325,8 @@
         </div>
     </div>
     <div id="menu">
-        <div id="background">
+        <div id="main-wrapper">
+            <div id="background"></div>
             <div id="gametitle-wrapper"><h1 id="gametitle">QUEST FOR BEAN</h1></div>
             
             <div class="open-modal-btn-wrapper">
@@ -361,7 +394,11 @@
                 <br><br>
                 <button type="button" id="togglecardmode">Toggle Card Mode (Current: Use)</button>
             </div>
-            <table id="cards">
+            <div id="consumablebox">
+                <div id="consumables">
+                </div>
+            </div>
+            <div id="cards">
                 <tr class="cardrow">
                     <td id="c1" class="card"></td>
                     <td id="c2" class="card"></td>
@@ -376,11 +413,11 @@
                     <td id="c9" class="card"></td>
                     <td id="c10" class="card"></td>
                 </tr>
-            </table>
+            </div>
         </div>
         <div id="enemy-div">
             <h3 style="margin:0;">Opponent Cards</h3>
-            <table id="oppcards">
+            <div id="oppcards">
                 <tr class="cardrow">
                     <td id="o1" class="card"></td>
                     <td id="o2" class="card"></td>
@@ -395,7 +432,7 @@
                     <td id="o9" class="card"></td>
                     <td id="o10" class="card"></td>
                 </tr>
-            </table>
+            </div>
             <div class="player-bar" style="float:right;">
                 <span id="p2" class="player-name" style="display:inline;">>Player 1: 500 health</span>
                 <div class="health-container">
@@ -443,32 +480,29 @@
                 </button>
             </div>
             <div id="changelogtab" class="tabcontent">
-                <h1>Update v0.5pre - Tetrafluoresce (SPREAD THE TRUTH) [2/1/2026]</h1>
+                <h1>Update v0.5 - Tetrafluoresce [4/19/2026]</h1>
                 <hr>
                 <div class="modal-content" id="modal-content">
                     <h3>Important Note</h3>
-                    <p>DO NOT FALL FOR THE LIES</p>
+                    <p>∆</p>
                     <h3>New GUI!</h3>
                     <p>Card limit uncapped! The inventory is now dynamic so you can have as many cards as you want, and for QOL those with wider screens can now see both player and opponent inventory.</p>
-                    <p>You can now select as many cards as you want! .text-bold{Some cards can attack multiple selected cards.}</p>
+                    <p>You can now select as many cards as you want! .bold{Some cards can attack multiple selected cards.}</p>
                     <h3>Unlocks</h3>
                     <p>Temporarily removed due to the fact that no one uses them.</p>
                     <h3>Fast Track</h3>
                     <p>Intended to be expanded on. You can now skip various locations like Deric's Dance Club.</p>
-                    <h3>The Four Sectors: Cultist - Void - Lustre - Poison</h3>
+                    <h3>Card Sectors: Chaos - Void - Lustre - Poison - Industrial</h3>
+                    <h3>CARD DISPLAY OVERHAUL!</h3>
+                    <p>Cards now have wrappers, the text that blocks the card art is finally gone! Hovering over a card will now show a tooltip that displays many stats as well as advanced description! (WIP)</p>
                     <h3>New Cards</h3>
                     <ul>
-                        <li>.text-bold{Sentinel Cards} - Cards that act as a character like Nephew, and many cards work around it. Also added 4 Cheese Dino related cards.</li>
-                        <li>Added Wrath</li>
-                        <li>Added Defensive Stance</li>
-                        <li>Added Enrage</li>
-                        <li>Added Shield</li>
-                        <li>Added Ash Core</li>
-                        <li>Added Rotten Glob</li>
+                        <li>.bold{Sentinel Cards} - Cards that act as a character like Nephew, and many cards work around it. Also added 4 Cheese Dino related cards.</li>
+                        <li>Added Hollow Core & Memory</li>
                     </ul>
                     <h3>Removed Features</h3>
                     <ul>
-                        <li>Removed grandfather oak</li>
+                        <li>Removed mammoth tusk and added it as a card</li>
                         <li>Removed Greg</li>
                     </ul>
                     <h3>New relics</h3>
@@ -490,13 +524,13 @@
                     <h3>Balance Changes:</h3>
                     <ul>
                         <li>Nerfed a lot of upgrades to cost less and give less buffs.</li>
-                        <li>Nerfed Weakener -> .text-negative{Weaken Amount 10 -> 5}</li>
+                        <li>Nerfed Weakener -> .minus{Weaken Amount 10 -> 5}</li>
                         <li>Changed loot tables slightly</li>
-                        <li>Nerfed Ethereal Guardian .text-negative{Damage 60 -> 50}</li>
-                        <li>Nerfed Reaper .text-negative{Damage 50 -> 30}</li>
-                        <li>Nerfed Bubblemancer .text-negative{Mana Cost 2.5 -> 3}</li>
-                        <li>Buffed Hot Potato .text-positive{Mana Cost 1 -> 2}, .text-positive{Timer 4 -> 3}</li>
-                        <li>Nerfed Ninja .text-negative{Damage 30 -> 20}</li>
+                        <li>Nerfed Ethereal Guardian .minus{Damage 60 -> 50}</li>
+                        <li>Nerfed Reaper .minus{Damage 50 -> 30}</li>
+                        <li>Nerfed Bubblemancer .minus{Mana Cost 2.5 -> 3}</li>
+                        <li>Buffed Hot Potato .plus{Mana Cost 1 -> 2}, .plus{Timer 4 -> 3}</li>
+                        <li>Nerfed Ninja .minus{Damage 30 -> 20}</li>
                     </ul>
                     <h3>Bug Fixes:</h3>
                     <ul>
@@ -578,11 +612,11 @@
                     </ul>
                     <h3>Other Not Shown Mechanics</h3>
                     <ul>
-                        <li>Reloading - At the start of each round and reload, your hand consists of .text-bold{inventory length} cards. 1 card is added to your queue at the end of each turn. If you spend all cards in your hand, you will have to end turn to reload.</li>
+                        <li>Reloading - At the start of each round and reload, your hand consists of .bold{inventory length} cards. 1 card is added to your queue at the end of each turn. If you spend all cards in your hand, you will have to end turn to reload.</li>
                         <li>Exhaust/Battle Deck - The battle deck is different from your actual deck. During a battle, a variety of factors can change the deck available to you. Exhaust cards will remove themselves from the battle deck after use. If you reload before using one, it is possible to have multiple.</li>
                         <li>Relics - They give special effects like extra damage and health, or an upgrade for one specific card.</li>
-                        <li>Enemy Modifiers - Some enemies have special abilities, like Lord K's .text-bold{.text-red{Meteor Strike}} and Traffic Lord's .text-bold{Turn Block}. As of current only a few are displayed.</li>
-                        <li>Card Modifiers - You can add modifiers to your cards like an .text-bold{Infernal Foil}, which makes it resistant to fire. Coming soon.</li>
+                        <li>Enemy Modifiers - Some enemies have special abilities, like Lord K's .bold{.text-red{Meteor Strike}} and Traffic Lord's .bold{Turn Block}. As of current only a few are displayed.</li>
+                        <li>Card Modifiers - You can add modifiers to your cards like an .bold{Infernal Foil}, which makes it resistant to fire. Coming soon.</li>
                     </ul>
                     <h3>What Else?</h3>
                     <p>Some cards have special mechanics, like soul keeper or solar prism. You will slowly discover these as you play. If you want to know every card's attributes, go to the changelog and scroll down. Have fun!</p>
@@ -673,6 +707,7 @@
         <button class="cheat-btn" type="button" data-cheat="2">Gain Card</button>
         <button class="cheat-btn" type="button" data-cheat="3">Gain Coins</button>
         <button class="cheat-btn" type="button" data-cheat="5">Gain Relic</button>
+        <button class="cheat-btn" type="button" data-cheat ="7">Gain Item</button>
         <button class="cheat-btn" type="button" data-cheat="4">Upgrade</button>
         <button class="cheat-btn" type="button" data-cheat="6">Set Location</button>
         <p id="locationsarr_show" class="text-miny text-code"></p>

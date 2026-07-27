@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+</head>
+
+<body>
+    <form action="#" method="POST">
+        <div style="margin-bottom: 1rem;">
+            <label for="name">Name</label><br>
+            <input type="text" id="name" name="name" placeholder="spearman" required>
+        </div>
+        <div style="margin-bottom: 1rem;">
+            <label for="scaling_stat">Scaling Stat (Optional)</label><br>
+            <input type="text" id="scaling_stat" name="scaling_stat" placeholder="atk">
+        </div>
+        <div style="margin-bottom: 1rem;">
+            <label for="scaling">Scaling (Optional)</label><br>
+            <input type="number" id="scaling" name="scaling" placeholder="50">
+        </div>
+        <div style="margin-bottom: 1rem;">
+            <label for="hp">HP</label><br>
+            <input type="number" id="hp" name="hp" placeholder="80" required>
+        </div>
+        <div style="margin-bottom: 1rem;">
+            <label for="mana_use">Mana Use (Optional)</label><br>
+            <input type="number" id="manause" name="mana_use" placeholder="2">
+        </div>
+        <div style="margin-bottom: 1rem;">
+            <label for="cooldown">Cooldown (Optional)</label><br>
+            <input type="number" id="cool" name="cooldown">
+        </div>
+        <div style="margin-bottom: 1rem;">
+            <label for="coolleft">Coolleft (Optional)</label><br>
+            <input type="number" id="coolleft" name="coolleft">
+        </div>
+        <div style="margin-bottom: 1rem;">
+            <label for="ammo">Ammo</label><br>
+            <input type="number" id="ammo" name="ammo" required>
+        </div>
+        <div style="margin-bottom: 1rem;">
+            <label for="maxammo">Maxammo</label><br>
+            <input type="number" id="maxammo" name="maxammo" required>
+        </div>
+        <div style="margin-bottom: 1rem;">
+            <label for="uses">Uses (Optional)</label><br>
+            <input type="number" id="uses" name="uses">
+        </div>
+        <div style="margin-bottom: 1rem;">
+            <label for="desc">Desc</label><br>
+            <textarea id="desc" name="desc" required></textarea>
+        </div>
+        <div style="margin-bottom: 1rem;">
+            <label for="advdesc">Advdesc</label><br>
+            <textarea id="advdesc" name="advdesc" required></textarea>
+        </div>
+        <div style="margin-bottom: 1rem;">
+            <label for="type">Type</label><br>
+            <select id="type" name="type" required>
+                <option value="">Select...</option>
+                <option value="attack">Attack</option>
+                <option value="support">Support</option>
+                <option value="healing">Healing</option>
+                <option value="action">Action</option>
+                <option value="object">Object</option>
+            </select>
+        </div>
+        <div style="margin-bottom: 1rem;">
+            <label for="subtypes">Subtypes</label><br>
+            <input type="text" id="subtypes" name="subtypes" placeholder="shoot,mana" required>
+        </div>
+        <div style="margin-bottom: 1rem;">
+            <label for="stat">Stat (Optional)</label><br>
+            <input type="number" id="stat" name="stat" placeholder="10">
+        </div>
+    </form>
+    <button onclick="convertSheet()">Convert</button>
+    <textarea id="output"></textarea>
+    <script src="script.js"></script>
+</body>
+
+</html>
