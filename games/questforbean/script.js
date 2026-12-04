@@ -886,8 +886,8 @@ function getKeyByValue(object, value) {
 function reload() {
     /*Reloads the cards. The draw arr is equivalent to the deck's length */
     if (Object.keys(p1.relics).includes("lightningbean")) {
-        for (let i = 0; i < p1.inventoryorder.length; i++) {
-            let chosen = p1.inventory[p1.inventoryorder[i]];
+        for (let i = 0; i < grid("p1").length; i++) {
+            let chosen = cardAt("p1",i);
             chosen.coolleft = 0;
         }
     }
@@ -2185,12 +2185,12 @@ function drawCard(player,specific = false,choice = null,otherargs = ["None"]) {
         if (key.name == "etherealguardian") {
             // guards the first unguarded card on the grid; L1 Twin Ward guards the first two
             let guards = key.level >= 1 ? 2 : 1;
-            objectToArray(Game[player].inventory).filter((c) => c != key && tryAccess(c.effects,"guarded") == false).slice(0,guards).forEach((c) => {
+            grid(player).filter((c) => c != key && tryAccess(c.effects,"guarded") == false).slice(0,guards).forEach((c) => {
                 addEffect(c,"guarded",{s:1,t:5});
             });
         }
-        if (arrHas(Object.keys(Game[player].inventory),"memory") && key.name != "memory") { // sets memory storage on all cards but memory
-            objectToArray(Game[player].inventory).forEach((chosen) => {
+        if (grid(player).some((c) => c.name == "memory") && key.name != "memory") { // sets memory storage on all cards but memory
+            grid(player).forEach((chosen) => {
                 if (chosen.name == "memory") {
                     chosen.storage = structuredClone(key);
                 }
@@ -2198,7 +2198,7 @@ function drawCard(player,specific = false,choice = null,otherargs = ["None"]) {
         }
         // sandstorms gain stat health
         for (let i = 0; i < Object.keys(Game[player].inventory).length; i++) {
-            let chosen = Game[player].inventory[Object.keys(Game[player].inventory)[i]]; // chosen card 
+            let chosen = cardAt(player,i); // chosen card 
             if (chosen.name == "sandstorm") {
                 heal(chosen,chosen.stat,player); // heals stat whenever you draw (it used to lose hp when drawn)
             }
@@ -2358,8 +2358,8 @@ function update(reset = null) {
             endBattle(1);
         }
     }
-    for (let i =0; i < p1.inventoryorder.length;i++) {
-        let card = p1.inventory[p1.inventoryorder[i]];
+    for (let i =0; i < grid("p1").length;i++) {
+        let card = cardAt("p1",i);
         if (hasItem("p1","stonefish",1)) {
             if (card.hp <= 40 && !Object.hasOwn(card.effects,"regeneration")) {
                 Object.hasOwn(card, "coolleft") && card.coolleft++;
@@ -2373,10 +2373,10 @@ function update(reset = null) {
     }*/
     // -- ADD CARD TABLE ELEMENT
     p1table.innerHTML = "";
-    for (let i =0; i < Math.ceil(p1.inventoryorder.length); i++) {
+    for (let i =0; i < Math.ceil(grid("p1").length); i++) {
         let td = document.createElement("div");
         td.classList.add("card");
-        let card = p1.inventory[p1.inventoryorder[i]];
+        let card = cardAt("p1",i);
         td.id = "c"+(i+1);
         
         p1table.appendChild(td);   
@@ -2397,10 +2397,10 @@ function update(reset = null) {
         }*/
     }
     p2table.innerHTML = "";
-    for (let i =0; i < Math.ceil(p2.inventoryorder.length); i++) {
+    for (let i =0; i < Math.ceil(grid("p2").length); i++) {
         let td = document.createElement("div");
         td.classList.add("card");
-        let card = p2.inventory[p2.inventoryorder[i]];
+        let card = cardAt("p2",i);
         td.id = "o"+(i+1);
         
         p2table.appendChild(td);   
@@ -2433,10 +2433,10 @@ function update(reset = null) {
         let curcard;
         if (id.includes("c")) {
             index = Number(id.replace("c",""))-1;
-            curcard = p1.inventory[Object.keys(Game.p1.inventory)[index]];
+            curcard = cardAt("p1",index);
         } else {
             index = Number(id.replace("o",""))-1;
-            curcard = p2.inventory[Object.keys(Game.p2.inventory)[index]];
+            curcard = cardAt("p2",index);
         }
         if (curcard == undefined) {
             card.innerHTML = "NO CARD";
@@ -2607,15 +2607,14 @@ function update(reset = null) {
     }
     // -- HANDLE CARDS
     let player = "p1";
-    if (arrHas(Game[player].inventoryorder,"soul")) {
-        // add range for every soul on board
-        let count = Game[player].inventoryorder.filter((x) => x.includes("soul")).length+2;
-        Game[player].inventoryorder.forEach((card) => {
-            let data = Game[player].inventory[card];
+    let soulCount = grid(player).filter((c) => c.name == "soul").length;
+    if (soulCount > 0) {
+        // add range for every soul on board (counted Soul Keepers too when it matched key names)
+        grid(player).forEach((data) => {
             if (data.name == "spiritstaff" && data.level >= 1) {
-                data.range = count;
+                data.range = soulCount+2;
             }
-        })
+        });
     }
 }
 function resetBattleUI(){
@@ -2837,7 +2836,7 @@ function firstOpp(player,startingIndex=0) {
         let chosen;
         for (let i = startingIndex; i < Object.keys(plr.inventory).length; i++) {
             let conditional = true;
-            let curcard = plr.inventory[Object.keys(plr.inventory)[i]];
+            let curcard = cardAt(player,i);
             conditional = targetable(curcard,"Attack");
             if (conditional) {
                 chosen = Object.keys(plr.inventory)[i];
@@ -2904,14 +2903,14 @@ function turnover(player) {
     // Ash is discarded when its owner's turn ends
     grid(player).filter((c) => c.name == "ash").forEach((c) => removeFromGrid(player,c));
     // "turn" modifiers last until this side's next turnover
-    objectToArray(plr.inventory).forEach((c) => clearStatMods(c,(m) => m.until == "turn"));
+    grid(player).forEach((c) => clearStatMods(c,(m) => m.until == "turn"));
     if (plr == p1) {
         if (Object.hasOwn(p1.relics,"redstarstaff") && (turns+1) % 10 == 0 && p1.health > 60 && Object.keys(p1.inventory).length > 0) {
             p1.health -= 20;
             let zestat = p1.relics.redstarstaff.attr;
             console.log(zestat);
             for (let i =0; i < Object.keys(p1.inventory).length; i++) {
-                let zecard = p1.inventory[Object.keys(p1.inventory)[i]];
+                let zecard = cardAt("p1",i);
                 growHp(zecard,Math.round(zecard.hp*zestat));
                 addStatMod(zecard,"atk",{mult:1+zestat,source:"redstarstaff"});
                 addStatMod(zecard,"heal",{mult:1+zestat,source:"redstarstaff"});
@@ -2926,7 +2925,7 @@ function turnover(player) {
         if (Object.hasOwn(p1.relics,"beamturret") && (turns+1) % 8 == 0 && p1.mana > 0) {
             p1.mana -= 1;
             if (Object.keys(p2.inventory).length > 0) {
-                let card = p2.inventory(Object.keys(p2.inventory)[0]);
+                let card = cardAt("p2",0); // was p2.inventory(...), calling the object as a function
                 card.hp -= p1.relics.beamturret.attr;
             } else {
                 p2.health -= p1.relics.beamturret.attr;
@@ -2940,7 +2939,7 @@ function turnover(player) {
         // to get a cycle, do: turns % 6 == 0, turns % 6 == 2, and turns % 6 == 4
         if (turns % 6 == 0) {
             if (Object.keys(p2.inventory).length > 0) {
-                let card = p2.inventory[Object.keys(p2.inventory)[0]];
+                let card = cardAt("p2",0);
                 card.hp += 50;
             }
         } 
@@ -3075,7 +3074,7 @@ function turnover(player) {
     }
     //-- EFFECT ITERATOR
     for (let i = 0; i < Object.keys(plr.inventory).length; i++) {
-        let zecard = plr.inventory[Object.keys(plr.inventory)[i]];
+        let zecard = cardAt(player,i);
         if (Object.hasOwn(zecard,"coolleft") && zecard.coolleft != 0) {
             zecard.coolleft -= 1;
         }
@@ -3099,7 +3098,7 @@ function turnover(player) {
             // s == scale; t == timeleft
             if (effect == "burning") {
                 if (player == "p1" && Object.keys(p1.relics).includes("flamebean")) {
-                    let chosenReflect = opp.inventory[randItem(opp.inventoryorder)];
+                    let chosenReflect = randItem(grid(player == "p1" ? "p2" : "p1"));
                     addEffect(chosenReflect,"burning",{s:attr.s,t:attr.t*2},true,{s:attr.s,t:attr.t*2});
                     zecard.hp += Number(attr.s)*8; // cancels out damage done
                     attr.t = 0;
@@ -3325,7 +3324,7 @@ function oppAttack() {
         chosencard = randKey(p2.inventory);
         index;
         for (let z = 0; z < Object.keys(p2.inventory).length; z++) {
-            if (chosencard == p2.inventory[Object.keys(p2.inventory)[z]]) {
+            if (chosencard == cardAt("p2",z)) {
                 index = z;
                 if (chosencard.name == "Drawback") {
                     let chance = randNum(1,4);
@@ -3354,7 +3353,7 @@ function oppAttack() {
 function oppDraw() {
     if (Object.keys(p2.inventory).length < 10 && drawableKeys(p2).length > 0) {
         drawCard("p2");
-        if (tryAccess(p2,"aitype") == "super-buff" && p2.inventory[Object.keys(p2.inventory)[Object.keys(p2.inventory).length - 1]].type == "Healing" && randNum(1,3) == 1) {
+        if (tryAccess(p2,"aitype") == "super-buff" && cardAt("p2",Object.keys(p2.inventory).length - 1).type == "Healing" && randNum(1,3) == 1) {
             update();
             window.setTimeout(useCard(null,true,getFirstWithValue(p2.inventory,"type","Healing")),300)
             
@@ -3493,8 +3492,8 @@ function oppChoice(start) {
                 result = oppDraw();
                 if (randNum(1,2) == 1) {
                     if (randNum(1,3) == 1) {
-                        for (let i =0; i < p2.inventoryorder.length; i++) {
-                            let chosen = p2.inventory[p2.inventoryorder[i]];
+                        for (let i =0; i < grid("p2").length; i++) {
+                            let chosen = cardAt("p2",i);
                             console.log(chosen,chosen.source,p2.deck);
                             let source = p2.deck[chosen.source];
                             if (chosen.coolleft >= 1 && chosen.hp < source.hp*0.8) {
@@ -3541,8 +3540,8 @@ function oppChoice(start) {
     } else {
         console.log("yeah");
         if (randNum(1,3) == 1) {
-            for (let i =0; i < p2.inventoryorder.length; i++) {
-                let chosen = p2.inventory[p2.inventoryorder[i]];
+            for (let i =0; i < grid("p2").length; i++) {
+                let chosen = cardAt("p2",i);
                 console.log(chosen,chosen.source,p2.deck);
                 let source = p2.deck[chosen.source];
                 if (chosen.coolleft >= 1 && chosen.hp < source.hp*0.8) {
@@ -3786,16 +3785,12 @@ function damageCard(card,attacked,damage,stropp,strmain) {
     if (attacked.name == "rottenglob" && Object.hasOwn(card.effects,"poison")) {
         attacked.hp += damage*2;
     }
-    if (tryAccess(Game,stropp) != false && (arrHas(opponent.inventoryorder,"etherealguardian") || arrHas(opponent.inventoryorder,"juggernaut")) && Object.keys(tryAccess(opponent,"relics",{})).includes("divineshield")) {
-        let chosen;
-        opponent.inventoryorder.forEach((name) => {
-            if (opponent.inventory[name] != attacked && (name.includes("etherealguardian") || name.includes("juggernaut"))) {
-                chosen = name;
-            }
-        })
-        if (chosen) {
-            opponent.inventory[chosen].hp -= damage;
-            if (opponent.inventory[chosen].hp <= 0) {
+    let isProtector = (c) => c.name == "etherealguardian" || c.name == "juggernaut";
+    if (tryAccess(Game,stropp) != false && grid(stropp).some(isProtector) && Object.keys(tryAccess(opponent,"relics",{})).includes("divineshield")) {
+        let protector = grid(stropp).filter((c) => c != attacked && isProtector(c)).pop();
+        if (protector) {
+            protector.hp -= damage;
+            if (protector.hp <= 0) {
                 attacked.hp += damage/2;
             } 
             damage = 0;
@@ -3811,12 +3806,12 @@ function damageCard(card,attacked,damage,stropp,strmain) {
         damage = Math.round(damage*(1+0.25*attacked.effects.brittle.attr.s));
     }
     // CARD INTERVENTIONS
-    if (arrHas(Object.keys(opponent.inventory),"beartrap")) {
+    if (grid(stropp).some((c) => c.name == "beartrap")) {
         let positions = [-1,1,-4,4]; // behind, front, up, down
-        let pos = objectToArray(opponent.inventory).indexOf(attacked);
+        let pos = grid(stropp).indexOf(attacked);
         positions.forEach((p) => {
-            if (objectToArray(opponent.inventory)[pos+p] != undefined) {
-                let chosen = objectToArray(opponent.inventory)[pos+p];
+            if (grid(stropp)[pos+p] != undefined) {
+                let chosen = grid(stropp)[pos+p];
                 if (chosen.name == "beartrap" && chosen.activated == true) {
                     chosen.coolleft = chosen.cool;
                     chosen.activated = false;
@@ -3831,7 +3826,7 @@ function damageCard(card,attacked,damage,stropp,strmain) {
         });
     }
     attacked.hp -= damage;
-    let index = objectToArray(opponent.inventory).indexOf(attacked)+1;
+    let index = grid(stropp).indexOf(attacked)+1;
     let starter = stropp == "p1" ? "c" : "o";
     indicators(getPosition(byId(starter+index)),`-${damage}`,"damage");
     let endDamage = predamagehp-Math.max(attacked.hp,0);
@@ -3862,11 +3857,11 @@ function damageCard(card,attacked,damage,stropp,strmain) {
         if (attacked.name == "spearman") {
             if (countCards(opponent.inventory,"bloodstainedspear") >= 1) {
                 countCards(opponent.inventory,"spearman",true).forEach((x) => {
-                    let y = getFirstWithValue(objectToArray(opponent.inventory),"name","bloodstainedspear",true).stat;
+                    let y = getFirstWithValue(grid(stropp),"name","bloodstainedspear",true).stat;
                     growHp(x,y);
                     addStatMod(x,"atk",{add:y,source:"bloodstainedspear"});
                 })
-                if (getFirstWithValue(objectToArray(opponent.inventory),"name","bloodstainedspear",true).level >= 1) {
+                if (getFirstWithValue(grid(stropp),"name","bloodstainedspear",true).level >= 1) {
                     countCards(opponent.inventory,"bloodstainedspear",true).forEach((x) => {
                         growHp(x,x.stat*3);
                     drawCard(stropp,true,"wrath",["ignoreReload"]);
@@ -4038,8 +4033,9 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
         strmain = "p1";
         selectMain = selectedCards.filter(x => x.includes("c"));
         selectOpp = selectedCards.filter(x => x.includes("o"));
-        if (selectedCards.length > 0) {
-            selected = opponent.inventory[Object.keys(opponent.inventory)[Number(selectedCards[0].replace("o",""))]];
+        if (selectMain.length > 0) {
+            // your own selected card (used as the heal target). It used to read the enemy grid, off by one.
+            selected = cardAt("p1",Number(selectMain[0].replace("c",""))-1);
         }
         /* else {
             selected = opponent.inventory[Object.keys(opponent.inventory)[0]];
@@ -4077,7 +4073,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
     if (Object.keys(user.inventory).length < index+1) {
         return false;
     } else {
-        let card = user.inventory[Object.keys(user.inventory)[index]];
+        let card = cardAt(strmain,index);
         if (tryAccess(card.effects,"stunned") != false || tryAccess(card.effects,"frozen") != false) {
             return false;
         }
@@ -4103,7 +4099,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                 // if you have frosty horn, immediately make froster's cooldown 0
                 let chosen;
                 for (let i = 0; i < Object.keys(p1.inventory).length; i++) {
-                    let card = p1.inventory[Object.keys(p1.inventory)[i]];
+                    let card = cardAt("p1",i);
                     if (card.name == "froster" && card.coolleft > 0) {
                         chosen = card;
                         break;
@@ -4124,8 +4120,9 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                 if (Object.keys(user.deck).includes("sentinel_cheesedino")) {
                     user.deck.sentinel_cheesedino.charge += 1;
                 }
-                if (Object.keys(user.inventory).includes("sentinel_cheesedino")) {
-                    user.inventory.sentinel_cheesedino.charge += 1;
+                let gridDino = grid(strmain).find((c) => c.name == "sentinel_cheesedino");
+                if (gridDino) {
+                    gridDino.charge += 1;
                 }
             }
             if (card.type == "Attack") {
@@ -4189,7 +4186,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                 }
                 if (card.name == "rottenglob") {
                     for (let i =0; i < randNum(2,4); i++) {
-                        let chosen = opponent.inventory[randItem(opponent.inventoryorder)];
+                        let chosen = randItem(grid(stropp));
                         addEffect(chosen,"poison",{s:card.poison,t:1});
                     }
                 }
@@ -4205,7 +4202,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     let add = -card.stat; // balance out for own cultist
                     let chosen;
                     for (let i = 0; i < Object.keys(user.inventory).length; i++) { // add 8 extra damage per cultist, undodgeable
-                        let tempchosen = user.inventory[Object.keys(user.inventory)[i]];
+                        let tempchosen = cardAt(strmain,i);
                                 if (tempchosen.name == "cultist") {
                                     add += card.stat;
                                 }
@@ -4305,13 +4302,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                         }
                     }
                     if (user == p1 && Object.hasOwn(p1.relics,"mammothtusk") && card.name == "spearman") {
-                        let count = 0;
-                        for (let i = 0; i < Object.keys(p1.inventory).length; i++) {
-                            let card = Object.keys(p1.inventory)[i];
-                            if (card.includes("spearman")) {
-                                count += 1;
-                            }
-                        }
+                        let count = grid("p1").filter((c) => c.name == "spearman").length;
                         if (count < 3) {
                             extraatk -= Math.round(card.atk*0.25); // -25% damage with fewer than 3 spearmen (used to heal the target 30%)
                         } else {
@@ -4325,7 +4316,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                         // hits the first 3 enemy cards for atk + stat per other cultist on your grid
                         differentAttack = true;
                         let swarmDmg = card.atk + extraatk + card.stat*countCards(user.inventory,"cultist",false);
-                        let swarmTargets = objectToArray(opponent.inventory).filter((c) => targetable(c,"Attack")).slice(0,3);
+                        let swarmTargets = grid(stropp).filter((c) => targetable(c,"Attack")).slice(0,3);
                         swarmTargets.forEach((c) => damageCard(card,c,swarmDmg,stropp,strmain));
                     }
                     if (card.name == "cannoneer") {
@@ -4339,7 +4330,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                             attackMult = 0.7;
                             showEventText("Super Cannon Shot!","critical");
                         } 
-                        let attackPool = Object.keys(opponent.inventory).map((x) => opponent.inventory[x]);
+                        let attackPool = grid(stropp);
                         if (selectOpp.length > 0) {
                             attackPool = getFirstCards(opponent.inventory,selectOpp,attackAmount,true);
                         }
@@ -4364,7 +4355,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                             opponent.mana = 2;
                         }
                         let starter = strmain == "p1" ? "c" : "o";
-                        let elem_id = starter+(objectToArray(user.inventory).indexOf(card)+1);
+                        let elem_id = starter+(grid(strmain).indexOf(card)+1);
                         indicators(getPosition(byId(elem_id)),`+${Math.round(managain)}`,"mana");
                     }
                     if (card.name == "corruptedclaw") {
@@ -4400,9 +4391,9 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                         }
                     }
                     if (card.name == "stopsign") {
-                        console.log(opponent.inventoryorder,"me stoppoo");
-                        for (let i =0; i < opponent.inventoryorder.length; i++) {
-                            let chosen = opponent.inventory[opponent.inventoryorder[i]];
+
+                        for (let i =0; i < grid(stropp).length; i++) {
+                            let chosen = cardAt(stropp,i);
                             damageCard(card,chosen,card.atk+randNum(0,20),stropp,strmain);
                             Object.hasOwn(chosen, "coolleft") && (chosen.coolleft += randNum(0,1));
                             addEffect(chosen,"stunned",{s:1,t:2},true,{s:1,t:1});
@@ -4445,7 +4436,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                         clearStatMods(card,(m) => m.source == "charger" || m.source == "charger-reset");
                         for (let i = 0; i < chargeAmount; i++) {
                             // shocks and (50%) stuns 4 opponent cards
-                            let chosen = opponent.inventory[Object.keys(opponent.inventory)[i]];
+                            let chosen = cardAt(stropp,i);
                             if (chosen != undefined) {
                                 if (i < 2 || superCharge) addEffect(chosen,"shock",{s:1,t:1}); // shocks the first 2 (all 10 on a Super Charge)
                                 if (i == 0 && randNum(1,2) == 1) {
@@ -4468,7 +4459,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     if (card.name == "wizard" && card.level >= 3) {
                         // Soul Power: +1 extra target per Soul on your grid (max +2), 50% atk each
                         let souls = Math.min(countCards(user.inventory,"soul",false),2);
-                        objectToArray(opponent.inventory).filter((c) => c != zeattacked).slice(0,souls).forEach((c) => {
+                        grid(stropp).filter((c) => c != zeattacked).slice(0,souls).forEach((c) => {
                             damageCard(card,c,Math.round(card.atk*0.5),stropp,strmain);
                         });
                     }
@@ -4523,7 +4514,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     if (card.name == "teslacoil") {
                         for (let i = 0; i < Object.keys(opponent.inventory).length; i++) {
                             // shocks every card, dealing 1/7 of coil's attack with extra shock.
-                            let tempchosen = opponent.inventory[Object.keys(opponent.inventory)[i]];
+                            let tempchosen = cardAt(stropp,i);
                             tempchosen.hp -= Math.ceil(card.atk/7);
                             tempchosen = addEffect(tempchosen,"shock",{s:1,t:1},true);
                             /*if (tempchosen.effects.some(str => str.includes("Shock")) == true) {
@@ -4573,7 +4564,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                         
                         if (card.level >= 1 && randNum(1,6) == 6) {
                             // Firebomb: 4 different enemy cards take 10 and catch fire (was 1/16, with attacker and victim swapped)
-                            sample(objectToArray(opponent.inventory),4).forEach((chosen) => {
+                            sample(grid(stropp),4).forEach((chosen) => {
                                 damageCard(card,chosen,10,stropp,strmain);
                                 addEffect(chosen,"burning",{s:1,t:1},true,{s:1,t:1});
                             });
@@ -4595,7 +4586,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                             bashDamage = 30;
                         }
                         for (let i = 0; i < 4; i++) {
-                            let card = opponent.inventory[Object.keys(opponent.inventory)[i]];
+                            let card = cardAt(stropp,i);
                             if (card != undefined) {
                                 if (i < stunAmount) {
                                     let substr = "Stunned";
@@ -4607,7 +4598,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                                 }
                         }
                         for (let i = 0; i < Object.keys(opponent.inventory).length; i++) { // delete opponent card if dead
-                            let card = opponent.inventory[Object.keys(opponent.inventory)[i]];
+                            let card = cardAt(stropp,i);
                             if (card.hp <= 0 && card != zeattacked) {
                                 killCard(card,stropp);
                             }
@@ -4626,7 +4617,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                         let pierce = hasPhaser ? 10 : 2;
                         let damage = hasPhaser ? card.atk : Math.round(card.atk*0.2);
                         if (hasPhaser) showEventText("Pierce Shot!","phaser");
-                        let pierceTargets = objectToArray(opponent.inventory).filter((c) => c != zeattacked);
+                        let pierceTargets = grid(stropp).filter((c) => c != zeattacked);
                         for (let i = 0; i < pierce; i++) {
                             if (hasPhaser) {
                                 damage -= user.relics.phasershot.attr; // decrease slower with relic
@@ -4654,7 +4645,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                             }
                         }
                         for (let i = 0; i < Object.keys(opponent.inventory).length; i++) {
-                            let card = opponent.inventory[Object.keys(opponent.inventory)[i]];
+                            let card = cardAt(stropp,i);
                             if (card.hp <= 0 && card != zeattacked) {
                                 killCard(card,stropp);
                             }
@@ -4671,7 +4662,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                             mosthp = 0;
                             chosen = null;
                             for (let i = 0; i < Object.keys(opponent.inventory).length; i++) {
-                                let tempchosen = opponent.inventory[Object.keys(opponent.inventory)[i]];
+                                let tempchosen = cardAt(stropp,i);
                                 if (tempchosen.hp > mosthp && tryAccess(tempchosen.effects,"death") == false) {
                                     keyname = Object.keys(opponent.inventory)[i];
                                     chosen = tempchosen;
@@ -4699,7 +4690,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                             mostatk = 0;
                             chosen = null;
                             for (let i = 0; i < Object.keys(opponent.inventory).length; i++) {
-                                let tempchosen = opponent.inventory[Object.keys(opponent.inventory)[i]];
+                                let tempchosen = cardAt(stropp,i);
                                 if (Object.hasOwn(tempchosen,"atk")) {
                                     if (tempchosen.atk > mostatk && tempchosen.coolleft < 2 && tryAccess(tempchosen.effects,"frozen") == false) {
                                         chosen = tempchosen;
@@ -4720,7 +4711,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     if (card.name == "jester") {
                         // confuses the first enemy Attack card that isn't confused; L1 Double Trouble confuses two
                         let confuses = card.level >= 1 ? 2 : 1;
-                        objectToArray(opponent.inventory).filter((c) => c.type == "Attack" && tryAccess(c.effects,"confused") == false).slice(0,confuses).forEach((c) => {
+                        grid(stropp).filter((c) => c.type == "Attack" && tryAccess(c.effects,"confused") == false).slice(0,confuses).forEach((c) => {
                             addEffect(c,"confused",{s:1,t:2},true,{t:1});
                         });
                         
@@ -4737,7 +4728,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     if (card.name == "robot" && turns < 5) {
                         let add = 0;
                         for (let i = 0; i < Object.keys(user.inventory).length; i++) {
-                            let tempchosen = user.inventory[Object.keys(user.inventory)[i]];
+                            let tempchosen = cardAt(strmain,i);
                             if (tempchosen.name == "robot") {
                                 add += 1;
                             }
@@ -4773,7 +4764,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                 } else {
                     let chosen;
                     for (let i = 0; i < Object.keys(user.inventory).length; i++) {
-                        let tempchosen = user.inventory[Object.keys(user.inventory)[i]];
+                        let tempchosen = cardAt(strmain,i);
                         if (tempchosen.type == "Attack") {
                             chosen = tempchosen;
                             break;
@@ -4782,7 +4773,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     if (chosen == null) {
                         let min = Number.POSITIVE_INFINITY;
                         for (let i = 0; i < Object.keys(user.inventory).length; i++) {
-                            let tempchosen = user.inventory[Object.keys(user.inventory)[i]];
+                            let tempchosen = cardAt(strmain,i);
                             if (tempchosen.hp < min) {
                                 chosen = tempchosen;
                                 min = chosen.hp;
@@ -4817,7 +4808,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                             console.log(Math.round(card.heal*healmult));
                             heal(zechosen,card.heal*healmult,strmain);
                             let starter = strmain == "p1" ? "c" : "o";
-                            let elem_id = starter+(objectToArray(user.inventory).indexOf(zechosen)+1);
+                            let elem_id = starter+(grid(strmain).indexOf(zechosen)+1);
                             indicators(getPosition(byId(elem_id)),`+${Math.round(card.heal*healmult)}`,"heal");
                             if (card.level >= 1 && card.name == "healorb") {
                                 let goodeffects = ["bubbly","phased","strength","regeneration"];
@@ -4831,7 +4822,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                             // selected (or targeted) card + 2 random others (+1 at L1): cleanse bad effects, heal, bubbly 15
                             let targets = (zechosen && zechosen != "plr") ? [zechosen] : [];
                             let extra = (card.level >= 1 ? 3 : 2) + (targets.length ? 0 : 1);
-                            targets.push(...sample(objectToArray(user.inventory).filter((c) => !targets.includes(c) && c != card),extra));
+                            targets.push(...sample(grid(strmain).filter((c) => !targets.includes(c) && c != card),extra));
                             const badEffects = ["burning","bleeding","poison","shock","frozen","fear","stunned","confused","brittle","harness","death","predicted"];
                             targets.forEach((chosencard) => {
                                 // cleanse first, so poisoned cards can be healed (it checked .type on the effect name, so it never cleansed)
@@ -4843,7 +4834,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                                 }
                                 heal(chosencard,card.heal*healmult,strmain);
                                 let starter = strmain == "p1" ? "c" : "o";
-                                let elem_id = starter+(objectToArray(user.inventory).indexOf(chosencard)+1);
+                                let elem_id = starter+(grid(strmain).indexOf(chosencard)+1);
                                 indicators(getPosition(byId(elem_id)),`+${Math.round(card.heal*healmult)}`,"heal");
                                 addEffect(chosencard,"bubbly",{s:15,t:2,d:5},true,{s:15});
                             });
@@ -4886,7 +4877,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                 if (card.name == "supplycrate") {
                     let chosen;
                     for (let i = 0; i < Object.keys(user.inventory).length; i++) {
-                        let tempchosen = user.inventory[Object.keys(user.inventory)[i]];
+                        let tempchosen = cardAt(strmain,i);
                         if (tempchosen.type == "Attack") {
                             chosen = tempchosen;
                             break;
@@ -4909,7 +4900,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                 if (card.name == "atkpotion") {
                     let chosen;
                     for (let i = 0; i < Object.keys(user.inventory).length; i++) {
-                        let tempchosen = user.inventory[Object.keys(user.inventory)[i]];
+                        let tempchosen = cardAt(strmain,i);
                         if (tempchosen.type == "Attack") {
                             chosen = tempchosen;
                             break;
@@ -4944,7 +4935,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                 if (card.name == "managenerator") {
                     user.mana += card.stat;
                     let starter = strmain == "p1" ? "c" : "o";
-                    let elem_id = starter+(objectToArray(user.inventory).indexOf(card)+1);
+                    let elem_id = starter+(grid(strmain).indexOf(card)+1);
                     indicators(getPosition(byId(elem_id)),`+${Math.round(card.stat)}`,"mana");
                     card.ammo -= 1;
                     if (card.ammo <= 0) {
@@ -4955,7 +4946,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                 if (card.name == "energycapsule" || (user == p1 && Object.hasOwn(p1.relics,"thundercrate") && card.name == "supplycrate")) {
                     let chosen;
                     for (let i = 0; i < Object.keys(user.inventory).length; i++) {
-                        let tempchosen = user.inventory[Object.keys(user.inventory)[i]];
+                        let tempchosen = cardAt(strmain,i);
                         if (tempchosen.type == "Attack") {
                             chosen = tempchosen;
                             break;
@@ -5002,7 +4993,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     if (selectMain.length > 0) {
                         toClone = cardAt(strmain,Number(selectMain[0].replace(/[co]/,""))-1);
                     } else if (randNum(1,10) != 1) {
-                        toClone = objectToArray(user.inventory).find((c) => c != card && c.type != "Sentinel");
+                        toClone = grid(strmain).find((c) => c != card && c.type != "Sentinel");
                     }
                     if (toClone && toClone.type != "Sentinel") {
                         drawCard(strmain,true,toClone,["ignoreReload","setcard"]);
@@ -5039,7 +5030,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     if (card.storedmana > 0) {
                         user.mana += card.storedmana;
                         let starter = strmain == "p1" ? "c" : "o";
-                        let elem_id = starter+(objectToArray(user.inventory).indexOf(card)+1);
+                        let elem_id = starter+(grid(strmain).indexOf(card)+1);
                         indicators(getPosition(byId(elem_id)),`+${Math.round(card.storedmana)}`,"mana");
                         removeFromGrid(strmain,card);
                     }
@@ -5088,7 +5079,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     let tempmana = 0;
                     let temphp = 0;
                     for (let i = 0; i < Object.keys(user.inventory).length; i++) {
-                        let tempcard = user.inventory[Object.keys(user.inventory)[i]];
+                        let tempcard = cardAt(strmain,i);
                         if (tempcard.hp/9 > 5) {
                             tempmana += 5;
                         } else {
@@ -5157,20 +5148,20 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     let chosens = getFirstCards(opponent.inventory,selectOpp.length > 0 ? selectOpp : [1,2,3,4,5,6],2,true);
                     chosens.forEach((chosen) => {
                         let positions = [-1,1,-4,4]; // behind, front, up, down
-                        let pos = objectToArray(opponent.inventory).indexOf(chosen);
+                        let pos = grid(stropp).indexOf(chosen);
                         positions.forEach((p) => {
-                            if (objectToArray(opponent.inventory)[pos+p] != undefined) {
-                                let chosen = objectToArray(opponent.inventory)[pos+p];
+                            if (grid(stropp)[pos+p] != undefined) {
+                                let chosen = grid(stropp)[pos+p];
                                 addEffect(chosen,"fear",{s:card.stat[0],t:1},true,{s:card.stat[0]});
                             }
                         });
                         damageCard(card,chosen,card.atk,stropp,strmain);
                     });
-                    if (arrHas(Object.keys(user.inventory),"sentinel_cheesedino")) {
-                        let chosen = user.inventory[arrFirst(Object.keys(user.inventory),"sentinel_cheesedino")];
+                    if (grid(strmain).some((c) => c.name == "sentinel_cheesedino")) {
+                        let chosen = grid(strmain).find((c) => c.name == "sentinel_cheesedino");
                         addEffect(chosen,"bleeding",{s:card.stat[1],t:2},true,{s:card.stat[1]});
                     }
-                    objectToArray(user.inventory).forEach((chosen) => {
+                    grid(strmain).forEach((chosen) => {
                         if (chosen.subtypes?.includes("cheesedino")) {
                             addStatMod(chosen,"atk",{mult:2,source:"sentinel_cheesedino"});
                         }
@@ -5226,24 +5217,22 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                 }
                 if (card.name == "sentinel_nephew") {
                     showEventText("UNEMPLOYMENT ACTIVATED!","critical");
-                    objectToArray(opponent.inventory).forEach((chosen) => {
+                    grid(stropp).forEach((chosen) => {
                         exhaustCard(opponent,chosen.source); // was comparing card objects to a key string, so it never removed anything
                     });
                 }
                 if (card.name == "sentinel_cheesedino") {
                     showEventText("CARD MARKED!","critical");
                     // marks the selected enemy card, or the first one (used to always look at p2 and index by the slot id string)
-                    let chosen = selectOpp.length > 0 ? idsToCard(opponent.inventory,[selectOpp[0]])[0] : objectToArray(opponent.inventory)[0];
+                    let chosen = selectOpp.length > 0 ? idsToCard(opponent.inventory,[selectOpp[0]])[0] : grid(stropp)[0];
                     if (chosen) addEffect(chosen,"marked",{s:1,t:1});
                 }
                 if (card.name == "sentinel_greg") {
                     let damageDeal = Math.min(-user.coins,150); // capped: debt used to mean unlimited damage
                     if (damageDeal > 0) {
-                        let originorder = opponent.inventoryorder;
-                        for (let i = 0; i <= originorder.length; i++) {
-                            console.log(originorder,originorder[i],i);
-                            let x = originorder[i];
-                            let chosen = opponent.inventory[x];
+                        let targets = grid(stropp); // snapshot: damageCard removes dead cards as we go
+                        for (let i = 0; i < targets.length; i++) {
+                            let chosen = targets[i];
                             let damageDealt = damageCard(card,chosen,damageDeal,stropp,strmain);
                             damageDeal -= damageDealt;
                             console.log(damageDeal,damageDealt);
@@ -5256,12 +5245,12 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
             }
                 user.mana -= card.manause;
                 // Spirit Staff on the other side: heals a random ally of theirs by stat whenever you use a card
-                objectToArray(opponent.inventory).filter((c) => c.name == "spiritstaff").forEach((staff) => {
+                grid(stropp).filter((c) => c.name == "spiritstaff").forEach((staff) => {
                     heal(randKey(opponent.inventory),staff.stat,stropp);
                 });
                 // Soul: after attacking, heals a Soul Keeper on your grid by stat
                 if (card.name == "soul") {
-                    let keeper = objectToArray(user.inventory).find((c) => c.name == "soulkeeper");
+                    let keeper = grid(strmain).find((c) => c.name == "soulkeeper");
                     if (keeper) heal(keeper,card.stat,strmain);
                 }
             }
@@ -5326,8 +5315,8 @@ function discard(player, index = null) {
         }
         index = Number(id.replace("c",""))-1;
     }
-    let card = user.inventory[Object.keys(user.inventory)[index]];
-    if (user.inventory[Object.keys(user.inventory)[index]] != undefined) {
+    let card = cardAt(strmain,index);
+    if (cardAt(strmain,index) != undefined) {
         if (Object.hasOwn(card,"discardable") && card.discardable == false) {
             console.log("Card is not discardable!");
             return false
