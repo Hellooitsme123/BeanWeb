@@ -125,7 +125,7 @@ function newPlayer() {
         mana: 10,
         discards: 1,
         inventory: {},
-        inventoryorder: [],
+        order: [], // grid cards front to back, by uid
         items: {},
         deck: {},
         battledeck: {},
@@ -146,7 +146,7 @@ var Game = {
         mana: 10,
         discards: 1,
         inventory: {},
-        inventoryorder: [],
+        order: [], // grid cards front to back, by uid
         deck: {},
         battledeck: {},
         mods: [],
@@ -2144,7 +2144,7 @@ function drawCard(player,specific = false,choice = null,otherargs = ["None"]) {
         
         if (Object.hasOwn(Game[player][table],key.name+i2) == false) {
             if (table == "inventory") {
-                insertIntoGrid(player,key.name+i2,key);
+                insertIntoGrid(player,key);
             } else {
                 Game[player][table][key.name+i2] = key;
                 Game[player][table][key.name+i2].source = key.name+i2;
@@ -2152,7 +2152,7 @@ function drawCard(player,specific = false,choice = null,otherargs = ["None"]) {
         }
     } else {
         if (table == "inventory") {
-            insertIntoGrid(player,key.name,key);
+            insertIntoGrid(player,key);
         } else {
             Game[player][table][key.name] = key;
             Game[player][table][key.name].source = key.name;
@@ -2315,8 +2315,8 @@ function batchRender(fn) {
 }
 function update(reset = null) {
     // handle inventoryorder
-    p1.inventoryorder = Object.keys(p1.inventory);
-    p2.inventoryorder = Object.keys(p2.inventory);
+    syncOrder("p1");
+    syncOrder("p2");
     if (renderBatchDepth > 0) {
         renderPending = true;
         renderPendingReset = renderPendingReset ?? reset;
@@ -2635,7 +2635,10 @@ function startBattle(enemy) {
     p1.battledeck = structuredClone(p1.deck);
     ultrawrapimg.src = "img/background/"+zeopp.fightimg;
     Object.assign(Game.p2,zeopp);
-    Game.p2.inventoryorder = [];
+    // fresh per battle: these used to be the enemy template's own objects, so cards and exhaust flags leaked between fights
+    Game.p2.inventory = {};
+    Game.p2.battledeck = structuredClone(zeopp.battledeck ?? zeopp.deck);
+    Game.p2.order = [];
     Game.p2.effects = {};
     if (!tryAccess(Game.p2,"skills")) {
         Game.p2.skills = [];
@@ -2831,15 +2834,12 @@ function targetable(card,intention) {
  * @returns The first card in opponent's inventory starting from card startingInddex
  */
 function firstOpp(player,startingIndex=0) {
-    let plr = Game[player];
-    if (Object.keys(plr.inventory).length > 0) {
+    let cards = grid(player);
+    if (cards.length > 0) {
         let chosen;
-        for (let i = startingIndex; i < Object.keys(plr.inventory).length; i++) {
-            let conditional = true;
-            let curcard = cardAt(player,i);
-            conditional = targetable(curcard,"Attack");
-            if (conditional) {
-                chosen = Object.keys(plr.inventory)[i];
+        for (let i = startingIndex; i < cards.length; i++) {
+            if (targetable(cards[i],"Attack")) {
+                chosen = cards[i].uid; // the card's inventory key
                 break;
             }
         }
@@ -3618,12 +3618,13 @@ function oppTurn() {
  */
 // -- GRID ORDER --
 // A side's grid is an ordered line of cards, front (index 0, the one that gets attacked) to back.
-// Use these helpers for anything that depends on position; don't index Object.keys(inventory) directly.
-// (Storage is still the inventory object, whose key order IS the line. The plan is to move storage to
-// Game[player].order = [uid, ...] once all order-dependent code goes through here.)
+// Game[player].order = [uid, ...] is the source of truth for that line. Game[player].inventory maps
+// uid -> card; its key order is kept in step with `order` for older code that still walks the object.
+// Use these helpers for anything that touches the grid.
 /** The cards on a side's grid, front to back. */
 function grid(player) {
-    return objectToArray(Game[player].inventory);
+    let plr = Game[player];
+    return (plr.order ?? []).map((uid) => plr.inventory[uid]).filter((c) => c != undefined);
 }
 /** The card at position i (0 = front), or undefined. */
 function cardAt(player,i) {
@@ -3633,36 +3634,48 @@ function cardAt(player,i) {
 function indexOfCard(player,card) {
     return grid(player).indexOf(card);
 }
-/** Rebuilds the grid in the given order (cards not on the grid are ignored). */
+/** Makes `order` match the inventory: drops cards that are gone, appends any added without the helpers. */
+function syncOrder(player) {
+    let plr = Game[player];
+    plr.order = (plr.order ?? []).filter((uid) => Object.hasOwn(plr.inventory,uid));
+    Object.keys(plr.inventory).forEach((uid) => {
+        if (!plr.order.includes(uid)) plr.order.push(uid);
+    });
+    rebuildInventory(player);
+}
+/** Re-creates the inventory object in `order`, so its key order matches the line. */
+function rebuildInventory(player) {
+    let plr = Game[player];
+    let rebuilt = {};
+    plr.order.forEach((uid) => rebuilt[uid] = plr.inventory[uid]);
+    plr.inventory = rebuilt;
+}
+/** Sets the line to these cards, in this order (cards not on the grid are ignored). */
 function setGridOrder(player,cards) {
     let plr = Game[player];
-    let reordered = {};
-    cards.forEach((c) => {
-        let k = getKeyByValue(plr.inventory,c);
-        if (k != undefined) reordered[k] = c;
-    });
-    plr.inventory = reordered;
-    plr.inventoryorder = Object.keys(reordered);
+    plr.order = cards.map((c) => c.uid).filter((uid) => Object.hasOwn(plr.inventory,uid));
+    rebuildInventory(player);
 }
 /** Takes a card off the grid (later cards shift forward). Not a death: use killCard for that. */
 function removeFromGrid(player,card) {
     let plr = Game[player];
-    let key = getKeyByValue(plr.inventory,card);
-    if (key == undefined) return false;
-    delete plr.inventory[key];
-    plr.inventoryorder = Object.keys(plr.inventory);
+    if (!card || !Object.hasOwn(plr.inventory,card.uid) || plr.inventory[card.uid] != card) return false;
+    delete plr.inventory[card.uid];
+    plr.order = plr.order.filter((uid) => uid != card.uid);
     return true;
 }
-/** Puts a card on the grid under key, at position index (default: the back). */
-function insertIntoGrid(player,key,card,index = null) {
+/** Puts a card on the grid at position index (default: the back). */
+function insertIntoGrid(player,card,index = null) {
     let plr = Game[player];
-    plr.inventory[key] = card;
-    if (index != null) {
-        let cards = grid(player).filter((c) => c != card);
-        cards.splice(Math.max(0,Math.min(index,cards.length)),0,card);
-        setGridOrder(player,cards);
+    if (!card.uid) card.uid = newUid();
+    plr.inventory[card.uid] = card;
+    plr.order = (plr.order ?? []).filter((uid) => uid != card.uid);
+    if (index == null) {
+        plr.order.push(card.uid);
+    } else {
+        plr.order.splice(Math.max(0,Math.min(index,plr.order.length)),0,card.uid);
     }
-    plr.inventoryorder = Object.keys(plr.inventory);
+    rebuildInventory(player);
 }
 /** Moves a card to position toIndex, shifting the cards in between. */
 function moveCard(player,card,toIndex) {
@@ -3676,7 +3689,7 @@ function moveCard(player,card,toIndex) {
 }
 function clearGrid(player) {
     Game[player].inventory = {};
-    Game[player].inventoryorder = [];
+    Game[player].order = [];
 }
 /**
  * The only place a grid card dies. Handles the guarded revive, Diamond Foil's 1/4 chance to lose
