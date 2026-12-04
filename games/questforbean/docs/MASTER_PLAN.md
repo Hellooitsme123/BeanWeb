@@ -29,26 +29,29 @@ Current mechanics, so nothing gets "fixed" by mistake:
 
 ## Phase 0 — Fix confirmed bugs (do first)
 
-- [ ] **R-A: Restart-after-death crash.** The `"RESTART"` branch in `playbtn` (`script.js:~6698-6717`) rebuilds `Game.p1` without `effects`, `skills`, `inventoryorder`, `items`, `drawarr`, `drawarrindex`, `agility`, so `update()` throws on `Object.entries(p1.items)`. Fix: build p1 from one shared template/factory (the unused `template` var at `~165-173`, or a `newPlayer()` function) used by both the initial definition and restart. Re-sync `p1 = Game.p1`.
-- [ ] **R-B: Tooltip sweep deletes every tooltip.** `script.js:~2381-2386`: `tip.id.replace("-tooltip")` → `tip.id.replace("-tooltip", "")`.
-- [ ] **R-C: Double Strike and Mammoth Tusk skip mitigation.** `script.js:~4227-4255` does `zeattacked.hp -= ...` directly. Route both through `damageCard()`.
+- [x] **R-A: Restart-after-death crash.** The `"RESTART"` branch in `playbtn` (`script.js:~6698-6717`) rebuilds `Game.p1` without `effects`, `skills`, `inventoryorder`, `items`, `drawarr`, `drawarrindex`, `agility`, so `update()` throws on `Object.entries(p1.items)`. Fix: build p1 from one shared template/factory (the unused `template` var at `~165-173`, or a `newPlayer()` function) used by both the initial definition and restart. Re-sync `p1 = Game.p1`.
+- [x] **R-B: Tooltip sweep deletes every tooltip.** `script.js:~2381-2386`: `tip.id.replace("-tooltip")` → `tip.id.replace("-tooltip", "")`.
+- [x] **R-C: Double Strike and Mammoth Tusk skip mitigation.** `script.js:~4227-4255` does `zeattacked.hp -= ...` directly. Route both through `damageCard()`.
 - [ ] **Relic data fixes** (`data.js` relics):
   - `redstarmedallion.img` is `"lifecapsule.png"` → fix.
   - `lifecapsule` advdesc says "+9 per additional" but `attrincrease` is 20 → make them match.
   - `trashcan.attrincrease: 0.5` gives half-discards → fix (moot after Phase 5 makes relics unique).
   - `knowledgejar` desc typo: "An dusty" → "A dusty".
   - Sire's/Siree's Helmet each scale off the *other* helmet. If that's intentional, say so in the description.
+  - Done. Helmets: the cross-scaling is intentional (dual relic); descriptions now say so. Relic images actually load from `img/relics/<name>.png`, so the `img` field was cosmetic. Trash can: halves now accumulate and round down (2 extra cans = +1 discard).
+- Phase 0 notes: `damageCard` now runs on-kill effects only on the hit that kills (`predamagehp > 0`), so extra hits can't double-trigger them. Soul Lantern's bonus damage also goes through `damageCard` now. (Traffic Lord's MANA DRAIN was checked and works: `turnover("p2")` runs at the start of the player's turn, after p1's discards were refilled.)
 
 ## Phase 1 — Foundation (no behavior change)
 
-- [ ] **R-1: Make the game self-contained.** Copy `tryAccess`, `objectToArray`, `stepRound`, `clearChildren`, `Array.prototype.move` from `/BeanWeb/script.js` into `lib.js`. Settle on one `byId` and one `randNum`.
+- [x] **R-1: Make the game self-contained.** Copy `tryAccess`, `objectToArray`, `stepRound`, `clearChildren`, `Array.prototype.move` from `/BeanWeb/script.js` into `lib.js`. Settle on one `byId` and one `randNum`.
 - [ ] **Dedup helpers:** replace the 3 inline "append +1 until free" loops (`~1954-1963`, `~1974-1985`, `~2049-2065`) with `distinctName()`. These get replaced by uids in Phase 2 anyway, so this is optional if Phase 2 follows right after.
-- [ ] Replace custom `assign()` with `Object.assign`.
-- [ ] **R-3:** merge the 4 copy-pasted location-sequence loops into one function.
-- [ ] **R-5:** move difficulty scaling into one `difficultyScale(kind)` helper (sites: `drawCard`, `setStartMod`, `startBattle`, `turnover`).
-- [ ] Extract the QuickUse/Tank/Strength/Healing mod parsing (`~2190-2222`) into `applyModBonus(key, statField)`.
-- [ ] **R-8:** add `dealCard(player)` and `addToDeck(player, cardOrQuery)` wrappers around `drawCard` and switch call sites over gradually.
-- [ ] Remove dead code: `replaceChar`, `stringIsArray`, `Game.turn`. Keep `killCard`; Phase 3 uses it.
+- [x] Replace custom `assign()` with `Object.assign`.
+- [x] **R-3:** merge the 4 copy-pasted location-sequence loops into one function.
+- [x] **R-5:** move difficulty scaling into one `difficultyScale(kind)` helper (sites: `drawCard`, `setStartMod`, `startBattle`, `turnover`).
+- [x] Extract the QuickUse/Tank/Strength/Healing mod parsing (`~2190-2222`) into `applyModBonus(key, statField)`.
+- [x] **R-8:** add `dealCard(player)` and `addToDeck(player, cardOrQuery)` wrappers around `drawCard` and switch call sites over gradually.
+- [x] Remove dead code: `replaceChar`, `stringIsArray`, `Game.turn`. Keep `killCard`; Phase 3 uses it.
+- Phase 1 notes: helpers are at the top of `lib.js`; `../../script.js` is no longer loaded. Location rolls go through `buildLocationSequence(part, stage)`. Difficulty numbers are in the `DIFFICULTY` table (`difficultyScale(kind)`, `applyCardDifficulty(key)`). Mod parsing is `modValue()`/`applyModBonus()`. 25 simple `drawCard` calls now use `addToDeck()`/`dealCard()`; the rest (summons, setcard clones, battle-deck adds) still call `drawCard` directly. Also fixed: reaching `zeend` set the stage to `"1.adventureStart"` (no such key) instead of `"adventureStart"`. Skipped the optional `distinctName()` dedup since Phase 2 replaces it with uids.
 
 ## Phase 2 — Card data model (base stats, max HP, modifiers, uids)
 

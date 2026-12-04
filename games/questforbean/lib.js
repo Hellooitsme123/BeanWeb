@@ -1,3 +1,40 @@
+// -- SHARED HELPERS --
+// Copied from the site-wide /script.js so the game doesn't depend on it.
+function byId(id) {
+    return document.getElementById(id);
+}
+function randNum(min, max) {
+    min = Math.ceil(min);
+    max = Math.floor(max);
+    return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+function stepRound(num,step) {
+    let step_count = Math.round(num/step);
+    return step*step_count;
+}
+function tryAccess(obj,key,other=false) {
+    if (obj.hasOwnProperty(key)) {
+        return obj[key];
+    } else {
+        return other;
+    }
+}
+function clearChildren(myNode) {
+    while (myNode.firstChild) {
+        myNode.removeChild(myNode.lastChild);
+    }
+}
+function objectToArray(object) {
+    let arr = [];
+    for (let i =0; i < Object.keys(object).length; i++) {
+        arr.push(object[Object.keys(object)[i]]);
+    }
+    return arr;
+}
+Array.prototype.move = function (from, to) {
+    this.splice(to, 0, this.splice(from, 1)[0]);
+};
+
 const lib = {
     slope(loc, min, max, ...points) {
         // points [x,y] where x is position and y is value. For example, 0.2 is 1 and 0.5 is 0.2, meaning if loc is 0.3, value will be closer to 0.2 than 0.5,  

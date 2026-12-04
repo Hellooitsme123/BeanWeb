@@ -1,6 +1,3 @@
-function byId(id) {
-    return document.getElementById(id);
-}
 console.log("script.js loaded");
 if (randNum(1,100) == 100) {
     byId("menu").style.backgroundImage = "url('img/background/background2.png')";
@@ -88,9 +85,9 @@ var togglecardmode = byId("togglecardmode");
 var customselect = byId("customoptions");
 var customtype = "";
 var deathmode = "";
-var Game = {
-    turn: 1,
-    p1: {
+/** Fresh player state. Used for the first run and for RESTART so both stay in sync. */
+function newPlayer() {
+    return {
         managain: 5,
         maxdiscards: 1,
         maxhealth: 300,
@@ -113,7 +110,10 @@ var Game = {
         drawarrindex: 0,
         // -- EVENT STATS
         agility: 0,
-    },
+    };
+}
+var Game = {
+    p1: newPlayer(),
     p2: {
         managain: 5,
         maxdiscards: 1,
@@ -129,7 +129,7 @@ var Game = {
         effects: {},
     },
 };
-var turn = Game.turn;
+var turn = 1; // 1 = player's turn, 2 = opponent's turn
 
 
 /* COOL LANGUAGE:
@@ -162,15 +162,6 @@ var embtnWrap = byId("event-modal-btn-wrapper");
 var embtn = byId("event-modal-btn");
 var emtitle = byId("event-modal-tab1-header");
 var magnify_on = false;
-var template = {
-    formalname: "",
-    health: 300,
-    mana: 10,
-    discards: 1,
-    inventory: {},
-    deck: {},
-    battledeck: {},
-}
 var loadedUnlocks = "";
 var currentUnlocks = "";
 function randItem(arr) {
@@ -317,14 +308,18 @@ var curlocationstage ="adventureStart";
 var curlocationpart = 1;
 var curlocation;
 
-function createLocations() {
-    for (let i = 0; i < 100; i++) {
-        let zestage = locationplacing[curlocationpart].stages[curlocationstage];
+/**
+ * Rolls the location list for one stage: resolves keywords (mysteryloc, anyshops...)
+ * to a random pick, expands "a,b" entries, and drops "none".
+ * @returns {String[]} location names in order
+ */
+function buildLocationSequence(part, stage) {
+    let zestage = locationplacing[part].stages[stage];
+    let seq = [];
+    for (let i = 0; i < zestage.set.length && i < 100; i++) {
         let zeloc = zestage.set[i];
         if (arrHas(keywords,zeloc)) {
-            console.log(zeloc,randItem(zestage[zeloc]));
             zeloc = randItem(zestage[zeloc]);
-            
         }
         if (zeloc.includes(",")) {
             zeloc = zeloc.split(",");
@@ -333,22 +328,19 @@ function createLocations() {
                     zeloc[j] = randItem(zestage[zeloc[j]]);
                 }
             }
-        } else {
-            
         }
         if (zeloc != "none") {
             if (typeof zeloc == "string") {
-                locationsarr.push(zeloc);
+                seq.push(zeloc);
             } else {
-                for (let k =0; k < zeloc.length; k++) {
-                    locationsarr.push(zeloc[k]);
-                }
+                seq.push(...zeloc);
             }
         }
-        if (zestage.set.length == i+1) {
-            break;
-        }
     }
+    return seq;
+}
+function createLocations() {
+    locationsarr.push(...buildLocationSequence(curlocationpart, curlocationstage));
     curlocation = locations[locationsarr[curlocationindex]];
     byId("locationsarr_show").innerHTML = locationsarr.join(" ");
 }
@@ -380,39 +372,9 @@ function nextLoc() {
     if (curlocation.name == "zeend") {
         curlocation = locations.home;
         curlocationpart = 1;
-        curlocationstage = "1.adventureStart";
-        locationsarr = [];
+        curlocationstage = "adventureStart"; // stage keys have no part prefix
+        locationsarr = buildLocationSequence(curlocationpart, curlocationstage);
         curlocationindex = 0;
-        for (let i = 0; i < 100; i++) {
-            let zestage = locationplacing[curlocationpart].stages[curlocationstage];
-            let zeloc = zestage.set[i];
-            if (arrHas(keywords,zeloc)) {
-                zeloc = randItem(zestage[zeloc]);
-                
-            }
-            if (zeloc.includes(",")) {
-                zeloc = zeloc.split(",");
-                for (let j = 0; j < zeloc.length; j++) {
-                    if (arrHas(keywords,zeloc[j])) {
-                        zeloc[j] = randItem(zestage[zeloc[j]]);
-                    }
-                }
-            } else {
-                
-            }
-            if (zeloc != "none") {
-                if (typeof zeloc == "string") {
-                    locationsarr.push(zeloc);
-                } else {
-                    for (let k =0; k < zeloc.length; k++) {
-                        locationsarr.push(zeloc[k]);
-                    }
-                }
-            }
-            if (zestage.set.length == i+1) {
-                break;
-            }
-        }
         curlocation = locations[locationsarr[0]];
     }
     if (curlocationindex+1 < locationsarr.length) {
@@ -448,38 +410,8 @@ function nextLoc() {
             let stageIntent = locationplacing[curlocationpart].stages[curlocationstage].nextStage;
             curlocationpart = stageIntent.split(".")[0];
             curlocationstage = stageIntent.split(".")[1];
-            locationsarr = [];
+            locationsarr = buildLocationSequence(curlocationpart, curlocationstage);
             curlocationindex = 0;
-            for (let i = 0; i < 100; i++) {
-                let zestage = locationplacing[curlocationpart].stages[curlocationstage];
-                let zeloc = zestage.set[i];
-                if (arrHas(keywords,zeloc)) {
-                    zeloc = randItem(zestage[zeloc]);
-                    
-                }
-                if (zeloc.includes(",")) {
-                    zeloc = zeloc.split(",");
-                    for (let j = 0; j < zeloc.length; j++) {
-                        if (arrHas(keywords,zeloc[j])) {
-                            zeloc[j] = randItem(zestage[zeloc[j]]);
-                        }
-                    }
-                } else {
-                    
-                }
-                if (zeloc != "none") {
-                    if (typeof zeloc == "string") {
-                        locationsarr.push(zeloc);
-                    } else {
-                        for (let k =0; k < zeloc.length; k++) {
-                            locationsarr.push(zeloc[k]);
-                        }
-                    }
-                }
-                if (zestage.set.length == i+1) {
-                    break;
-                }
-            }
             curlocation = locations[locationsarr[0]];
         } else if (tryAccess(locationplacing[curlocationpart].stages[curlocationstage],"substage")) {
             let stageIntent = locationplacing[curlocationpart].stages[curlocationstage].successor.split(".");
@@ -506,43 +438,12 @@ function setLoc(type,data) {
         // Addstage is adding a part to the current location array. This means a substage or aan extra path.
         let index = data[0];
         data[1] = randItem(data[1]);
-        let temparr = [];
         let stageIntent = data[1].split(".");
         oldpart = curlocationpart;
         oldstage = curlocationstage;
         curlocationpart = stageIntent[0];
         curlocationstage = stageIntent[1];
-        let zestage = locationplacing[curlocationpart].stages[curlocationstage];
-        for (let i = 0; i < 100; i++) {
-            
-            let zeloc = zestage.set[i];
-            if (arrHas(keywords,zeloc)) {
-                zeloc = randItem(zestage[zeloc]);
-                
-            }
-            if (zeloc.includes(",")) {
-                zeloc = zeloc.split(",");
-                for (let j = 0; j < zeloc.length; j++) {
-                    if (arrHas(keywords,zeloc[j])) {
-                        zeloc[j] = randItem(zestage[zeloc[j]]);
-                    }
-                }
-            } else {
-                
-            }
-            if (zeloc != "none") {
-                if (typeof zeloc == "string") {
-                    temparr.push(zeloc);
-                } else {
-                    for (let k =0; k < zeloc.length; k++) {
-                        temparr.push(zeloc[k]);
-                    }
-                }
-            }
-            if (zestage.set.length == i+1) {
-                break;
-            }
-        }
+        let temparr = buildLocationSequence(curlocationpart, curlocationstage);
         let oldarr = structuredClone(locationsarr);
         let oldindex = curlocationindex;
         locationplacing[oldpart].stages[oldstage].oldarr = oldarr;
@@ -904,11 +805,6 @@ function randKey(obj,con = null) {
     }
     return obj[passedKeys[passedKeys.length * Math.random() << 0]]; // get random key from passed keys
 };
-function randNum(min, max) {
-    min = Math.ceil(min);
-    max = Math.floor(max);
-    return Math.floor(Math.random() * (max - min + 1)) + min;
-}
 /**
     * Easier method of using defaults for null values. 
     * @param vari The original variable. The function will check if this is null.
@@ -947,26 +843,6 @@ Math.logb = function (x,base) {
 String.prototype.splitTwo = function (delimiter1,delimiter2) {
     return this.split(delimiter1)[1].split(delimiter2)[0];
 }
-let remove = [
-    /\s+/g,
-    /'(\\.|[^'])*'/g,
-    /"(\\.|[^"])*"/g,
-    /\d+/g,
-];
-let emptyArray = /\[,*\]/g;
-function stringIsArray(str) {
-
-    for (let r of remove)
-        str = str.replace(r, '');
-
-    if (str[0] !== '[')
-        return false;
-
-    while (str.match(emptyArray))
-        str = str.replace(emptyArray, '');
-
-    return str.length === 0;
-}
 function shuffle([...arr]) {
     let m = arr.length;
     while (m) {
@@ -980,18 +856,6 @@ function sample([...arr],n=1) {
 }
 function getKeyByValue(object, value) {
     return Object.keys(object).find(key => object[key] === value);
-}
-function assign(object, source) {
-    //console.log(object);
-    if (typeof source == "object" && source) {
-        Object.keys(source).forEach(function(key) {
-            //console.log(key,object[key],source[key]);
-            object[key] = source[key];
-        });
-    } else {
-        return false;
-    }
-    
 }
 function reload() {
     /*Reloads the cards. The draw arr is equivalent to the deck's length */
@@ -1088,6 +952,20 @@ function addPlayerEffect(player,effectname,attr) {
     let name = distinctName(Object.keys(Game[player].effects),effectname);
     Game[player].effects[name] = structuredClone(player_effects[effectname]);
     Game[player].effects[name].attr = attr; 
+}
+/** Number stored in a player's mod like "Tank{20}", or null if they don't have it. */
+function modValue(player,modName) {
+    let found = Game[player].mods.filter(str => str.includes(modName))[0];
+    if (found == undefined) return null;
+    return Number(found.replace(modName+"{","").replace("}",""));
+}
+/** Percent stat bonus from a mod, e.g. Tank{20} gives +20% hp. Only touches stats the card has (hp always). */
+function applyModBonus(player,key,modName,statField) {
+    let pct = modValue(player,modName);
+    if (pct == null) return;
+    if (statField != "hp" && !Object.hasOwn(key,statField)) return;
+    key[statField] += key[statField]*(pct/100);
+    key[statField] = Math.round(key[statField]);
 }
 function addMod(player,mod,attr) {
     if (arrHas(Game[player].mods,mod)) {
@@ -1784,8 +1662,8 @@ function addRelic(player,relic,changes=null) {
                 plr.health += 20;
             }
             if (relic == "trashcan") {
-                plr.maxdiscards += 0.5;
-                plr.discards += 0.5;
+                plr.maxdiscards += 0.5; // every 2 extra trash cans = 1 more discard
+                plr.discards = Math.floor(plr.maxdiscards);
             }
             if (relic == "sireeshelmet" && Object.hasOwn(plr.relics,"sireshelmet")) {
                 plr.startingmana += 1;
@@ -1810,7 +1688,7 @@ function addRelic(player,relic,changes=null) {
         }
     }
     if (relic == "watch" && plr.relics[relic].attr > 1) {
-        drawCard(player,true,"drawback",["addToDeck"]);
+        addToDeck(player,"drawback");
         invspecial.innerHTML = "A strange new card has manifested..";
     }
     
@@ -1939,13 +1817,80 @@ function distinctName(names,name) {
  * @example drawCard("p1",true,"flamethrower",["query?cool=0"]) // Draws a flamethrower to inventory with cooldown 0
  * @example drawCard("p2",true,cards.bubblemancer,["setcard","query?manause=2","addToDeck"]) // Adds a bubblemancer with manause 2 to p2's deck. 
  */
+// -- DIFFICULTY --
+// Every difficulty number lives here. A mode missing a key uses DIFFICULTY_DEFAULTS.
+// card rules: hp always applies; atk only to Attack cards; heal only to Healing cards.
+// Each rule is applied in order: set, add, mult, then min.
+const DIFFICULTY_DEFAULTS = {
+    card: {},
+    playerHealth: 1,    // multiplier on starting health/maxhealth (setStartMod)
+    playerManaGain: 1,  // multiplier on managain (setStartMod)
+    enemyHealth: 1,     // multiplier on enemy health (startBattle)
+    deathModeHeal: 0,   // health both sides regain on each DEATH MODE step (turnover)
+    cardDecay: 0,       // hp your grid cards lose every turn (turnover)
+};
+const DIFFICULTY = {
+    Easy: {
+        card: { hp: {mult: 1.5}, atk: {mult: 1.5}, heal: {mult: 1.5} },
+        playerHealth: 2,
+        playerManaGain: 2,
+        enemyHealth: 0.7,
+    },
+    Hard: {
+        card: { hp: {mult: 0.8, min: 5}, atk: {mult: 0.8, min: 5}, heal: {mult: 0.8, min: 5} },
+        playerHealth: 0.7,
+        enemyHealth: 1.2,
+        deathModeHeal: 20,
+    },
+    Insane: {
+        card: { hp: {add: -35, min: 5}, atk: {mult: 0.6, min: 5}, heal: {add: -20, min: 5} },
+        deathModeHeal: 50,
+    },
+    Cataclysm: {
+        card: { hp: {mult: 0.5, min: 5}, atk: {mult: 0.5, min: 5}, heal: {set: 0} },
+        playerHealth: 0.2,
+        enemyHealth: 2,
+        deathModeHeal: 70,
+        cardDecay: 20,
+    },
+};
+/** A difficulty value for the current mode, e.g. difficultyScale("enemyHealth"). */
+function difficultyScale(kind) {
+    let mode = DIFFICULTY[currentmode] ?? {};
+    return mode[kind] ?? DIFFICULTY_DEFAULTS[kind];
+}
+/** Scales a freshly drawn player card's hp/atk/heal for the current mode. */
+function applyCardDifficulty(key) {
+    let rules = difficultyScale("card");
+    let applies = { hp: true, atk: key.type == "Attack", heal: key.type == "Healing" };
+    for (let stat in rules) {
+        if (!applies[stat]) continue;
+        let r = rules[stat];
+        if (r.set != undefined) key[stat] = r.set;
+        if (r.add != undefined) key[stat] += r.add;
+        if (r.mult != undefined) key[stat] *= r.mult;
+        if (r.min != undefined && key[stat] < r.min) key[stat] = r.min;
+    }
+}
+/** Put a card on the grid for this battle. No card = normal draw from the draw order. */
+function dealCard(player, card = null) {
+    if (card == null) {
+        drawCard(player);
+    } else {
+        drawCard(player,true,card);
+    }
+}
+/** Permanently add a card to the player's deck. card is a name, a "name?query" string or a card object (pass "setcard" in extra for objects). */
+function addToDeck(player, card, extra = []) {
+    drawCard(player,true,card,["addToDeck",...extra]);
+}
 function drawCard(player,specific = false,choice = null,otherargs = ["None"]) {
     // SPECIAL HANDLING
     let chosenkey = cards[choice];
     let key = {};
     if (otherargs.includes("specialp")) {
         if (!otherargs.includes("setcard")) {
-            assign(key,chosenkey);
+            Object.assign(key,chosenkey);
             key.effects = {};
             key["cardmods"] = [];
         }
@@ -2039,7 +1984,7 @@ function drawCard(player,specific = false,choice = null,otherargs = ["None"]) {
             chosenkey = Game[player].deck[choice];
         }
     }
-    assign(key,chosenkey); // assign the values
+    Object.assign(key,chosenkey); // assign the values
     key.effects = {};
     if (otherargs.includes("addToDeck")) { 
         // add special masks with 1/100 chance
@@ -2093,66 +2038,7 @@ function drawCard(player,specific = false,choice = null,otherargs = ["None"]) {
     if (otherargs[0] == "None") {
         if (player == "p1") {
             
-            if (currentmode == "Easy") {
-                key.hp *= 1.5;
-                if (key.type == "Attack") {
-                    key.atk *= 1.5;
-                }
-                if (key.type == "Healing") {
-                    key.heal *= 1.5;
-                }
-            }
-            if (currentmode == "Hard") {
-                key.hp *= 0.8;
-                if (key.hp < 5) {
-                    key.hp = 5;
-                }
-                if (key.type == "Attack") {
-                    key.atk *= 0.8;
-                    if (key.atk < 5) {
-                        key.atk = 5;
-                    }
-                }
-                if (key.type == "Healing") {
-                    key.heal *= 0.8;
-                    if (key.heal < 5) {
-                        key.heal = 5;
-                    }
-                }
-            }
-            if (currentmode == "Insane") {
-                key.hp -= 35;
-                if (key.hp < 5) {
-                    key.hp = 5;
-                }
-                if (key.type == "Attack") {
-                    key.atk *= 0.6;
-                    if (key.atk < 5) {
-                        key.atk = 5;
-                    }
-                }
-                if (key.type == "Healing") {
-                    key.heal -= 20;
-                    if (key.heal < 5) {
-                        key.heal = 5;
-                    }
-                }
-            }
-            if (currentmode == "Cataclysm") {
-                key.hp *= 0.5;
-                if (key.hp < 5) {
-                    key.hp = 5;
-                }
-                if (key.type == "Attack") {
-                    key.atk *= 0.5;
-                    if (key.atk < 5) {
-                        key.atk = 5;
-                    }
-                }
-                if (key.type == "Healing") {
-                    key.heal = 0;
-                }
-            }
+            applyCardDifficulty(key);
             key.hp = Math.round(key.hp);
             if (tryAccess(key,"atk")) { key.atk = Math.round(key.atk);}
             if (tryAccess(key,"heal")) {key.heal = Math.round(key.heal);}
@@ -2195,39 +2081,19 @@ function drawCard(player,specific = false,choice = null,otherargs = ["None"]) {
             key.hp -= key.stat;
         }
         
-        if (Game[player].mods.some(str => str.includes("QuickUse"))) {
-            let str = Game[player].mods.filter(str => str.includes("QuickUse"))[0];
-            str = str.replace("QuickUse{","");
-            str = Number(str.replace("}",""));
+        let quickUse = modValue(player,"QuickUse");
+        if (quickUse != null) {
             if (tryAccess(key,"coolleft") && key.coolleft != 0) {
-                key.coolleft -= str;
+                key.coolleft -= quickUse;
                 if (key.coolleft < 0) {
                     key.coolleft = 0;
                     key.hp += 15;
                 }
             }
         }
-        if (Game[player].mods.some(str => str.includes("Tank"))) {
-            let str = Game[player].mods.filter(str => str.includes("Tank"))[0];
-            str = str.replace("Tank{","");
-            str = Number(str.replace("}",""));
-            key.hp += key.hp*(str/100);
-            key.hp = Math.round(key.hp);
-        }
-        if (Game[player].mods.some(str => str.includes("Strength")) && Object.hasOwn(key,"atk")) {
-            let str = Game[player].mods.filter(str => str.includes("Strength"))[0];
-            str = str.replace("Strength{","");
-            str = Number(str.replace("}",""));
-            key.atk += key.atk*(str/100);
-            key.atk = Math.round(key.atk);
-        }
-        if (Game[player].mods.some(str => str.includes("Healing")) && Object.hasOwn(key,"heal")) {
-            let str = Game[player].mods.filter(str => str.includes("Healing"))[0];
-            str = str.replace("Healing{","");
-            str = Number(str.replace("}",""));
-            key.heal += key.heal*(str/100);
-            key.heal = Math.round(key.heal);
-        }
+        applyModBonus(player,key,"Tank","hp");
+        applyModBonus(player,key,"Strength","atk");
+        applyModBonus(player,key,"Healing","heal");
     }
     if (otherargs.includes("doubleStats")) {
         key.hp *= 2;
@@ -2387,10 +2253,11 @@ function update(reset = null) {
         p2table.appendChild(td);   
     }
     document.querySelectorAll(".card-tooltip").forEach((tip) => {
-        if (!byId(tip.id.replace("-tooltip"))) {
-            tip.remove();
+        if (!byId(tip.id.replace("-tooltip", ""))) {
+            tip.remove(); // removes tooltips that dont have parents
+        } else {
+            tip.style.visibility = "hidden"; // its card element was just rebuilt, so the old mouseleave listener is gone
         }
-        // removes tooltips that dont have parents
     });
     selectedCards = selectedCards.filter((x) => byId(x));
     // -- DISPLAY CARDS
@@ -2617,7 +2484,7 @@ function startBattle(enemy) {
     p1.mana = p1.startingmana;
     p1.battledeck = structuredClone(p1.deck);
     ultrawrapimg.src = "img/background/"+zeopp.fightimg;
-    assign(Game.p2,zeopp);
+    Object.assign(Game.p2,zeopp);
     Game.p2.inventoryorder = [];
     Game.p2.effects = {};
     if (!tryAccess(Game.p2,"skills")) {
@@ -2641,15 +2508,7 @@ function startBattle(enemy) {
     for (let j = 0; j < 3; j++) {
         drawCard("p2",false,null,"Start");
     }
-    if (currentmode == "Hard") {
-        p2.health *= 1.2;
-    }
-    if (currentmode == "Cataclysm") {
-        p2.health *= 2;
-    }
-    if (currentmode == "Easy") {
-        p2.health *= 0.7;
-    }
+    p2.health *= difficultyScale("enemyHealth");
     p2.health = Math.round(p2.health);
     gamescreen.style.display = "block";
     // RELICS
@@ -2762,7 +2621,7 @@ function endBattle(outcome) {
 for (let i = 0; i < 3; i++) {
         let chosenkey = randKey(cards);
         let key = {};
-        assign(key,chosenkey);
+        Object.assign(key,chosenkey);
         if (Object.hasOwn(Game.p1.inventory,key.name)) {
             let i2 = 0;
             do {
@@ -2779,7 +2638,7 @@ for (let i = 0; i < 3; i++) {
     for (let j = 0; j < 3; j++) {
         let chosenkey = randKey(cards);
         let key = {};
-        assign(key,chosenkey);
+        Object.assign(key,chosenkey);
         if (Object.hasOwn(Game.p2.inventory,key.name)) {
             let j2 = 0;
             do {
@@ -2851,18 +2710,8 @@ function turnover(player) {
             curdeath = 0;
         }
         deathmode = "[DEATH MODE "+(curdeath+1)+"]";
-        if (currentmode == "Hard") {
-            p1.health += 20;
-            p2.health += 20;
-        }
-        if (currentmode == "Insane") {
-            p1.health += 50;
-            p2.health += 50;
-        }
-        if (currentmode == "Cataclysm") {
-            p1.health += 70;
-            p2.health += 70;
-        }
+        p1.health += difficultyScale("deathModeHeal");
+        p2.health += difficultyScale("deathModeHeal");
         p1.health -= 25;
         p2.health -= 50;
         p1.mana += 22;
@@ -3067,7 +2916,7 @@ function turnover(player) {
         p1.discards = 0;
         showEventText("MANA DRAIN!","mana");
     }
-    plr.discards = plr.maxdiscards;
+    plr.discards = Math.floor(plr.maxdiscards); // maxdiscards can be x.5 from trash cans
     plr.mana += plr.managain;
     if (plr == p1 && arrHas(Object.keys(plr.relics),"gamblersdice")) {
         plr.mana -= plr.managain;
@@ -3083,8 +2932,8 @@ function turnover(player) {
             zecard.activating = false;
             zecard.activated = true;
         }
-        if ((currentmode == "Cataclysm" || (currentmode == "Custom" && customtype == "decay")) && player == "p1") {
-            zecard.hp -= 20;
+        if (player == "p1") {
+            zecard.hp -= (currentmode == "Custom" && customtype == "decay") ? 20 : difficultyScale("cardDecay");
         }
         //-- EFFECTS HANDLER
         for (let effect in zecard.effects) {
@@ -3732,7 +3581,9 @@ function damageCard(card,attacked,damage,stropp,strmain) {
     let starter = stropp == "p1" ? "c" : "o";
     indicators(getPosition(byId(starter+index)),`-${damage}`,"damage");
     let endDamage = predamagehp-Math.max(attacked.hp,0);
-    if (attacked.hp <= 0) {
+    // only the hit that takes the card from alive to dead runs on-kill effects
+    // (extra hits like Double Strike can land on a card that already died this attack)
+    if (attacked.hp <= 0 && predamagehp > 0) {
         if (card.name == "soulkeeper") {
             card.killcount += 1;
             user.mana += 0.5;
@@ -3785,7 +3636,7 @@ function damageCard(card,attacked,damage,stropp,strmain) {
             delete attacked.effects["guarded"]
             attacked.hp = 30;
         }
-    } else {
+    } else if (attacked.hp > 0) {
         if (user == p1 && Object.hasOwn(p1.relics,"morningglory") && turns == 0) {
             p1.health -= 15;
             if (p1.health < 0) {
@@ -4189,7 +4040,7 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                     }
                     if (arrHas(user.mods,"SoulLantern") == true && card.subtypes?.includes("magic")) {
                         let cm = cleanseModifier("Norm",arrFirst(user.mods,"SoulLantern"));
-                        zeattacked.hp -= Math.round(card.atk*(cm/100));
+                        damageCard(card,zeattacked,Math.round(card.atk*(cm/100)),stropp,strmain);
                     }
                     if (tryAccess(user.relics,"feebolumbullets") && tryAccess(card,"subtypes",[]).includes("shoot")) {
                         addEffect(zeattacked,"brittle",{s:1,t:1});
@@ -4235,7 +4086,7 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                     if (card.name == "spearman") { 
                         if (card.level >= 1 && randNum(1,3) == 1) {// deal 2x damage every 3 shots
                             showEventText("Double Strike!","critical");
-                            zeattacked.hp -= card.atk;
+                            damageCard(card,zeattacked,card.atk,stropp,strmain);
                         }
                         if (card.level >= 2) {
                             addEffect(zeattacked,"bleeding",{s:5,t:2}); // bleeding 5% for 2 turns
@@ -4258,7 +4109,7 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                         if (count < 3) {
                             zeattacked.hp += Math.round(card.atk*0.3);
                         } else {
-                            zeattacked.hp -= Math.round(card.atk*0.5);
+                            damageCard(card,zeattacked,Math.round(card.atk*0.5),stropp,strmain);
                         }
                     }
                     if (card.name == "cleaver") {
@@ -5304,7 +5155,7 @@ function discard(player, index = null) {
         if (strmain == "p1" && Object.hasOwn(p1.relics,"goldenshovel") && p1.mana >= 3 && card.name != "gold") {
             // spawn gold when empty cell is dug
             p1.mana -= 3;
-            drawCard("p1",true,"gold");
+            dealCard("p1","gold");
         }
         if (tryAccess(user.relics,"gregsbox")) {
             user.mana += user.relics.gregsbox.attr[0];
@@ -5343,8 +5194,8 @@ function discard(player, index = null) {
 function setStartMod(mod) {
     
     if (mod == "nephew") {
-        drawCard("p1",true,"spearman","addToDeck");
-        drawCard("p1",true,"spearman","addToDeck");
+        addToDeck("p1","spearman");
+        addToDeck("p1","spearman");
     }
     if (mod == "janjo") {
         let chosen = lib.weight(cardLootTables.standard);
@@ -5353,10 +5204,10 @@ function setStartMod(mod) {
             chosen = lib.weight(cardLootTables.standard);
             tries++;
         } while (cards[chosen].type != "Attack" || tries < 100);
-        drawCard("p1",true,chosen,"addToDeck");
+        addToDeck("p1",chosen);
         for (let i = 0; i < 1; i++) {
             let chosen = lib.weight(cardLootTables.standard);
-            drawCard("p1",true,chosen,"addToDeck");
+            addToDeck("p1",chosen);
         }
         let chosenRelic = lib.weight(relicLootTables.standard,6);
         addRelic("p1",chosenRelic);
@@ -5369,9 +5220,9 @@ function setStartMod(mod) {
     }
     if (mod == "greg") {
         addRelic("p1","goldenshovel");
-        drawCard("p1",true,changePropertiesByQuery(structuredClone(cards.spearman),"?hp=15"),["addToDeck","setcard"]);
-        drawCard("p1",true,changePropertiesByQuery(structuredClone(cards.spearman),"?hp=15"),["addToDeck","setcard"]);
-        drawCard("p1",true,structuredClone(cards.sentinel_greg),["addToDeck","setcard"]);
+        addToDeck("p1",changePropertiesByQuery(structuredClone(cards.spearman),"?hp=15"),["setcard"]);
+        addToDeck("p1",changePropertiesByQuery(structuredClone(cards.spearman),"?hp=15"),["setcard"]);
+        addToDeck("p1",structuredClone(cards.sentinel_greg),["setcard"]);
         p1.maxhealth = 120;
         p1.health = 120;
         p1.maxdiscards = 1;
@@ -5380,19 +5231,9 @@ function setStartMod(mod) {
         p1.managain = 5;
 
     }
-    if (currentmode == "Hard") {
-        p1.health *= 0.7;
-        p1.maxhealth *= 0.7;
-    }
-    if (currentmode == "Cataclysm") {
-        p1.health *= 0.2;
-        p1.maxhealth *= 0.2;
-    }
-    if (currentmode == "Easy") {
-        p1.health *= 2;
-        p1.maxhealth *= 2;
-        p1.managain *= 2;
-    }
+    p1.health *= difficultyScale("playerHealth");
+    p1.maxhealth *= difficultyScale("playerHealth");
+    p1.managain *= difficultyScale("playerManaGain");
     p1.health = Math.round(p1.health);
     p1.maxhealth = Math.round(p1.maxhealth);
     p1.managain = stepRound(p1.managain,0.1);
@@ -6057,7 +5898,7 @@ function enterAdventureScreen() {
         ${p1.health} Health | ${p1.coins} Coda Coins
     </p>
     <p>
-        ${p1.managain} Mana Gain | ${p1.maxdiscards} Discards
+        ${p1.managain} Mana Gain | ${Math.floor(p1.maxdiscards)} Discards
     </p>
     `;
     console.log(textfinished);
@@ -6162,7 +6003,7 @@ function updateAdventureScreen() {
         ${p1.health}/${p1.maxhealth} Health | ${p1.coins} Coda Coins
     </p>
     <p>
-        ${p1.managain} Mana Gain | ${p1.maxdiscards} Discards
+        ${p1.managain} Mana Gain | ${Math.floor(p1.maxdiscards)} Discards
     </p>
     `;
     let rowlen = 4;
@@ -6681,7 +6522,7 @@ drawbtn.addEventListener('click',function(){
             p1.mana += 1;
         }
         if (currentmode == "Custom" && customtype == "industrial") {
-            drawCard("p1",true,"factory");
+            dealCard("p1","factory");
         } else {
             drawCard("p1");
         }
@@ -6711,25 +6552,10 @@ playbtn.addEventListener("click",function() {
     if (sob == 2 && debouncetimer > 30) {
         if (playbtn.innerHTML == "RESTART") {
             curlocation = locations.home;
-            Game.p1 = {
-                managain: 5,
-                maxdiscards: 1,
-                maxhealth: 300,
-                coins: 20,
-                startingmana: 10,
-                // battlestats
-                health: 300,
-                mana: 10,
-                discards: 1,
-                inventory: {},
-                deck: {},
-                battledeck: {},
-                mods: [],
-                relics: {},
-            };
+            Game.p1 = newPlayer();
             p1 = Game.p1;
-            drawCard("p1",true,"spearman","addToDeck");
-            drawCard("p1",true,"spearman","addToDeck");
+            addToDeck("p1","spearman");
+            addToDeck("p1","spearman");
         }
         fullSD(menuscreen,adventurescreen,"none","block");
         window.setTimeout(enterAdventureScreen,200);
@@ -6893,7 +6719,7 @@ function handleSpecialCard(element) {
         addItem("p1",data.gainitem[0],data.gainitem[1]);
     }
     if (Object.hasOwn(data,"gaincard")) {
-        drawCard("p1",true,data.gaincard,["addToDeck"]);
+        addToDeck("p1",data.gaincard);
     }
     if (Object.hasOwn(data,"gainrelic")) {
         addRelic("p1",data.gainrelic);
@@ -6923,7 +6749,7 @@ function handleSpecialCard(element) {
         }
         let num = Object.keys(curspecials).includes("gaincard");
         let card = element.getAttribute("data-card");
-        drawCard("p1",true,card,"addToDeck");
+        addToDeck("p1",card);
         updateAdventureScreen();
         if (num == 1) {
             speciallock = true;
@@ -6940,7 +6766,7 @@ function handleSpecialCard(element) {
         } else {
             return false;
         }
-        drawCard("p1",true,card,"addToDeck");
+        addToDeck("p1",card);
         updateAdventureScreen();
         element.style.border = "7px solid black";
     }
@@ -7053,7 +6879,7 @@ function handleSpecialCard(element) {
     if (special == "unclemanstatue") { // give random card at cost of 100 hp
         speciallock = true;
         let card = lib.weight(cardLootTables.standard);
-        drawCard("p1",true,card.name,"addToDeck");
+        addToDeck("p1",card.name);
         p1.health -= 100;
         p1.coins += randNum(20,100);
         if (p1.health < 1) {
@@ -7065,14 +6891,14 @@ function handleSpecialCard(element) {
         speciallock = true;
         p1.health -= 50;
         let key = {};
-        assign(key,relics.flamebean);
+        Object.assign(key,relics.flamebean);
         p1.relics["flamebean"] = key;
         updateAdventureScreen();
     }
     if (special == "celestial") { // add celestial striker to deck
         p1.health -= 100;
         speciallock = true;
-        drawCard("p1",true,"celestialstriker","addToDeck");
+        addToDeck("p1","celestialstriker");
         addItem("p1","power",1);
     }
     if (special == "rest" && !speciallock) {
@@ -7130,9 +6956,9 @@ function handleSpecialCard(element) {
                 delete p1.deck[zecards[i]];
             }
             let card = lib.weight(cardLootTables.standard);
-            drawCard("p1",true,card,"addToDeck");
+            addToDeck("p1",card);
             card = lib.weight(cardLootTables.standard);
-            drawCard("p1",true,card,"addToDeck");
+            addToDeck("p1",card);
         }
         
     }
@@ -7150,9 +6976,9 @@ function handleSpecialCard(element) {
         speciallock = true;
         if (choice == 1) {
             let card = lib.weight(cardLootTables.standard);
-            drawCard("p1",true,card,"addToDeck");
+            addToDeck("p1",card);
             card = lib.weight(cardLootTables.standard);
-            drawCard("p1",true,card,"addToDeck");
+            addToDeck("p1",card);
         } else {
             p1.health -= 80;
 
@@ -7276,7 +7102,7 @@ Array.from(document.getElementsByClassName("asp-main")).forEach(function(element
             }
             let num = Object.keys(curspecials).includes("choosecard");
             let card = element.getAttribute("data-card");
-            drawCard("p1",true,card,"addToDeck");
+            addToDeck("p1",card);
             updateAdventureScreen();
             if (num == 1) {
                 speciallock = true;
@@ -7293,7 +7119,7 @@ Array.from(document.getElementsByClassName("asp-main")).forEach(function(element
             } else {
                 return false;
             }
-            drawCard("p1",true,card,"addToDeck");
+            addToDeck("p1",card);
             updateAdventureScreen();
             byId(element.id+"-cardwrapper").style.border = "7px solid black";
         }
@@ -7538,7 +7364,7 @@ alttravelbtn.addEventListener("click", function() {
 cardoffer.addEventListener("click",function() {
     if (cardoffer.getAttribute("data-taken") == "no") {
         cardoffer.setAttribute("data-taken","yes");
-        drawCard("p1",true,offeredCard,["setcard","addToDeck"]);
+        addToDeck("p1",offeredCard,["setcard"]);
         updateAdventureScreen();
     }
 });
@@ -7559,16 +7385,6 @@ byId("togglevolume").addEventListener("click",function() {
     }
 });
 /* CHANGELOG ANNOTATIONS */
-function replaceChar(origString, replaceChar, index) {
-    let firstPart = origString.substr(0, index);
-
-    let lastPart = origString.substr(index + 1);
-
-    let newString =
-        firstPart + replaceChar + lastPart;
-
-    return newString;
-}
 var changelogtab = byId("changelogtab");
 var tutorialtab = byId("tutorialtab");
 var importanttab = byId("importanttab");
@@ -7687,7 +7503,7 @@ Array.from(document.getElementsByClassName("cheat-btn")).forEach(function(elemen
             update();
         }
         if (zecheat == 2) {
-            drawCard("p1",true,val,["addToDeck"]);
+            addToDeck("p1",val);
         }
         if (zecheat == 3) {
             p1.coins += Number(val);
