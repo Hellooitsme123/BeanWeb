@@ -108,10 +108,19 @@ Goal: cards never lose track of their base stats; healing is capped at max HP; b
 ## Phase 3.5 — Card balance pass (BALANCE.md), split in two
 
 **3.5a — do now, before Phase 4** (bugs and exploits; independent of the design changes):
-- [ ] Global rules **G1–G4, G6–G8** from BALANCE.md (G5 was done in Phase 3; just check nothing new bypasses damageCard/killCard).
-- [ ] The "Fix first" list in BALANCE.md (Oblivion slot-1 loop, Charger + Capsule, Froster + Frosty Horn, Gold farming, Greg's debt, Hollow Core, Ash blocker).
-- [ ] Every card marked 🐛 (code bugs and descriptions that don't match the code).
-- [ ] Remove unfinished cards (weather set, beanmelon set, Tetrafluoresce, Cultist Swarm until implemented) from loot tables.
+- [x] Global rules **G1–G4, G6–G8** from BALANCE.md (G5 was done in Phase 3; just check nothing new bypasses damageCard/killCard).
+- [x] The "Fix first" list in BALANCE.md (Oblivion slot-1 loop, Charger + Capsule, Froster + Frosty Horn, Gold farming, Greg's debt, Hollow Core, Ash blocker).
+- [x] Every card marked 🐛 (code bugs and descriptions that don't match the code).
+- [x] Remove unfinished cards (weather set, beanmelon set, Tetrafluoresce, Cultist Swarm until implemented) from loot tables.
+
+**3.5a notes (done):**
+- G2 is −2 scale per turn for bleed and poison (not −5: the old total was already −5, so "−5 with no generic −1" would have changed nothing). Burning keeps the generic −1.
+- Found and fixed while doing it: `addEffect` stacking added to the effect object instead of `effect.attr`, so **no effect ever stacked** before (Flamethrower L2, Tesla shock, Corrupted Claw poison, Bear Trap bleed...). Stacking cards are now much stronger; re-check them in 3.5b. Radiant Fists' parry crashed `damageCard` (array helper on an object), so parries never worked.
+- G5: remaining ability damage now goes through damageCard (Wizard daze, Sniper pierce/shrapnel, Juggernaut bash, Firebomb) or `applyMitigation` for player hits (Deadstep, Weakener, Charger, Juggernaut, Sniper overflow). Still direct by design: Tesla Coil's atk/7 spread, damage-over-time ticks, Solar Prism's player beam, scripted bombs (Hot Potato, Comet, marked, death).
+- Decisions used: loot table wins over "not obtainable" (Heal Bubble, Supply Crate, Bus, Gold, Clone Box, Corrupted Claw, Sandstorm are obtainable); Deafening Scream atk 60; Cleaver/Deadstep lose the `cultist` subtype; enemy-only placeholder upgrades removed (Ash, Phaser, Celestial Striker, Comet, Vine); player-card placeholder upgrades implemented (Ethereal Guardian Twin Ward, Jester Double Trouble, Tesla Arc Surge, Bubblemancer Bubble Burst, Wizard Soul Power, Turret 2 ammo/turn, Radiant Fists L2). Mammoth Tusk's 3+ bonus is now 65% as the relic says.
+- Charger uses the BALANCE values now (stat 15 +5/level, cap +90 atk, +50 max hp, resets to base).
+- Unfinished cards (weather, beanmelon, Tetrafluoresce) are `obtainable: false`, and the random "add a card" path skips unobtainable cards. Cultist Swarm was implemented instead of removed.
+- Still open: Radiant Fists L1 (no code).
 
 **3.5b — after Phase 4** (per-card number tuning):
 - [ ] The ⚠️/🔻/🔧 number changes in BALANCE.md. Wait until Phase 4 is done, because exposure, intents, placement and overflow change how strong many cards are (Ninja, Bus, Weakener, Radiant Fists, Sniper, Juggernaut). Re-check each change against how the card plays *after* Phase 4.

@@ -1354,7 +1354,7 @@ function displayCard(elem,card) {
             if (window.matchMedia("(max-width:950px)").matches) {
                 elem.style.backgroundSize = "126px 144px";
             }
-            if (card.name == "oblivion" && card.manause == 0.5 && card.cool == 1) {
+            if (card.name == "oblivion" && card.manause == 1 && card.cool == 2) {
                 imgwrapper.src="img/cards/enragedoblivion.png";
             }
             
@@ -2099,7 +2099,7 @@ function drawCard(player,specific = false,choice = null,otherargs = ["None"]) {
         }
     }
     if (otherargs.includes("addToDeck")) { // if addToDeck is true, chooses a random one from the shop
-        chosenkey = randKey(shopcards);
+        chosenkey = randKey(Object.fromEntries(Object.entries(shopcards).filter(([k,c]) => c.obtainable != false))); // never unfinished/enemy-only cards
     }
     if (specific == true) { // if specific is true, adds the given card
         chosenkey = cards[choice];
@@ -2187,18 +2187,11 @@ function drawCard(player,specific = false,choice = null,otherargs = ["None"]) {
             key.manause += 1;
         }
         if (key.name == "etherealguardian") {
-            let chosen;
-            for (let i = 0; i < Object.keys(Game[player].inventory).length; i++) {
-                let tempchosen = Game[player].inventory[Object.keys(Game[player].inventory)[i]];
-                if (tryAccess(tempchosen.effects,"guarded") == false) {
-                    chosen = tempchosen;
-                    break;
-                }
-            }
-            if (chosen == null) {
-            } else {
-                addEffect(chosen,"guarded",{s:1,t:5});
-            }
+            // guards the first unguarded card on the grid; L1 Twin Ward guards the first two
+            let guards = key.level >= 1 ? 2 : 1;
+            objectToArray(Game[player].inventory).filter((c) => c != key && tryAccess(c.effects,"guarded") == false).slice(0,guards).forEach((c) => {
+                addEffect(c,"guarded",{s:1,t:5});
+            });
         }
         if (arrHas(Object.keys(Game[player].inventory),"memory") && key.name != "memory") { // sets memory storage on all cards but memory
             objectToArray(Game[player].inventory).forEach((chosen) => {
@@ -2211,12 +2204,10 @@ function drawCard(player,specific = false,choice = null,otherargs = ["None"]) {
         for (let i = 0; i < Object.keys(Game[player].inventory).length; i++) {
             let chosen = Game[player].inventory[Object.keys(Game[player].inventory)[i]]; // chosen card 
             if (chosen.name == "sandstorm") {
-                growHp(chosen,chosen.stat);
+                heal(chosen,chosen.stat,player); // heals stat whenever you draw (it used to lose hp when drawn)
             }
         }
-        if (key.name == "sandstorm") {
-            key.hp -= key.stat;
-        }
+
         
         let quickUse = modValue(player,"QuickUse");
         if (quickUse != null) {
@@ -2539,7 +2530,7 @@ function update(reset = null) {
             if (curcard.img != "") {
                 tempimg = "url(img/cards/"+curcard.name+".png)";  
                 card.style.backgroundSize = "140px 160px";
-                if (curcard.name == "oblivion" && curcard.manause == 0.5 && curcard.cool == 1) {
+                if (curcard.name == "oblivion" && curcard.manause == 1 && curcard.cool == 2) {
                     tempimg = "url('img/cards/enragedoblivion.png')";
                 }
                 
@@ -2638,6 +2629,7 @@ function resetBattleUI(){
 }
 function startBattle(enemy) {
     p1.battleStartMaxHealth = p1.maxhealth; // G7: max health gained during the battle is undone in endBattle
+    p1.shovelGold = 0;
     Game.p2 = {};
     deathmode = "";
     let zeopp = enemies[enemy];
@@ -2829,6 +2821,9 @@ function targetable(card,intention) {
     if (intention == "Attack" && Object.hasOwn(card.effects,"camouflaged")) {
         conditional = false;
     }
+    if (card.name == "ash") {
+        conditional = false; // ash only wastes a draw; it isn't a free blocker
+    }
     /*if (card.type == "Sentinel") {
         conditional = false;
     }*/
@@ -2910,6 +2905,10 @@ function turnover(player) {
         opp = p1;
     }
     plr.mana = stepRound(plr.mana,0.1);
+    // Ash is discarded when its owner's turn ends
+    Object.keys(plr.inventory).forEach((k) => {
+        if (plr.inventory[k].name == "ash") delete plr.inventory[k];
+    });
     // "turn" modifiers last until this side's next turnover
     objectToArray(plr.inventory).forEach((c) => clearStatMods(c,(m) => m.until == "turn"));
     if (plr == p1) {
@@ -3188,13 +3187,16 @@ function turnover(player) {
             }
         }
         if (zecard.type == "Attack") {
-            if (zecard.ammo < zecard.maxammo) {
-                zecard.ammo += 1;
-            }
+            let regen = (zecard.name == "turret" && zecard.level >= 2) ? 2 : 1; // MarcoTurret-500: 2 ammo per turn
+            zecard.ammo = Math.min(zecard.ammo + regen, Math.max(zecard.ammo, zecard.maxammo));
         }
         if (zecard.name == "charger") {
-            growHp(zecard,10);
-            addStatMod(zecard,"atk",{add:22,source:"charger",cap:110}); // growth ceiling: 5 turns of charge
+            // charges +stat atk per turn (capped +90) and +10 max hp per turn (capped +50); it used to ignore stat and add a flat 22
+            if ((zecard.chargeHp ?? 0) < 50) {
+                growHp(zecard,10);
+                zecard.chargeHp = (zecard.chargeHp ?? 0) + 10;
+            }
+            addStatMod(zecard,"atk",{add:zecard.stat,source:"charger",cap:90});
         }
         if (zecard.name == "bank") {
             // gain bank's stat (default 2) value every turn
@@ -3204,7 +3206,7 @@ function turnover(player) {
             zecard.timer -= 1;
         }
         if (zecard.name == "hotpotato" && zecard.timer == 0) {
-            plr.health -= 50;
+            plr.health -= zecard.stat ?? 50; // reads its stat now (was hard-coded 50)
             delete plr.inventory[Object.keys(plr.inventory)[i]];
             
             for (let i =0; i < 3; i++) {
@@ -3721,8 +3723,15 @@ function damageCard(card,attacked,damage,stropp,strmain) {
         playAudio("sounds/sword.mp3");
     }
     if (Object.hasOwn(card.effects,"predicted")) {
-        attacked.hp += damage
-        card.hp -= Math.round(formateffect("Attributes",arrFirst(card.effects,"Predicted"))[0]*damage);
+        // parried: the hit is undone and the attacker takes s × damage (used to crash: arrFirst on an object)
+        let pattr = card.effects.predicted.attr;
+        attacked.hp += damage;
+        card.hp -= Math.round(pattr.s*damage);
+        if (pattr.healOnParry && pattr.parrier) {
+            let parrier = objectToArray(Game[stropp].inventory).find((c) => c.uid == pattr.parrier);
+            if (parrier) heal(parrier,pattr.healOnParry,stropp);
+        }
+        showEventText("Parried!","block");
     }
     if (attacked.name == "rottenglob" && Object.hasOwn(card.effects,"poison")) {
         attacked.hp += damage*2;
@@ -4036,10 +4045,11 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
             }
             if (element != null) {
                 // add border effect to card
-                byId(element.id+"-cardwrapper").style.border = "3px solid maroon";
+                let wrapper = byId(element.id+"-cardwrapper");
+                if (wrapper) wrapper.style.border = "3px solid maroon";
                 window.setTimeout(unborder,500,id);
             }
-            if (user == p1 && Object.hasOwn(p1.relics,"frostyhorn") && card.name != "froster") {
+            if (user == p1 && Object.hasOwn(p1.relics,"frostyhorn") && card.name != "froster" && p1.frostyHornTurn != turns) {
                 // if you have frosty horn, immediately make froster's cooldown 0
                 let chosen;
                 for (let i = 0; i < Object.keys(p1.inventory).length; i++) {
@@ -4051,6 +4061,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                 }
                 if (chosen != null) {
                     chosen.coolleft = 0;
+                    p1.frostyHornTurn = turns; // once per turn
                     showEventText("Froster Summoned!","frost");
                 }
                 
@@ -4107,16 +4118,9 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                 }
                 // CARD POWERS THAT ARE NOT OPPONENT CARD-BASED
                 if (card.name == "charger") {
-                    extraatk = card.atk;
-                    for (let i = 0; i < Object.keys(user.inventory).length; i++) {
-                        let cardInInventory = user.inventory[Object.keys(user.inventory)[i]];
-                        if (cardInInventory.name == "energycapsule") {
-                            // since stats are like: 0.5, add 1 to do multiplier
-                            extraatk *= (cardInInventory.stat+1);
-                        }
-                    }
-                    // subtract the original, as there is only meant to be additional damage.
-                    extraatk -= card.atk;
+                    // +0.5× atk per Energy Capsule on the grid, additive, max +1.5× (it used to multiply per capsule: ×2, ×4, ×8...)
+                    let capsules = countCards(user.inventory,"energycapsule",false);
+                    extraatk = Math.round(card.atk*Math.min(0.5*capsules,1.5));
                     if (extraatk > 0) {
                         showEventText("Charger Energized!","mana");
                     }
@@ -4152,12 +4156,19 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     let chosen;
                     for (let i = 0; i < Object.keys(user.inventory).length; i++) { // add 8 extra damage per cultist, undodgeable
                         let tempchosen = user.inventory[Object.keys(user.inventory)[i]];
-                        if (tempchosen.name == "cultist") {
-                            add += card.stat;
+                                if (tempchosen.name == "cultist") {
+                                    add += card.stat;
+                                }
+                            }
+                            extraatk += add;
                         }
-                    }
-                    extraatk += add;
-                }
+                        if (card.name == "ninja" && card.level >= 1 && Object.hasOwn(card.effects,"camouflaged")) {
+                            extraatk += Math.round(card.atk*0.2); // L1: +20% while camouflaged
+                        }
+                        if (card.name == "corruptedclaw" && randNum(1,100) <= card.stat) {
+                            extraatk += card.atk; // stat% chance to crit for 2x
+                            showEventText("Critical!","critical");
+                        }
                 // HANDLE OPP/CARD DAMAGE
                 if (attacked == "Opp") {
                     if (card.sound != undefined) {
@@ -4216,23 +4227,24 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                                     addEffect(firstopp,"bleeding",{s:card.stat[1],t:1},true,{s:card.stat[1]});
                                 }
                             } else {
-                                opponent.health -= card.atk;
+                                opponent.health -= applyMitigation(user,opponent,card.atk);
                             }
                         }
                         showEventText("Cheese Dino took "+steps+" step(s) back.","critical");
                     }
                     if (card.name == "spiritstaff") {
-                        addEffect(zeattacked,"shock",{s:card.stat,t:1});
+                        addEffect(zeattacked,"shock",{s:card.shock ?? 1,t:1}); // shock stacks come from `shock` (it used `stat`, the heal value)
                         if (card.level >= 1) {
                             // level one ability allows the card to attack 1 exstra for every soul on board
                             differentAttack = true;
-                            getFirstCards(opponent.inventory,selectedCards,card.range,true).forEach((chosen) => {
+                            getFirstCards(opponent.inventory,selectedCards,Math.min(card.range ?? 1,4),true).forEach((chosen) => {
                                 damageCard(card,chosen,card.atk,stropp,strmain);
                             })
                         }
                     }
                     if (card.name == "spearman") { 
-                        if (card.level >= 1 && randNum(1,3) == 1) {// deal 2x damage every 3 shots
+                        card.strikeCount = (card.strikeCount ?? 0) + 1;
+                        if (card.level >= 1 && card.strikeCount % 3 == 0) {// every 3rd attack hits twice (was a random 1 in 3)
                             showEventText("Double Strike!","critical");
                             damageCard(card,zeattacked,card.atk,stropp,strmain);
                         }
@@ -4255,13 +4267,20 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                             }
                         }
                         if (count < 3) {
-                            zeattacked.hp += Math.round(card.atk*0.3);
+                            extraatk -= Math.round(card.atk*0.25); // -25% damage with fewer than 3 spearmen (used to heal the target 30%)
                         } else {
-                            damageCard(card,zeattacked,Math.round(card.atk*0.5),stropp,strmain);
+                            damageCard(card,zeattacked,Math.round(card.atk*0.65),stropp,strmain); // +65%, as the relic says (was 50%)
                         }
                     }
                     if (card.name == "cleaver") {
                         addEffect(zeattacked,"bleeding",{s:card.stat,t:1},{s:card.stat});
+                    }
+                    if (card.name == "cultistswarm") {
+                        // hits the first 3 enemy cards for atk + stat per other cultist on your grid
+                        differentAttack = true;
+                        let swarmDmg = card.atk + extraatk + card.stat*countCards(user.inventory,"cultist",false);
+                        let swarmTargets = objectToArray(opponent.inventory).filter((c) => targetable(c,"Attack")).slice(0,3);
+                        swarmTargets.forEach((c) => damageCard(card,c,swarmDmg,stropp,strmain));
                     }
                     if (card.name == "cannoneer") {
                         addEffect(zeattacked,"stunned",{s:1,t:2});
@@ -4309,23 +4328,23 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     
                     if (zeattacked.name == "vine") {
                         // lose health according to the vine's stat (rebound damage)
-                        card.hp -= zeattacked.stat;
+                        card.hp -= zeattacked.thorns ?? 0; // thorns (code used stat, which vine doesn't have)
                     }
                     if (zeattacked.name == "sandstorm") {
-                        addEffect(card,"poison",{s:Math.round(zeattacked.poison/5),t:1},true,{s:zeattacked.poison,t:2});
+                        addEffect(card,"poison",{s:zeattacked.poison,t:2},true,{s:zeattacked.poison,t:2}); // full poison value (was poison/5)
                         // worsen opponent's poison
                     }
                     if (card.name == "solarprism") {
                         let beamDamage = card.atk;
-                        if (card.level >= 1 && randNum(1,3) == 1) { // deal 25 more damage if it is a super beam
-                            beamDamage += 25;
-                            extraatk += 25;
+                        if (card.level >= 1 && randNum(1,3) == 1 && user.mana >= card.manause + 1.5) { // Solar Beam: 50 to the player, costs 1.5 extra mana
+                            beamDamage = 50;
+                            user.mana -= 1.5;
                             showEventText("Solar Beam!","critical");
                         }
                         opponent.health -= beamDamage;
                     }
                     if (card.name == "radiantfists") {
-                        addEffect(zeattacked,"predicted",{s:card.stat,t:1},true,{s:0.5,t:1});
+                        addEffect(zeattacked,"predicted",{s:card.stat,t:1,parrier:card.uid,healOnParry:card.level >= 2 ? 15 : 0},true,{s:0.5,t:1});
                         // predicts opponent's attack
                     }
                     if (card.cardmods.includes("infernalfoil")) {
@@ -4371,23 +4390,20 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                         let chargeAmount = 4;
                         let superCharge = false;
                         let manaSteal = 0;
-                        if (card.level == 1 && randNum(1,5) == 1) { // enable supercharge, dealing extra damage
+                        if (card.level >= 1 && randNum(1,5) == 1) { // enable supercharge, dealing extra damage (was level == 1 only)
                             superCharge = true;
                             chargeAmount = 10;
                             showEventText("Super Charge!","mana");
                         }
-                        // reset attack to 40: drop its charge-ups, then set the rest
+                        // discharge: atk goes back to base (it used to reset to 40, below its base of 50)
                         clearStatMods(card,(m) => m.source == "charger" || m.source == "charger-reset");
-                        addStatMod(card,"atk",{add:40-card.atk,source:"charger-reset"});
                         for (let i = 0; i < chargeAmount; i++) {
                             // shocks and (50%) stuns 4 opponent cards
                             let chosen = opponent.inventory[Object.keys(opponent.inventory)[i]];
                             if (chosen != undefined) {
-                                let substr = "Shock";
-                                addEffect(chosen,"shock",{s:1,t:1});
-                                if (randNum(1,3)) {
-                                    substr = "Stunned";
-                                    addEffect(chosen,"stunned",{s:1,t:1});
+                                if (i < 2 || superCharge) addEffect(chosen,"shock",{s:1,t:1}); // shocks the first 2 (all 10 on a Super Charge)
+                                if (i == 0 && randNum(1,2) == 1) {
+                                    addEffect(chosen,"stunned",{s:1,t:1}); // 50% stun, first target only (the old check was always true)
                                 }
                                 if (superCharge) { // add manasteal
                                     manaSteal += 1;
@@ -4395,19 +4411,26 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                                 }
                             } else {
                                 // if no card to shock, deal 20 damage
-                                opponent.health -= card.atk/5;
+                                opponent.health -= applyMitigation(user,opponent,Math.round(card.atk/5));
                             }
                         }
-                        if (superCharge) { // drain mana from opponent
-                            p1.mana += stepRound(manaSteal/4,0.5);
-                            p2.mana -= stepRound(manaSteal/4,0.5);
+                        if (superCharge) { // drain mana from opponent (used to always go p2 -> p1)
+                            user.mana += stepRound(manaSteal/4,0.5);
+                            opponent.mana = Math.max(0, opponent.mana - stepRound(manaSteal/4,0.5));
                         }
+                    }
+                    if (card.name == "wizard" && card.level >= 3) {
+                        // Soul Power: +1 extra target per Soul on your grid (max +2), 50% atk each
+                        let souls = Math.min(countCards(user.inventory,"soul",false),2);
+                        objectToArray(opponent.inventory).filter((c) => c != zeattacked).slice(0,souls).forEach((c) => {
+                            damageCard(card,c,Math.round(card.atk*0.5),stropp,strmain);
+                        });
                     }
                     if (card.name == "wizard" && card.level >= 1 && randNum(1,3) == 1) { // daze 3 enemies
                         for (let i = 0; i < 3; i++) {
                             let chosencard = randKey(opponent.inventory);
                             if (chosencard) {
-                                chosencard.hp -= Math.round(card.atk/2); // deal half of attack
+                                damageCard(card,chosencard,Math.round(card.atk/2),stropp,strmain); // deal half of attack
                                 // harness 
                                 addEffect(chosencard,"harness",{s:card.stat,t:3},true,{t:2});
                             }
@@ -4435,7 +4458,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                             }
                             console.log(chosen);
                             if (chosen == null) {
-                                opponent.health -= 30;
+                                opponent.health -= applyMitigation(user,opponent,30);
                             } else {
                                 if (chosen.type == "Attack") {
                                     addStatMod(chosen,"atk",{add:-Math.round(card.stat*2),source:"weakener"});
@@ -4470,28 +4493,23 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                                 tempchosen.effects.push("Shock{1,1}");
                             }*/
                         }
-                        let zapped = getFirstCards(opponent.inventory,selectOpp,2,true);
+                        let zapped = getFirstCards(opponent.inventory,selectOpp,card.level >= 1 ? 4 : 2,true); // L1 Arc Surge: zaps 4
                         console.log(zapped);
                         for (let chosen of zapped) {
                             damageCard(card,chosen,5,stropp,strmain);
                         }
                         
                     }
-                    if (card.name == "oblivion" && index != null && index == 0) {
-                        // if oblivion is at the front it will do what it does
-                        zeattacked += card.atk;
-                        user.mana += card.manause;
-                        card.ammo += 1;
-                    }
+                    // (removed: Oblivion in slot 1 refunded its mana and +1 ammo, giving unlimited free hits)
                     if (card.name == "oblivion" && index != 0 && zeattacked.hp - card.atk <= 0) {
                         // if oblivion is not at the front it will use less mana and cooldown
                         card.cool -= 1;
                         card.manause -= 0.5
-                        if (card.cool < 1) {
-                            card.cool = 1;
+                        if (card.cool < 2) {
+                            card.cool = 2; // floor was 1
                         }
-                        if (card.manause < 0.5) {
-                            card.manause = 0.5;
+                        if (card.manause < 1) {
+                            card.manause = 1; // floor was 0.5
                         }
                     }
                     if (card.name == "flamethrower") {
@@ -4507,25 +4525,27 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                             zeattacked = addEffect(zeattacked,"burning",{s:1,t:1},true,{s:1,t:1});
                         }
                         
-                        if (card.level >= 1 && randNum(1,16)==16) {
-                            for (let i =0; i < 5;i++) {
-                                let chosen = randKey(opponent.inventory);
-                                damageCard(chosen,zeattacked,10,stropp,strmain);
-                            }
+                        if (card.level >= 1 && randNum(1,6) == 6) {
+                            // Firebomb: 4 different enemy cards take 10 and catch fire (was 1/16, with attacker and victim swapped)
+                            sample(objectToArray(opponent.inventory),4).forEach((chosen) => {
+                                damageCard(card,chosen,10,stropp,strmain);
+                                addEffect(chosen,"burning",{s:1,t:1},true,{s:1,t:1});
+                            });
                             showEventText("Firebomb!","critical");
                         }
                         
                     }
                     if (card.name == "ninja") {
-                        // add camouflaged effect for 2 turns
+                        // add camouflaged effect for 2 turns (doesn't refresh while already camouflaged)
                         addEffect(card,"camouflaged",{s:1,t:2});
                     }
                     if (card.name == "juggernaut") {
+                        let juggernaut = card;
                         let stunAmount = 1;
                         let bashDamage = 10;
                         if (card.level >= 1 && randNum(1,5) == 1) { // 20% chance of super bash at level 1
                             showEventText("Ultra Slam!","critical");
-                            stunAmount = 4;
+                            stunAmount = 2; // G1: was 4
                             bashDamage = 30;
                         }
                         for (let i = 0; i < 4; i++) {
@@ -4535,11 +4555,10 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                                     let substr = "Stunned";
                                     addEffect(card,"stunned",{s:1,t:1});
                                 }
-                                card.hp -= bashDamage; // deal bash damage
-                                
-                            } else {
-                                opponent.health -= 20;
-                            }
+                                    damageCard(juggernaut,card,bashDamage,stropp,strmain); // deal bash damage
+                                } else {
+                                    opponent.health -= applyMitigation(user,opponent,20);
+                                }
                         }
                         for (let i = 0; i < Object.keys(opponent.inventory).length; i++) { // delete opponent card if dead
                             let card = opponent.inventory[Object.keys(opponent.inventory)[i]];
@@ -4556,36 +4575,27 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                         
                     }
                     if (card.name == "sniper") {
-                        let pierce = 4;
-                        let damage = 20;
-                        if (Object.hasOwn(user.relics,"phasershot")) {
-                            showEventText("Pierce Shot!","phaser");
-                            pierce = 10;
-                            damage = card.atk;
-                        }
-                        // allow higher pierce with the relic
+                        // pierce: the shot carries through the grid. Without Phaser Shot: 2 cards at 20% atk (used to be 0 damage).
+                        let hasPhaser = Object.hasOwn(user.relics,"phasershot");
+                        let pierce = hasPhaser ? 10 : 2;
+                        let damage = hasPhaser ? card.atk : Math.round(card.atk*0.2);
+                        if (hasPhaser) showEventText("Pierce Shot!","phaser");
+                        let pierceTargets = objectToArray(opponent.inventory).filter((c) => c != zeattacked);
                         for (let i = 0; i < pierce; i++) {
-                            if (Object.hasOwn(user.relics,"phasershot")) {
+                            if (hasPhaser) {
                                 damage -= user.relics.phasershot.attr; // decrease slower with relic
-                            } else {
-                                damage -= 50;
                             }
-                            // prevent healing
-                            if (damage < 0) {
-                                damage = 0;
-                            }
-                            let chosen = opponent.inventory[Object.keys(opponent.inventory)[i]];
-                            // only stun first four
-                            if (chosen != undefined && i < 4) {
-                                let substr = "Stunned";
-                                addEffect(chosen,"stunned",{s:1,t:1});
-                                chosen.hp -= damage;
+                            if (damage <= 0) break;
+                            let chosen = pierceTargets[i];
+                            if (chosen != undefined) {
+                                if (i < 2) addEffect(chosen,"stunned",{s:1,t:1}); // G1: stuns at most 2
+                                damageCard(card,chosen,damage,stropp,strmain);
                                 if (Object.hasOwn(user.relics,"feebolumbullets")) {
                                     addEffect(chosen,"brittle",{s:1,t:2},true,{s:1});
                                 }
-                                
                             } else {
-                                opponent.health -= Math.min(Math.round(damage/5),50);
+                                opponent.health -= applyMitigation(user,opponent,Math.min(Math.round(damage/5),50));
+                                break;
                             }
                         }
                         // shrapnel
@@ -4593,9 +4603,8 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                             for (let i = 0; i < 3; i++) {
                                 let chosen = randKey(opponent.inventory);
                                 if (chosen) {
-                                    chosen.hp -= card.atk/5;
+                                    damageCard(card,chosen,Math.round(card.atk/5),stropp,strmain);
                                 }
-                                
                             }
                         }
                         for (let i = 0; i < Object.keys(opponent.inventory).length; i++) {
@@ -4630,7 +4639,8 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                         } else {
                             addEffect(chosen,"death",{s:1,t:2});
                             if (card.level >= 1 && randNum(1,10) == 1) { // 1/10 chance of insta killing enemy
-                                delete opponent.inventory[keyname];
+                                chosen.hp = 0;
+                                killCard(chosen,stropp); // through the death path, so guarded still saves it
                             }
                         }
                     }
@@ -4662,19 +4672,11 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                         }
                     }
                     if (card.name == "jester") {
-                        let chosen;
-                        for (let i = 0; i < Object.keys(opponent.inventory).length; i++) {
-                            let tempchosen = opponent.inventory[Object.keys(opponent.inventory)[i]];
-                            if (tempchosen.type == "Attack" && tryAccess(tempchosen.effects,"confused") == false) {
-                                chosen = tempchosen;
-                                break;
-                            }
-                        }
-                        if (chosen == null || chosen.type != "Attack") {
-                           
-                        } else {
-                            addEffect(chosen,"confused",{s:1,t:2},true,{t:1});
-                        }
+                        // confuses the first enemy Attack card that isn't confused; L1 Double Trouble confuses two
+                        let confuses = card.level >= 1 ? 2 : 1;
+                        objectToArray(opponent.inventory).filter((c) => c.type == "Attack" && tryAccess(c.effects,"confused") == false).slice(0,confuses).forEach((c) => {
+                            addEffect(c,"confused",{s:1,t:2},true,{t:1});
+                        });
                         
                     }
                     if (card.name == "cultist") {
@@ -4764,7 +4766,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                         }
                     }
                 } else {
-                    if (!tryAccess(zechosen.effects,"poison")) { // you cannot heal poison, only bubblemancer can fix
+                    if (!tryAccess(zechosen.effects,"poison") || card.name == "bubblemancer") { // you cannot heal poison, only bubblemancer can fix
                         if (card.name != "bubblemancer") {
                             console.log(Math.round(card.heal*healmult));
                             heal(zechosen,card.heal*healmult,strmain);
@@ -4780,20 +4782,25 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                             }
                         }
                         if (card.name == "bubblemancer") {
-                            for (let i = 0; i < 3; i++) {
-                                let chosencard = randKey(user.inventory);
+                            // selected (or targeted) card + 2 random others (+1 at L1): cleanse bad effects, heal, bubbly 15
+                            let targets = (zechosen && zechosen != "plr") ? [zechosen] : [];
+                            let extra = (card.level >= 1 ? 3 : 2) + (targets.length ? 0 : 1);
+                            targets.push(...sample(objectToArray(user.inventory).filter((c) => !targets.includes(c) && c != card),extra));
+                            const badEffects = ["burning","bleeding","poison","shock","frozen","fear","stunned","confused","brittle","harness","death","predicted"];
+                            targets.forEach((chosencard) => {
+                                // cleanse first, so poisoned cards can be healed (it checked .type on the effect name, so it never cleansed)
+                                for (let effect in chosencard.effects) {
+                                    if (badEffects.includes(effect)) {
+                                        delete chosencard.effects[effect];
+                                        clearStatMods(chosencard,(m) => m.until == "effect:"+effect);
+                                    }
+                                }
                                 heal(chosencard,card.heal*healmult,strmain);
                                 let starter = strmain == "p1" ? "c" : "o";
                                 let elem_id = starter+(objectToArray(user.inventory).indexOf(chosencard)+1);
                                 indicators(getPosition(byId(elem_id)),`+${Math.round(card.heal*healmult)}`,"heal");
-                                //let badeffects = ["burning","death","fear","frozen","stunned","shock","poison"];
-                                for (let effect in chosencard.effects) {
-                                    if (effect.type == "bad") {
-                                        delete chosencard.effects[effect];
-                                    }
-                                }
                                 addEffect(chosencard,"bubbly",{s:15,t:2,d:5},true,{s:15});
-                            }
+                            });
                         }
                         if (hasItem("p1","pinklily",3)) {
                             addEffect(zechosen,"bubbly",{s:10,t:2,d:5},true,{s:10});
@@ -4943,14 +4950,18 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     }
                 }
                 if (card.name == "clonebox") {
-                    let cloneIndex = 0;
+                    // clones the selected card (slot ids are 1-based; it used to clone the card after it), or the first other card.
+                    // With no selection there's a 10% chance of an Oblivion instead.
+                    let toClone = null;
                     if (selectMain.length > 0) {
-                        cloneIndex = Number(selectMain[0].replace(/[co]/,""));
+                        toClone = user.inventory[user.inventoryorder[Number(selectMain[0].replace(/[co]/,""))-1]];
+                    } else if (randNum(1,10) != 1) {
+                        toClone = objectToArray(user.inventory).find((c) => c != card && c.type != "Sentinel");
                     }
-                    if (cloneIndex == 0) {
-                        drawCard(strmain,true,"oblivion",["ignoreReload"])
+                    if (toClone && toClone.type != "Sentinel") {
+                        drawCard(strmain,true,toClone,["ignoreReload","setcard"]);
                     } else {
-                        drawCard(strmain,true,user.inventory[user.inventoryorder[cloneIndex]],["ignoreReload","setcard"]);
+                        drawCard(strmain,true,"oblivion",["ignoreReload"]);
                     }
                     
                     card.ammo -= 1;
@@ -4960,14 +4971,13 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     }
                 }
                 if (card.name == "bus") {
-                    let card1 = user.inventory[Object.keys(user.inventory)[0]];
-                    let selectedindex = 0; 
-                    // choose selected or first card
+                    let selectedindex = 0;
+                    // choose selected or first card (slot ids are 1-based; it used the id string itself as the card)
                     if (selectMain.length > 0) {
-                        selectedindex = Number(selectMain[0].replace(/[co]/,""));
-                        card1 = selectMain[0];
+                        selectedindex = Number(selectMain[0].replace(/[co]/,""))-1;
                     }
-                    card1.hp += 20;
+                    let card1 = user.inventory[user.inventoryorder[selectedindex]];
+                    if (card1) card1.hp += 20;
                     let newobj = {};
                     // recreate inventory, with the card
                     let newInvOrder = structuredClone(user.inventoryorder);
@@ -5096,18 +5106,21 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                 }
                 if (card.name == "hotpotato") {
                     let newcard = structuredClone(card);
-                    if (Object.keys(opponent.inventory).length == 10) {
-                        delete opponent.inventory[Object.keys(opponent.inventory)[0]];
+                    if (Object.keys(opponent.inventory).length >= 10) {
+                        showEventText("Their grid is full!","danger");
+                        return false; // used to delete their first card to make room: a free kill
                     }
                     drawCard(stropp,true,newcard,["setcard","inventory"]);
                     delete user.inventory[Object.keys(user.inventory)[index]];                    
                 }
                 if (card.name == "fishingrod") {
                     let chosen = firstOpp(stropp);
-                    let chosenCard = opponent.inventory[chosen]
                     if (selectOpp.length > 0) {
-                        chosen = opponent.inventoryorder[findex];
-                        chosenCard = selectOpp[0];
+                        chosen = opponent.inventoryorder[Number(selectOpp[0].replace(/[co]/,""))-1]; // it passed the slot id string as the card
+                    }
+                    let chosenCard = opponent.inventory[chosen];
+                    if (!chosenCard || chosenCard.type == "Sentinel") {
+                        return false; // nothing to catch, and sentinels can't be stolen
                     }
                     drawCard(strmain,true,chosenCard,["setcard","ignoreReload"]);
                     delete opponent.inventory[chosen];
@@ -5148,8 +5161,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                 if (card.name == "hollowcore") {
                     showEventText("Memory materialized.","void");
                     drawCard(strmain,true,"memory",["ignoreReload"]);
-                    ////delete user.inventory[Object.keys(user.inventory)[index]];
-                    // maybe nerf to 1 use
+                    delete user.inventory[Object.keys(user.inventory)[index]]; // single use (it used to make a Memory every turn)
                 }
                 if (card.name == "memory") {
                     let chosen = card.storage;
@@ -5193,16 +5205,12 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                 }
                 if (card.name == "sentinel_cheesedino") {
                     showEventText("CARD MARKED!","critical");
-                    let chosen;
-                    if (selectOpp.length > 0) { 
-                        chosen = p2.inventory[p2.inventoryorder[selectOpp[0]]];
-                    } else {
-                        chosen = p2.inventory[p2.inventoryorder[0]];
-                    }
-                    addEffect(chosen,"marked",{s:1,t:1});
+                    // marks the selected enemy card, or the first one (used to always look at p2 and index by the slot id string)
+                    let chosen = selectOpp.length > 0 ? idsToCard(opponent.inventory,[selectOpp[0]])[0] : objectToArray(opponent.inventory)[0];
+                    if (chosen) addEffect(chosen,"marked",{s:1,t:1});
                 }
                 if (card.name == "sentinel_greg") {
-                    let damageDeal = -user.coins;
+                    let damageDeal = Math.min(-user.coins,150); // capped: debt used to mean unlimited damage
                     if (damageDeal > 0) {
                         let originorder = opponent.inventoryorder;
                         for (let i = 0; i <= originorder.length; i++) {
@@ -5219,9 +5227,18 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     }
                 }
             }
-            user.mana -= card.manause;
-        }
-        console.log("will exhaust");
+                user.mana -= card.manause;
+                // Spirit Staff on the other side: heals a random ally of theirs by stat whenever you use a card
+                objectToArray(opponent.inventory).filter((c) => c.name == "spiritstaff").forEach((staff) => {
+                    heal(randKey(opponent.inventory),staff.stat,stropp);
+                });
+                // Soul: after attacking, heals a Soul Keeper on your grid by stat
+                if (card.name == "soul") {
+                    let keeper = objectToArray(user.inventory).find((c) => c.name == "soulkeeper");
+                    if (keeper) heal(keeper,card.stat,strmain);
+                }
+            }
+            console.log("will exhaust");
         if (tryAccess(card,"exhaust")) {
             console.log(card,"exhausting");
             exhaustCard(user,tryAccess(card,"source",""));
@@ -5292,9 +5309,10 @@ function discard(player, index = null) {
         if (card.name == "gold") {
             user.coins += card.stat*40; // give 40*cardvalue
         }
-        if (strmain == "p1" && Object.hasOwn(p1.relics,"goldenshovel") && p1.mana >= 3 && card.name != "gold") {
-            // spawn gold when empty cell is dug
+        if (strmain == "p1" && Object.hasOwn(p1.relics,"goldenshovel") && p1.mana >= 3 && card.name != "gold" && (p1.shovelGold ?? 0) < 3) {
+            // spawn gold when empty cell is dug (max 3 per battle, so stalling can't farm coins)
             p1.mana -= 3;
+            p1.shovelGold = (p1.shovelGold ?? 0) + 1;
             dealCard("p1","gold");
         }
         if (tryAccess(user.relics,"gregsbox")) {

@@ -2318,7 +2318,7 @@ var cards = {
                 name: "Sharper Spears",
                 stats: [["atk",5],["hp",8]],
                 cost: 100,
-                desc: "Basic damage increase, throws one extra spear every 3 attacks.",
+                desc: "Basic damage increase; every 3rd attack throws an extra spear.",
             },
             2: {
                 name: "Bleeding Spike",
@@ -2369,7 +2369,7 @@ var cards = {
                 name: "Soul Power",
                 stats: [["hp",20]],
                 cost: 400,
-                desc: "Every soul in inventory gives this card +1 range.",
+                desc: "Hits 1 extra card per Soul on your grid (max 2), for 50% atk.",
             },
         },
         subtypes: ["magic"],
@@ -2531,7 +2531,6 @@ var cards = {
         funnyname: "HEAL BUBBLONIUM",
         type: "Healing",
         img: "healbubble.png",
-        obtainable: false,
         upgrades: {
             1: {
                 name: "Scrumptious Orbs",
@@ -2587,7 +2586,7 @@ var cards = {
                 name: "Firebomb",
                 stats: [["atk",2],["hp",15]],
                 cost: 120,
-                desc: "20% chance of throwing a bomb that flamifies 4 different opponent cards.",
+                desc: "1/6 chance of a bomb that sets 4 different enemy cards on fire.",
             },
             2: {
                 name: "Fahrenheit 452",
@@ -2635,12 +2634,6 @@ var cards = {
         img: "ash.png",
         sound: "burn.mp3",
         upgrades: {
-            1: {
-                name: "Smoked Lungs",
-                stats: [],
-                cost: 100,
-                desc: "Ash gives all cards in inventory Weakness I",
-            },
         },
         subtypes: ["fire","creation"],
     },
@@ -2652,13 +2645,13 @@ var cards = {
         ammo: 1,
         maxammo: 1,
         manause: 2,
-        stat: 10,
+        stat: 15,
         statincrease: 5,
         statdesc: "Amount of damage gained per turn.",
         cool: 2,
         coolleft: 0,
         desc:"A card that slowly charges up damage, and uses all of it in one attack.",
-        advdesc: "Gains .bold{[${stat}]} atk per turn.",
+        advdesc: "Gains .bold{[${stat}]} atk (up to +90) and 10 max hp (up to +50) per turn. When used, the stored atk is unleashed, then it shocks the first 2 enemy cards (50% chance to stun the first) and resets to its base atk.",
         funnyname: "CHARGERINEKIT",
         type: "Attack",
         img: "charger.png",
@@ -2668,7 +2661,7 @@ var cards = {
                 name: "Shock Blast",
                 stats: [["atk",5],["hp",10],["stat",5]],
                 cost: 150,
-                desc: "20% chance of mana charge, zapping all enemies draining 5 mana from opponent.",
+                desc: "1/5 chance of a Super Charge: shocks 10 cards, each takes 8 damage, and you steal mana.",
             }
         },
         subtypes: ["mana","electriciy"],
@@ -2693,7 +2686,7 @@ var cards = {
                 name: "Solar Beam",
                 stats: [["atk",5],["hp",10]],
                 cost: 150,
-                desc: "1/3 chance of solar beam that deals 50 damage (uses 2 mana however).",
+                desc: "1/3 chance of a Solar Beam: 50 damage to the enemy player (costs 1.5 extra mana).",
             }
         },
         subtypes: ["solar"],
@@ -2739,7 +2732,6 @@ var cards = {
         funnyname: "SUPPLY CRATORIANITE",
         type: "Support",
         img: "supplycrate.png",
-        obtainable: false,
         upgrades: {
             1: {
                 name: "Larger Crates",
@@ -2790,6 +2782,7 @@ var cards = {
         img: "factory.png",
         upgrades: {
             1: {
+                name: "Assembly Line",
                 stats: [["manause",-0.5],["hp",20],["stat",25]],
                 cost: 150,
                 desc: "Cheaper cost + robots that deal 25% more damage.",
@@ -2814,6 +2807,7 @@ var cards = {
         img: "robot.png",
         upgrades: {
             1: {
+                name: "Upgraded Chassis",
                 stats: [["atk",10],["hp",10]],
                 cost: 150,
                 desc: "Has overall better stats.",
@@ -2838,6 +2832,7 @@ var cards = {
         img: "managenerator.png",
         upgrades: {
             1: {
+                name: "Overclock",
                 stats: [["hp",20],["stat",0.5]],
                 cost: 150,
                 desc: "Generates 0.5 more mana.",
@@ -2863,6 +2858,7 @@ var cards = {
         sound: "zap.mp3",
         upgrades: {
             1: {
+                name: "Supercell",
                 stats: [["hp",50],["stat",0.25]],
                 cost: 120,
                 desc: "Makes chargers gain extra x0.25 damage.",
@@ -2888,6 +2884,7 @@ var cards = {
         img: "dysonsphere.png",
         upgrades: {
             1: {
+                name: "Stellar Array",
                 stats: [["manause",-0.5],["hp",20],["stat",25]],
                 cost: 150,
                 desc: "Cheaper cost + prisms deal 25% more damage.",
@@ -2911,9 +2908,10 @@ var cards = {
         img: "etherealguardian.png",
         upgrades: {
             1: {
+                name: "Twin Ward",
                 stats: [["hp",10],["atk",5]],
                 cost: 150,
-                desc: "[ability not found]",
+                desc: "Also guards the second card on your grid.",
             }
         },
         subtypes: ["light","shield"],
@@ -2934,9 +2932,10 @@ var cards = {
         img: "jester.png",
         upgrades: {
             1: {
+                name: "Double Trouble",
                 stats: [["atk",15],["hp",10]],
                 cost: 150,
-                desc: "[ability not found]",
+                desc: "Confuses two enemy cards instead of one.",
             }
         },
         subtypes: ["trick"],
@@ -3003,6 +3002,7 @@ var cards = {
         sound: "scythe.mp3",
         upgrades: {
             1: {
+                name: "Soul Harvest",
                 stats: [["atk",10],["hp",15]],
                 cost: 150,
                 desc: "Has a 10% chance of instant-killing.",
@@ -3051,6 +3051,7 @@ var cards = {
         img: "ninja.png",
         upgrades: {
             1: {
+                name: "Shadow Strike",
                 stats: [["atk",15],["hp",10]],
                 cost: 150,
                 desc: "Ninja deals extra 20% damage when camouflaged.",
@@ -3089,7 +3090,6 @@ var cards = {
         type: "Support",
         img: "bus.png",
         exhaust: true,
-        obtainable: false,
         subtypes: ["movement"],
     },
     clonebox: {
@@ -3106,7 +3106,6 @@ var cards = {
         type: "Support",
         img: "clonebox.png",
         exhaust: true,
-        obtainable: false,
         subtypes: [],
     },
     drawback: {
@@ -3145,6 +3144,7 @@ var cards = {
         img: "bank.png",
         upgrades: {
             1: {
+                name: "Compound Interest",
                 stats: [["hp",15],["stat",0.5],["maxmana",10]],
                 cost: 150,
                 desc: "Gains more mana per turn. Max mana increased to 25.",
@@ -3169,6 +3169,7 @@ var cards = {
         img: "bandit.png",
         upgrades: {
             1: {
+                name: "Highway Robbery",
                 stats: [["atk",15],["hp",10],["stat",1]],
                 cost: 150,
                 desc: "Steal extra mana.",
@@ -3209,6 +3210,7 @@ var cards = {
         img: "ritual.png",
         upgrades: {
             1: {
+                name: "Blood Pact",
                 title: "Word of the Cult [UNIMPLEMENTED]",
                 stats: [["hp",15],["health_sacrifice",5],["cultist_spawns",1],["manause",-0.5]],
                 cost: 150,
@@ -3234,9 +3236,10 @@ var cards = {
         sound: "zap.mp3",
         upgrades: {
             1: {
+                name: "Arc Surge",
                 stats: [["atk",10],["hp",15]],
                 cost: 150,
-                desc: "[ability not found]",
+                desc: "The follow-up zap hits 4 cards instead of 2.",
             }
         },
         subtypes: ["electricity"],
@@ -3258,6 +3261,7 @@ var cards = {
         sound: "cannon.mp3",
         upgrades: {
             1: {
+                name: "Super Cannon",
                 stats: [["atk",5],["hp",5]],
                 cost: 150,
                 desc: "Stuns 3 enemies every 2 hits.",
@@ -3283,9 +3287,10 @@ var cards = {
         sound: "bubbles.mp3",
         upgrades: {
             1: {
+                name: "Bubble Burst",
                 stats: [["heal",10],["hp",20]],
                 cost: 150,
-                desc: "[ability not found]",
+                desc: "Heals and cleanses one extra card.",
             }
         },
         subtypes: ["heal"],
@@ -3308,11 +3313,6 @@ var cards = {
         img: "celestialstriker.png",
         sound: "stars.mp3",
         upgrades: {
-            1: {
-                stats: [["atk",10],["hp",15]],
-                cost: 150,
-                desc: "[ability not found]",
-            }
         },
         subtypes: ["cosmic","cultist"],
     },
@@ -3330,11 +3330,6 @@ var cards = {
         img: "comet.png",
         sound: "cannon.mp3",
         upgrades: {
-            1: {
-                stats: [["atk",10],["hp",10]],
-                cost: 150,
-                desc: "[ability not found]",
-            }
         },
         subtypes: ["cosmic"],
     },
@@ -3383,12 +3378,6 @@ var cards = {
         img: "phaser.png",
         sound: "phase.mp3",
         upgrades: {
-            1: {
-                name: "Phase Tech I",
-                stats: [["atk",10],["hp",15],["stat",20]],
-                cost: 150,
-                desc: "[ability not found]",
-            }
         },
         subtypes: ["magic"],
     },
@@ -3411,11 +3400,6 @@ var cards = {
         img: "vine.png",
         sound: "vine.mp3",
         upgrades: {
-            1: {
-                stats: [["atk",5],["hp",10],["thorns",8]],
-                cost: 150,
-                desc: "[ability not found]",
-            }
         },
         subtypes: ["plant"],
     },
@@ -3428,7 +3412,6 @@ var cards = {
         desc:"A fine piece of gold. Maybe discard it?",
         funnyname: "GOLDALICIOUS",
         type: "Object",
-        obtainable: false,
         img: "gold.png",
         upgrades: {
             1: {
@@ -3467,7 +3450,6 @@ var cards = {
         advdesc: "Applies .bold{[${poison}]} poison on attack, with a .bold{[${stat}]}% chance to crit for 2x damage.",
         funnyname: "CLAWCORRUPTINO",
         type: "Attack",
-        obtainable: false,
         img: "corruptedclaw.png",
         sound: "sword.mp3",
         upgrades: {
@@ -3495,14 +3477,14 @@ var cards = {
         desc:"Worsens the poison of attackers by .bold{[${poison}]}. Heals .bold{[${stat}]} every card you draw.",
         funnyname: "DARUDE SANDSTORM",
         type: "Attack",
-        obtainable: false,
         img: "sandstorm.png",
         sound: "whirl.mp3",
         upgrades: {
             1: {
+                name: "Dust Devil",
                 stats: [["atk",20],["hp",20],["poison",5],["stat",10]],
                 cost: 150,
-                desc: "[ability not found]",
+                desc: "More healing and stronger poison.",
             }
         },
         subtypes: ["poison"],
@@ -3573,7 +3555,7 @@ var cards = {
                 desc: "After a successful parry, take 50% less damage next turn.",
             },
             2: {
-                name: "Radiance [NOT IMPLEMENTED]",
+                name: "Radiance",
                 stats: [["stat",0.3],["atk",5]],
                 cost: 250,
                 desc: "Deal 1.3x parry damage, as well as healing 15hp upon parrying.",
@@ -3828,7 +3810,7 @@ var cards = {
         img: "cleaver.png",
         sound: "sword.mp3",
         advdesc: "Applies bleeding 5 and deals 5 extra damage per stack of bleeding.",
-        subtypes: ["cheesedino","cultist"],
+        subtypes: ["cheesedino"],
     },
     beartrap: {
         name: "beartrap",
@@ -3856,7 +3838,7 @@ var cards = {
         name: "deafeningscream",
         formal: "Deafening Scream",
         hp: 10,
-        atk: 50,
+        atk: 60,
         manause:5,
         ammo: 1,
         maxammo: 1,
@@ -3887,9 +3869,10 @@ var cards = {
         img: "deadstep.png",
         sound: "sword.mp3",
         advdesc: "Moves Cheese Dino card up to stat[0] steps backwards. For every step taken, attack that many times and apply bleeding stat[1] that many times.",
-        subtypes: ["cheesedino","cultist"],
+        subtypes: ["cheesedino"],
     },
     tetrafluoresce: {
+        obtainable: false, // unfinished: no code yet
         name: "tetrafluoresce",
         formal: "Tetrafluoresce",
         hp: 40,
@@ -3936,6 +3919,7 @@ var cards = {
         subtypes: ["creation"],
     },
     storm: {
+        obtainable: false, // unfinished: no code yet
         name: "storm",
         formal: "Storm",
         hp: 60,
@@ -3946,6 +3930,7 @@ var cards = {
         subtypes: ["creator"],
     },
     rain: {
+        obtainable: false, // unfinished: no code yet
         name: "rain",
         formal: "Rain",
         hp: 20,
@@ -3956,6 +3941,7 @@ var cards = {
         subtypes: ["creation"],
     },
     umbrellar: {
+        obtainable: false, // unfinished: no code yet
         name: "umbrellar",
         formal: "Umbrellar",
         hp: 50,
@@ -3972,6 +3958,7 @@ var cards = {
         subtypes: [],
     },
     beanenhancer: {
+        obtainable: false, // unfinished: no code yet
         name: "beanenhancer",
         formal: "Bean Enhancer",
         hp: 80,
@@ -3988,6 +3975,7 @@ var cards = {
         subtypes: ["mechanical","beanmelon"],
     },
     beanmaterializer: {
+        obtainable: false, // unfinished: no code yet
         name: "beanmaterializer",
         formal: "Bean Materializer",
         hp: 60,
@@ -4003,6 +3991,7 @@ var cards = {
         subtypes: ["creator","mechanical","beanmelon"],
     },
     beancan: {
+        obtainable: false, // unfinished: no code yet
         name: "beancan",
         formal: "Bean Can",
         hp: 20,
@@ -4017,6 +4006,7 @@ var cards = {
         subtypes: ["creation","beanmelon"],
     },
     beanrecycler: {
+        obtainable: false, // unfinished: no code yet
         name: "beanrecycler",
         formal: "Bean Recycler",
         hp: 60,
