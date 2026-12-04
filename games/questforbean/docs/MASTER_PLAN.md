@@ -55,6 +55,12 @@ Current mechanics, so nothing gets "fixed" by mistake:
 
 ## Phase 2 — Card data model (base stats, max HP, modifiers, uids)
 
+**Progress (slices 2a–2c done):**
+- 2a identity: every card object gets `uid` from `newUid()`; grid cards also get `deckUid` (the deck card they came from). `setcard` now copies the passed card (cloning used to put the *same* object in two slots). Dead cards are deleted by identity (`getKeyByValue`), not `invsource`.
+- 2b exhaust: `exhaustCard()` flags `battledeck` entries instead of deleting them; draws use `drawableKeys()`/`drawableDeck()`. Same for Traffic Lord's "disabled" and Nephew's UNEMPLOYMENT (which never worked before: it compared card objects to a key string).
+- 2c hp: grid cards get `maxhp` when placed. `heal()` caps at max hp and turns overflow into owner block (`addBlock`, one stacking "overheal" block that lasts until the owner's next turn ends). Used by heal cards, Bubblemancer, regeneration. Permanent growth (`growHp`: Soul Keeper, Bloodstained Spear, Sandstorm, Charger) raises max hp too. Scripted boss buffs and damage-cancelling effects still write `hp` directly. Tooltips show `hp/max`.
+- Not done yet: the modifier system (`stat()`, `battleMods`, durations), difficulty/mod bonuses as modifiers, stat growth caps, the same model for p2, and stopping load-time mutation of `cards`/`enemies`. Until modifiers exist, some buffs can push hp above `maxhp`; `heal()` then just doesn't heal that card.
+
 Goal: cards never lose track of their base stats; healing is capped at max HP; buffs expire; references can't break.
 
 - [ ] **Unique IDs.** Every card instance gets a `uid` from a counter (not `crypto.randomUUID()`, which fails outside HTTPS/localhost):

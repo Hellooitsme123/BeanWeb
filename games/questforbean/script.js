@@ -85,6 +85,30 @@ var togglecardmode = byId("togglecardmode");
 var customselect = byId("customoptions");
 var customtype = "";
 var deathmode = "";
+// -- CARD IDENTITY --
+// Every card object gets a uid when it's created (deck add, grid draw, summon, clone).
+// A card drawn from the deck onto the grid gets its own uid and remembers the deck card in deckUid.
+// Not crypto.randomUUID(): that fails outside HTTPS/localhost. Save nextUid if save/load is added.
+var nextUid = 1;
+function newUid() {
+    return "c" + nextUid++;
+}
+/** Keys of battle-deck cards that can still be drawn (not exhausted or disabled this battle). */
+function drawableKeys(plr) {
+    return Object.keys(plr.battledeck).filter((k) => !plr.battledeck[k].exhausted);
+}
+/** The drawable part of a battle deck, as an object (for randKey). */
+function drawableDeck(plr) {
+    let obj = {};
+    drawableKeys(plr).forEach((k) => obj[k] = plr.battledeck[k]);
+    return obj;
+}
+/** Takes a card out of this battle's draw pool. The entry stays, so references to it keep working. */
+function exhaustCard(plr,key) {
+    if (plr.battledeck[key]) {
+        plr.battledeck[key].exhausted = true;
+    }
+}
 /** Fresh player state. Used for the first run and for RESTART so both stay in sync. */
 function newPlayer() {
     return {
@@ -865,15 +889,14 @@ function reload() {
             chosen.coolleft = 0;
         }
     }
-    p1.drawarr = sample(Object.keys(p1.battledeck),Object.keys(p1.battledeck).length);
-    do {
-        let chosen = getFirstWithValue(objectToArray(p1.battledeck),"exhaust",true,true);
-        if (chosen) {
-            delete p1.battledeck[chosen.source];
+    p1.drawarr = sample(drawableKeys(p1),drawableKeys(p1).length);
+    // exhaust cards leave the pool at every reshuffle
+    drawableKeys(p1).forEach((k) => {
+        if (p1.battledeck[k].exhaust == true) {
+            exhaustCard(p1,k);
         }
-        
-    } while (getFirstWithValue(objectToArray(p1.battledeck),"exhaust",true,true) != undefined);
-    p1.queuearr = sample(Object.keys(p1.battledeck),Object.keys(p1.battledeck).length);
+    });
+    p1.queuearr = sample(drawableKeys(p1),drawableKeys(p1).length);
     // gets a shuffled version of player deck
     //let extraarr = sample(Object.keys(p1.deck),Math.min(Math.round(Object.keys(p1.deck).length/2),1));
     //p1.drawarr.concat(extraarr);
@@ -952,6 +975,42 @@ function addPlayerEffect(player,effectname,attr) {
     let name = distinctName(Object.keys(Game[player].effects),effectname);
     Game[player].effects[name] = structuredClone(player_effects[effectname]);
     Game[player].effects[name].attr = attr; 
+}
+// -- HP --
+/** A grid card's max hp. Cards placed before max hp existed fall back to their current hp. */
+function maxHp(card) {
+    return card.maxhp ?? card.hp;
+}
+/**
+ * Heals a card up to its max hp. Whatever doesn't fit becomes block for the card's owner.
+ * @param {String} owner "p1"/"p2", whose block the overflow goes to (null = overflow is lost)
+ * @returns {Number} hp actually restored
+ */
+function heal(card,amount,owner = null) {
+    amount = Math.round(amount);
+    if (!card || amount <= 0) return 0;
+    let healed = Math.min(amount, Math.max(0, maxHp(card) - card.hp));
+    card.hp += healed;
+    let overflow = amount - healed;
+    if (overflow > 0 && owner) {
+        addBlock(owner,overflow);
+    }
+    return healed;
+}
+/** Permanent hp growth (e.g. Soul Keeper kills): raises max hp along with hp. */
+function growHp(card,amount) {
+    card.hp += amount;
+    card.maxhp = maxHp(card) + amount;
+}
+/** Adds to the player's overheal block, or starts one that lasts until their next turn ends. */
+function addBlock(player,amount) {
+    let key = Object.keys(Game[player].effects).find((k) => Game[player].effects[k].name == "block" && Game[player].effects[k].attr.overheal);
+    if (key) {
+        Game[player].effects[key].attr.block += amount;
+    } else {
+        addPlayerEffect(player,"block",{block: amount, decay: 0, time: 2, overheal: true});
+    }
+    showEventText(`+${amount} block (overheal)`,"block");
 }
 /** Number stored in a player's mod like "Tank{20}", or null if they don't have it. */
 function modValue(player,modName) {
@@ -1370,7 +1429,7 @@ function displayCard(elem,card) {
         tooltip.id = elem.id+"-tooltip";
         let zehtml = `<h3 style="font-size:22px;margin:0;">${card.formal} [${card.level}]</h3>`;
         // stats handler
-        zehtml += `<p style="font-size:14px;">HP: ${card.hp}`;
+        zehtml += `<p style="font-size:14px;">HP: ${card.hp}${card.maxhp != undefined ? "/"+card.maxhp : ""}`;
         if (Object.hasOwn(card,"atk")) {
             zehtml += `&ensp; ATK: ${card.atk}`;
         }
@@ -1634,10 +1693,9 @@ function checkDead() {
         //window.setTimeout(enterAdventureScreen,200);
         gametitle.innerHTML = "You Lose..";
         playbtn.innerHTML = "RESTART";
-        for (let i in openBtn) {
-            console.log(openBtn[i].style);
-            openBtn[i].style.display = "none";
-        }
+        openBtn.forEach((btn) => {
+            btn.style.display = "none"; // for...in also hit NodeList props like "length" and threw
+        });
         
     }
 }
@@ -1896,7 +1954,7 @@ function drawCard(player,specific = false,choice = null,otherargs = ["None"]) {
         }
     }
     if (otherargs.includes("setcard")) {// set card allows SPECIFIC card to be chosen, with custom attributes. below changes like reloading do not factor in
-        key = choice;
+        key = structuredClone(choice); // copy, so cloning a card on the grid doesn't put the same object in two slots
     }
     
     if (otherargs.includes("oppAddToDeck")) {
@@ -1904,6 +1962,7 @@ function drawCard(player,specific = false,choice = null,otherargs = ["None"]) {
         if (!otherargs.includes("specialp")) {
             player = Game[player];
         }
+        key.uid = newUid();
         if (Object.hasOwn(player[table],key.name)) {
             let i2 = 0;
             do {
@@ -1955,10 +2014,10 @@ function drawCard(player,specific = false,choice = null,otherargs = ["None"]) {
     /*if (Object.keys(Game[player][table]).length >= 10) { // prevent overflow of cards (no more than 10)
         return "Too many cards!";
     }*/
-    if (otherargs[0] == "None" && specific == false && Object.keys(Game[player].battledeck).length < 1) {
+    if (otherargs[0] == "None" && specific == false && drawableKeys(Game[player]).length < 1) {
         return;
     }
-    chosenkey = randKey(Game[player].battledeck); // gets random key from player's deck andadds it to the deck
+    chosenkey = randKey(drawableDeck(Game[player])); // gets random key from player's deck andadds it to the deck
     
     if (otherargs[0] == "None" && player == "p1") {
         chosenkey = p1.deck[p1.drawarr[p1.drawarrindex]];
@@ -1986,6 +2045,13 @@ function drawCard(player,specific = false,choice = null,otherargs = ["None"]) {
     }
     Object.assign(key,chosenkey); // assign the values
     key.effects = {};
+    // identity: a grid card remembers which deck card it came from; every new object gets its own uid
+    if (table == "inventory") {
+        key.deckUid = key.deckUid ?? key.uid ?? null; // a clone of a grid card keeps the original's deck link
+    } else {
+        delete key.deckUid;
+    }
+    key.uid = newUid();
     if (otherargs.includes("addToDeck")) { 
         // add special masks with 1/100 chance
         let masks = ["mask-1","mask-2"];
@@ -2074,7 +2140,7 @@ function drawCard(player,specific = false,choice = null,otherargs = ["None"]) {
         for (let i = 0; i < Object.keys(Game[player].inventory).length; i++) {
             let chosen = Game[player].inventory[Object.keys(Game[player].inventory)[i]]; // chosen card 
             if (chosen.name == "sandstorm") {
-                chosen.hp += chosen.stat;
+                growHp(chosen,chosen.stat);
             }
         }
         if (key.name == "sandstorm") {
@@ -2110,6 +2176,9 @@ function drawCard(player,specific = false,choice = null,otherargs = ["None"]) {
     }
     if (Object.hasOwn(key,"heal")) {
         key.heal = Math.round(key.heal);
+    }
+    if (table == "inventory") {
+        key.maxhp = Math.max(key.maxhp ?? 0, key.hp); // a clone keeps the original's max
     }
     update();
     return Object.keys(Game[player][table])[Object.keys(Game[player][table]).length-1];
@@ -2732,7 +2801,7 @@ function turnover(player) {
             p1.drawarr.push(p1.queuearr[0]);
             p1.queuearr.shift();
             if (p1.queuearr.length < 1) {
-                p1.queuearr = sample(Object.keys(p1.battledeck),Object.keys(p1.battledeck).length);
+                p1.queuearr = sample(drawableKeys(p1),drawableKeys(p1).length);
             }
             addSuccess = true;
         } while (addSuccess == false && tries <= 20);
@@ -2898,12 +2967,12 @@ function turnover(player) {
         }
         
     }
-    if (plr.name == "trafficlord" && randNum(1,10) == 10 && Object.keys(p1.battledeck).length > 1) {
-        let card = randKey(p1.battledeck);
+    if (plr.name == "trafficlord" && randNum(1,10) == 10 && drawableKeys(p1).length > 1) {
+        let card = randKey(drawableDeck(p1));
         if (card) {
             let key = getKeyByValue(p1.battledeck,card);
             showEventText(`${card.formal} Disabled From Battle!`,"danger");
-            delete p1.battledeck[key];
+            exhaustCard(p1,key);
         } 
         
         
@@ -2988,7 +3057,7 @@ function turnover(player) {
                 zecard.atk += attr.s;
             }
             if (effect == "regeneration") {
-                zecard.hp += attr.s;
+                heal(zecard,attr.s,player);
             }
             if (effect == "poison") {
                 if (zecard.name == "rottenglob") {
@@ -3035,7 +3104,7 @@ function turnover(player) {
             }
         }
         if (zecard.name == "charger") {
-            zecard.hp += 10;
+            growHp(zecard,10);
             zecard.atk += 22;
         }
         if (zecard.name == "bank") {
@@ -3201,7 +3270,7 @@ function oppAttack() {
     return chosencard.manause;
 }
 function oppDraw() {
-    if (Object.keys(p2.inventory).length < 10 && Object.keys(p2.battledeck).length > 0) {
+    if (Object.keys(p2.inventory).length < 10 && drawableKeys(p2).length > 0) {
         drawCard("p2");
         if (tryAccess(p2,"aitype") == "super-buff" && p2.inventory[Object.keys(p2.inventory)[Object.keys(p2.inventory).length - 1]].type == "Healing" && randNum(1,3) == 1) {
             update();
@@ -3292,7 +3361,7 @@ function oppChoice(start) {
         }
         if (aimode == 1) {
             // 1, which is default, draws when there is a small inventory. if not, it will either attack or draw.
-            if (Object.keys(p2.inventory).length < 2 && Object.keys(p2.battledeck).length > 0) {
+            if (Object.keys(p2.inventory).length < 2 && drawableKeys(p2).length > 0) {
                 result = oppDraw();
                 choice -= 1;
             } else {
@@ -3300,7 +3369,7 @@ function oppChoice(start) {
                 if (feeling1 >= 2 && Object.keys(p2.inventory).length > 0) {
                     result = oppAttack();
                 } else {
-                    if (Object.keys(p2.battledeck).length > 0) {
+                    if (drawableKeys(p2).length > 0) {
                         result = oppDraw();
                     } else {
                         result = oppAttack();
@@ -3313,7 +3382,7 @@ function oppChoice(start) {
             let feeling1 = randNum(1,5);
             if (feeling1 <= 2) {
                 let feeling2 = randNum(1,3);
-                if (Object.keys(p2.inventory).length < 2 || feeling2 == 1 && Object.keys(p2.battledeck).length > 0) {
+                if (Object.keys(p2.inventory).length < 2 || feeling2 == 1 && drawableKeys(p2).length > 0) {
                     result = oppDraw();
                     choice -= 1;
                 } else {
@@ -3327,7 +3396,7 @@ function oppChoice(start) {
             if (feeling1 > 1) {
                 result = oppAttack();
             } else {
-                if (Object.keys(p2.battledeck).length > 0) {
+                if (drawableKeys(p2).length > 0) {
                     result = oppDraw();
                 } else {
                     oppAttack();
@@ -3338,7 +3407,7 @@ function oppChoice(start) {
         if (aimode == 4) {
             // STOCK UP
             let feeling1 = randNum(1,4);
-            if (feeling1 > 1 && Object.keys(p2.battledeck).length > 0) {
+            if (feeling1 > 1 && drawableKeys(p2).length > 0) {
                 result = oppDraw();
                 if (randNum(1,2) == 1) {
                     if (randNum(1,3) == 1) {
@@ -3589,7 +3658,7 @@ function damageCard(card,attacked,damage,stropp,strmain) {
             user.mana += 0.5;
             user.mana = Number(user.mana.toFixed(1));
             if (card.hp < 75+card.stat*5) {
-                card.hp += Math.round(card.stat*2.3); // 7
+                growHp(card,Math.round(card.stat*2.3)); // 7
             }
             if (user.health < user.maxhealth-25) {
                 user.health += card.stat; // 3
@@ -3609,12 +3678,12 @@ function damageCard(card,attacked,damage,stropp,strmain) {
             if (countCards(opponent.inventory,"bloodstainedspear") >= 1) {
                 countCards(opponent.inventory,"spearman",true).forEach((x) => {
                     let y = getFirstWithValue(objectToArray(opponent.inventory),"name","bloodstainedspear",true).stat;
-                    x.hp += y;
+                    growHp(x,y);
                     x.atk += y;
                 })
                 if (getFirstWithValue(objectToArray(opponent.inventory),"name","bloodstainedspear",true).level >= 1) {
                     countCards(opponent.inventory,"bloodstainedspear",true).forEach((x) => {
-                        x.hp += x.stat*3;
+                        growHp(x,x.stat*3);
                     drawCard(stropp,true,"wrath",["ignoreReload"]);
                     });
                 }
@@ -3626,9 +3695,11 @@ function damageCard(card,attacked,damage,stropp,strmain) {
             delete opponent.deck[attacked.source];
         }
         if (tryAccess(attacked.effects,"guarded") == false) {
-            console.log('del soon',attacked.invsource);
-            console.log(opponent.inventory[attacked.invsource]);
-            delete opponent.inventory[attacked.invsource];
+            // find the dead card by identity, not by its stored key (keys can go stale)
+            let deadKey = getKeyByValue(opponent.inventory,attacked);
+            if (deadKey != undefined) {
+                delete opponent.inventory[deadKey];
+            }
             if (currentmode == "Custom" && customtype == "flagship" && strmain == "p2") {
                 opponent.health = -100;
             }
@@ -4628,7 +4699,7 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                     if (!tryAccess(zechosen.effects,"poison")) { // you cannot heal poison, only bubblemancer can fix
                         if (card.name != "bubblemancer") {
                             console.log(Math.round(card.heal*healmult));
-                            zechosen.hp += Math.round(card.heal*healmult);
+                            heal(zechosen,card.heal*healmult,strmain);
                             let starter = strmain == "p1" ? "c" : "o";
                             let elem_id = starter+(objectToArray(user.inventory).indexOf(zechosen)+1);
                             indicators(getPosition(byId(elem_id)),`+${Math.round(card.heal*healmult)}`,"heal");
@@ -4643,7 +4714,7 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                         if (card.name == "bubblemancer") {
                             for (let i = 0; i < 3; i++) {
                                 let chosencard = randKey(user.inventory);
-                                chosencard.hp += Math.round(card.heal*healmult);
+                                heal(chosencard,card.heal*healmult,strmain);
                                 let starter = strmain == "p1" ? "c" : "o";
                                 let elem_id = starter+(objectToArray(user.inventory).indexOf(chosencard)+1);
                                 indicators(getPosition(byId(elem_id)),`+${Math.round(card.heal*healmult)}`,"heal");
@@ -5050,9 +5121,7 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                 if (card.name == "sentinel_nephew") {
                     showEventText("UNEMPLOYMENT ACTIVATED!","critical");
                     objectToArray(opponent.inventory).forEach((chosen) => {
-                        if (objectToArray(opponent.battledeck).includes(chosen.source)) {
-                            delete opponent.battledeck[chosen.source];
-                        }
+                        exhaustCard(opponent,chosen.source); // was comparing card objects to a key string, so it never removed anything
                     });
                 }
                 if (card.name == "sentinel_cheesedino") {
@@ -5088,7 +5157,7 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
         console.log("will exhaust");
         if (tryAccess(card,"exhaust")) {
             console.log(card,"exhausting");
-            delete user.battledeck[tryAccess(card,"source","")];
+            exhaustCard(user,tryAccess(card,"source",""));
         }
     }
     update();
@@ -5140,6 +5209,10 @@ function discard(player, index = null) {
         stropp = "p2";
         strmain = "p1";
         id = selectedCards[0];
+        if (id == undefined) {
+            showEventText("Select a card to discard first!","danger");
+            return false;
+        }
         index = Number(id.replace("c",""))-1;
     }
     let card = user.inventory[Object.keys(user.inventory)[index]];
@@ -6516,7 +6589,7 @@ togglecardmode.addEventListener('click',function() {
     }
 })
 drawbtn.addEventListener('click',function(){
-    if (p1.mana >= 3 && turn == 1 && reloading == false && Object.keys(p1.battledeck).length > 0) {
+    if (p1.mana >= 3 && turn == 1 && reloading == false && drawableKeys(p1).length > 0) {
         p1.mana -= 3;
         if (Object.keys(p1.relics).includes("lightningbean")) {
             p1.mana += 1;
