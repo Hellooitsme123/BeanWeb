@@ -2858,7 +2858,9 @@ function targetable(card,intention) {
  * @returns The first card in opponent's inventory starting from card startingInddex
  */
 function firstOpp(player,startingIndex=0) {
-    let cards = grid(player);
+    // Default attacks skip Action cards (Phase 4.7): they can only be hit deliberately
+    // (a selected target, or an enemy assassin/sniper). With no non-action cards left, the player is hit.
+    let cards = grid(player).filter((c) => c.type != "Action");
     if (cards.length > 0) {
         let chosen;
         // Exposure: a card that acted since its side's last turn started is targeted first (camouflage still wins)
@@ -3475,13 +3477,23 @@ const ENEMY_TARGETING = {
     sniper: "sniper", froster: "sniper",         // hit your highest-atk card
 };
 const TARGETING_LABEL = {assassin: "back", brute: "×2", sniper: "max atk"};
+// Action cards a deliberate enemy targeter goes for first: anything with a timer, or these high-impact ones
+const HIGH_IMPACT_ACTIONS = ["armageddon","ritual","drawback","deafeningscream","fishingrod","hollowcore","memory"];
+function isPriorityAction(card) {
+    return card.type == "Action" && (Object.hasOwn(card,"timer") || HIGH_IMPACT_ACTIONS.includes(card.name));
+}
 /**
  * The uids an attacking card will hit on `targetSide` (main target first), or ["Opp"] for the player.
  * Players' own cards always use the default rule.
  */
 function attackTargets(card,targetSide,userSide) {
     let rule = userSide == "p2" ? ENEMY_TARGETING[card.name] : undefined;
-    let pool = grid(targetSide).filter((c) => targetable(c,"Attack"));
+    // rules work over non-action cards; only deliberate targeters (assassin, sniper) may go for an action card
+    let pool = grid(targetSide).filter((c) => targetable(c,"Attack") && c.type != "Action");
+    if (rule == "assassin" || rule == "sniper") {
+        let priority = grid(targetSide).find((c) => targetable(c,"Attack") && isPriorityAction(c));
+        if (priority) return [priority.uid];
+    }
     if (!rule || pool.length == 0) {
         return [firstOpp(targetSide)];
     }
@@ -3498,7 +3510,11 @@ function attackTargets(card,targetSide,userSide) {
 function describeIntent(card) {
     if (card.type == "Attack" || card.type == "Spawn") {
         let targets = attackTargets(card,"p1","p2");
-        let names = targets.map((t) => t == "Opp" ? "you" : (p1.inventory[t]?.formal ?? "?")).join(" + ");
+        let names = targets.map((t) => {
+            if (t == "Opp") return "you";
+            let c = p1.inventory[t];
+            return c ? c.formal + (c.type == "Action" ? " [action]" : "") : "?";
+        }).join(" + ");
         let rule = ENEMY_TARGETING[card.name];
         let tag = rule ? ` (${TARGETING_LABEL[rule]})` : "";
         return {kind: "attack", text: `${card.atk}${tag} → ${names}`};
@@ -4402,7 +4418,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                             attackMult = 0.7;
                             showEventText("Super Cannon Shot!","critical");
                         } 
-                        let attackPool = grid(stropp);
+                        let attackPool = grid(stropp).filter((c) => c.type != "Action"); // splash isn't deliberate, so it skips action cards
                         if (selectOpp.length > 0) {
                             attackPool = getFirstCards(opponent.inventory,selectOpp,attackAmount,true);
                         }
@@ -4662,11 +4678,11 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                             stunAmount = 2; // G1: was 4
                             bashDamage = 30;
                         }
+                        let bashLine = grid(stropp).filter((c) => c.type != "Action"); // the bash skips action cards
                         for (let i = 0; i < 4; i++) {
-                            let card = cardAt(stropp,i);
+                            let card = bashLine[i];
                             if (card != undefined) {
                                 if (i < stunAmount) {
-                                    let substr = "Stunned";
                                     addEffect(card,"stunned",{s:1,t:1});
                                 }
                                     damageCard(juggernaut,card,bashDamage,stropp,strmain); // deal bash damage
@@ -4694,7 +4710,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                         let pierce = hasPhaser ? 10 : 2;
                         let damage = hasPhaser ? card.atk : Math.round(card.atk*0.2);
                         if (hasPhaser) showEventText("Pierce Shot!","phaser");
-                        let pierceTargets = grid(stropp).filter((c) => c != zeattacked);
+                        let pierceTargets = grid(stropp).filter((c) => c != zeattacked && c.type != "Action"); // pierce skips action cards
                         for (let i = 0; i < pierce; i++) {
                             if (hasPhaser) {
                                 damage -= user.relics.phasershot.attr; // decrease slower with relic
