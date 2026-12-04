@@ -2241,6 +2241,9 @@ function drawCard(player,specific = false,choice = null,otherargs = ["None"]) {
     if (Object.hasOwn(key,"heal")) {
         key.heal = Math.round(key.heal);
     }
+    if (table == "inventory" && key.name == "ash") {
+        applyAshWeakness(player,key);
+    }
     if (table == "inventory") {
         key.maxhp = Math.max(key.maxhp ?? 0, key.hp); // a clone keeps the original's max
         if (!key.base) { // a clone keeps the original's base and modifiers
@@ -2918,8 +2921,15 @@ function turnover(player) {
         opp = p1;
     }
     plr.mana = stepRound(plr.mana,0.1);
-    // Ash is discarded when its owner's turn ends
-    grid(player).filter((c) => c.name == "ash").forEach((c) => removeFromGrid(player,c));
+    // Ash weakens nearby cards each turn and is removed after 2 of its owner's turns
+    grid(player).filter((c) => c.name == "ash").forEach((ash) => {
+        ash.ashTurns = (ash.ashTurns ?? 0) + 1;
+        if (ash.ashTurns >= 2) {
+            removeFromGrid(player,ash);
+        } else {
+            applyAshWeakness(player,ash);
+        }
+    });
     // "turn" modifiers last until this side's next turnover
     grid(player).forEach((c) => clearStatMods(c,(m) => m.until == "turn"));
     if (plr == p1) {
@@ -3127,7 +3137,7 @@ function turnover(player) {
                 }
             }
             if (effect == "shock") {
-                zecard.hp -= 5*attr.s; // G3: was 15×s, and it also gave the victim ×1.2 atk per turn
+                zecard.hp -= 15*attr.s; // the victim's ×1.2 atk per turn is removed for now (BALANCE G3: still undecided)
             }
             if (effect == "frozen") {
                 zecard.hp -= Number(attr.s)*15;
@@ -3643,6 +3653,25 @@ function moveCard(player,card,toIndex) {
     cards.splice(Math.max(0,Math.min(toIndex,cards.length)),0,card);
     setGridOrder(player,cards);
     return true;
+}
+/**
+ * Ash gives Weakness I (-25% atk) to the cards next to it (left, right, above, below on the 4-wide grid);
+ * at L1 to every card on its grid. Doesn't stack: a weakened card just has its Weakness refreshed.
+ */
+function applyAshWeakness(player,ash) {
+    let cards = grid(player);
+    let pos = cards.indexOf(ash);
+    let targets = ash.level >= 1
+        ? cards.filter((c) => c != ash)
+        : [-1,1,-4,4].map((d) => cards[pos+d]).filter((c) => c != undefined && c != ash);
+    targets.forEach((c) => {
+        if (tryAccess(c.effects,"weakness")) {
+            c.effects.weakness.attr.t = Math.max(c.effects.weakness.attr.t,2);
+        } else {
+            addEffect(c,"weakness",{s:1,t:2});
+            addStatMod(c,"atk",{mult:0.75,until:"effect:weakness",source:"ash"});
+        }
+    });
 }
 /** Exposure ends when a side's turn starts. Cards moved last turn can act again too. */
 function clearExposure(player) {

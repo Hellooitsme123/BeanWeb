@@ -2629,11 +2629,18 @@ var cards = {
         hp: 10,
         discardable: false,
         desc:"A source of seemingly endless amounts of ash.",
+        advdesc: "Wastes a draw. Can't be targeted. Gives Weakness I (-25% atk) to the cards next to it, and disappears after 2 turns.",
         funnyname: "ASHTON HALL",
         type: "Object",
         img: "ash.png",
         sound: "burn.mp3",
         upgrades: {
+            1: {
+                name: "Smoked Lungs",
+                stats: [],
+                cost: 100,
+                desc: "Ash gives Weakness I to all cards in inventory, not just its neighbours.",
+            },
         },
         subtypes: ["fire","creation"],
     },
@@ -4101,7 +4108,12 @@ var effects = {
     brittle: {
         formal: "Brittle",
         name: "brittle",
-        desc: "Take 5X % extra damage.",
+        desc: "Take 25% extra damage per scale.",
+    },
+    weakness: {
+        formal: "Weakness",
+        name: "weakness",
+        desc: "Deals 25% less damage.",
     },
     bubbly: {
         formal: "Bubbly",

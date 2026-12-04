@@ -26,7 +26,7 @@ const RULES = `## How cards work (engine rules)
 | burning | −8×s hp per turn (Infernal Foil cards gain 14×s instead). Flame Bean relic reflects it. |
 | bleeding | −s% of current hp and −s/2 per turn; s drops by 2 each turn. |
 | poison | −s hp per turn; s drops by 2 each turn. Blocks healing. Rotten Glob is healed by poison instead. |
-| shock | −5×s hp per turn. |
+| shock | −15×s hp per turn. (The victim's old ×1.2 atk per turn is removed for now; undecided.) |
 | frozen | Can't be used. −15×s hp per turn and −5×s atk per turn while frozen. |
 | fear | +s cooldown and −10 atk per turn while afraid. |
 | stunned | Can't be used. Afterwards immune to stun for 1 turn. |
@@ -42,6 +42,7 @@ const RULES = `## How cards work (engine rules)
 | death | When it expires, the card is destroyed. |
 | marked | When it expires, the card and its neighbours are destroyed and its owner loses 100 hp. |
 | brittle | Takes +25% damage per scale from hits (2 turns). |
+| weakness | Deals 25% less damage (atk ×0.75) while it lasts. Given by Ash. |
 
 Every effect except bleeding and poison also loses 1 scale per turn (if above 1); effects end when their turns run out or scale hits 0. Stacking applications add to the existing scale/turns. Frozen also gives 1 turn of immunity afterwards.\n\n**Max health** gained during a battle (Robot, Drawback) is undone when the battle ends.
 `;
@@ -299,7 +300,8 @@ const M = {
 
   // ---------------- Object ----------------
   ash: [
-    `Can't be targeted, and is discarded at the end of its owner's turn — it only wastes a draw. Ash Core puts 2 in the enemy's battle deck.`,
+    `Wastes the draw. Can't be targeted. Each of its owner's turns it gives **Weakness I** (−25% atk, 2 turns, doesn't stack) to the cards next to it (left, right, above, below); **L1 Smoked Lungs**: to every card on its grid. Removed after 2 of its owner's turns.`,
+    `Ash Core puts 2 in the enemy's battle deck.`,
   ],
   stonewall: ['No code. An obstacle (just hp). Not obtainable.'],
   storm: [

@@ -16,7 +16,7 @@ After changing numbers, update each card's in-game description so it matches the
 |---|---|---|
 | G1 | **Stun/freeze/confuse immunity:** when one of these ends, the card is immune to the same effect for 1 turn. Multi-target cards stun at most 1–2 cards. | Sniper, Charger, Cannoneer, Juggernaut, Froster, Jester and Stop Sign can currently lock down a whole board permanently. |
 | G2 | **One decay rule for damage-over-time effects.** Poison, bleeding and burning decay only by their own rule (poison and bleed −5 per turn), *not* also the generic −1 scale per turn. | Small applications (bleed 5, poison 5) vanish almost immediately, which makes the Cheese Dino and Poison archetypes weak because of the formula, not the cards. |
-| G3 | **Fix shock:** remove the "atk ×1.2 per turn while shocked" (it makes the *victim* stronger) and lower damage from 15×s to **5×s per turn**. | Tesla Coil currently raises every enemy's attack, and Spirit Staff's shock does 150 damage per turn. |
+| G3 | **Shock:** keep the damage at **15×s per turn** (not reduced). Whether to keep the victim's "atk ×1.2 per turn while shocked" is still **undecided** (it's currently removed). Spirit Staff's shock uses its `shock` stat (not `stat`). | Tesla Coil raises every enemy's attack if the ×1.2 stays. |
 | G4 | **Implement brittle:** +25% damage taken per level, 2 turns. | Feebolum Bullets, Stop Sign L1 and Froster all reference it, but it does nothing. |
 | G5 | **All damage goes through `damageCard`, and all deaths through `killCard`** (PLAN.md Phase 3). | Direct hp damage skips block, on-kill effects and guarded revive. |
 | G6 | **Stacking buffs tagged by source.** The same source can't multiply itself (two Attack Potions on one card add, they don't multiply). | Prevents the ×1.5ⁿ and ×2ⁿ blowups listed below. |
@@ -83,20 +83,20 @@ After changing numbers, update each card's in-game description so it matches the
 - **Energy Capsule multiplier:** see Energy Capsule.
 - **L1 Super Charge:** triggers at **level ≥ 1** (not only exactly 1). Mana steal goes to the card's *owner*.
 
-### Solar Prism — ⚠️
-- 20 to a card plus 20 straight to the enemy player for **0 mana** is free face damage, and Dyson Sphere copies it.
-- Mana 0 → **0.5**. Player hit 20 → **10**. **Max 3 Prisms on the grid.**
-- **L1 🐛:** "uses 2 mana" isn't in the code. Implement it (the beam costs +1.5 mana), or remove the line.
+### Solar Prism — 🔧 (decided)
+- Keep **0 mana** and the **20** player hit.
+- **Max 3 Prisms on the grid** (Dyson Sphere stops spawning at 3).
+- L1 Solar Beam: implemented in 3.5a (50 to the player for 1.5 extra mana).
 
 ### Weakener — 🔻🔧
 - The sap is permanent and stacks (good), but −10 attack doesn't matter against 35–70 atk enemies.
 - `stat` 5 → **10** (−20 atk per use). Cap its own attack gain at **+40**.
 - Its fallback 30 direct damage to the player goes through mitigation (G5). L1 price 320 → **200**.
 
-### Robot — ⚠️
-- 60/60 for 1 mana is 60 damage per mana, and Factory makes them repeatedly. Lower to **40/40**.
-- The "+1 max health per robot per attack (first 5 turns)" effect is farmable. Make it **battle-only** (G7) or remove it.
-- **L1:** give it a name, e.g. "Upgraded Chassis."
+### Robot — 🔧 (decided)
+- Keep **60/60** for 1 mana.
+- **Max 3 Robots on the grid** (Factory stops spawning at 3).
+- Max-health gain is battle-only (G7, done).
 
 ### Ethereal Guardian — ⚠️
 - 50 atk for 1 mana is the best attack in the game, *and* it gives guarded when drawn. Make it a protector.
@@ -114,16 +114,14 @@ After changing numbers, update each card's in-game description so it matches the
 ### Cultist Swarm — 🚧
 - No code. **Implement:** hits 3 cards for 30 + 5 per cultist each. Mana 5 → **4**.
 
-### Reaper — ⚠️
-- A guaranteed kill on the highest-hp enemy card for 2 mana, every turn.
-- Cooldown 1 → **3**. **Only one death mark active at a time.** Death duration 2 → **3 turns**, which gives the opponent time to respond.
-- **L1:** instant kill goes through `killCard` (so guarded works). Price 500 → **300**.
+### Reaper — 🔧 (decided)
+- Keep **cooldown 1** and **death 2 turns**.
+- Only change: **one active death mark at a time** (no new mark while one of its marks is alive).
+- L1 instant kill goes through `killCard` (done in 3.5a). Keep its price.
 
-### Froster — ⚠️
-- 70 atk plus freezing the strongest enemy every turn.
-- atk 70 → **50**. Freeze 2 turns → **1 turn**, plus G1 immunity.
-- **Frosty Horn:** allow **one reset per turn**.
-- **L1:** keep the +10% vs frozen. It ties in with brittle (G4).
+### Froster — ✅ (decided)
+- Keep **atk 70** and **freeze 2 turns** (G1 immunity still applies after it ends).
+- **Frosty Horn:** one reset per turn (done in 3.5a).
 
 ### Ninja — 🔧🐛
 - Camouflage refreshes every attack, so it can never be targeted, which conflicts with the exposure rule.
@@ -143,9 +141,9 @@ After changing numbers, update each card's in-game description so it matches the
 - Shock only the **main target and its neighbors**. Keep the atk/7 spread damage.
 - **L1 🐛** has no ability. Implement: **+1 shock stack** or **+2 targets**.
 
-### Cannoneer — 🔧
-- A 2-turn stun plus splash. Stun → **1 turn** (G1).
-- **L1 Super Cannon:** 1/2 → **1/4** chance, and the splash hits **don't stun**.
+### Cannoneer — 🔧 (decided)
+- Keep the **1/2 Super Cannon** chance.
+- Splash hits **don't stun**; only the main target is stunned.
 
 ### Celestial Striker (enemy) — ⚠️
 - 4 ammo means 4 Comets per cooldown, and each Comet destroys 3 random cards. Ammo 4 → **1**. See Comet.
@@ -212,9 +210,9 @@ After changing numbers, update each card's in-game description so it matches the
 ### Supply Crate — ✅
 - Fine. It favors low-atk cards, which is a nice niche. Resolve the "not obtainable" vs loot-table conflict.
 
-### Attack Potion — ⚠️
-- ×1.5 for the battle, +1 ammo and guarded, all for **0 mana**.
-- Mana → **1**. **Remove the guarded part** (that's the Guardian's job). Multiple potions **add** to each other (G6).
+### Attack Potion — ✅ (decided)
+- Keep **0 mana** and the **guarded** part.
+- Only G6: multiple potions **add** instead of multiplying (done).
 
 ### Factory — 🔧
 - Fine once Robots are 40/40. **Max 3 Robots on the grid.** Give the L1 upgrade a name.
@@ -229,9 +227,9 @@ After changing numbers, update each card's in-game description so it matches the
 ### Dyson Sphere — ⚠️
 - **Max 3 Prisms** (see Solar Prism). Fear on the first enemy is fine. Name the L1 upgrade.
 
-### Transportation Bus — 🐛
-- Fix the selected-card bug (it uses the slot ID string and has an off-by-one index).
-- Once insertion exists, change it to: **move any card to any slot, +20 hp**.
+### Transportation Bus — 🔧 (decided: new effect)
+- New effect, **Evacuate:** return a selected card of yours to the **top of your draw pile at full health**. **Exhaust.**
+- Replaces "move to the back, +20 hp".
 
 ### Clone Box — 🐛⚠️
 - Fix the off-by-one (it clones the card *after* the one selected, and slot 1 can't be cloned).
@@ -250,8 +248,10 @@ After changing numbers, update each card's in-game description so it matches the
 
 ## Action (13)
 
-### Ash Core — ✅🔧
-- Clogging the enemy's draws is a great design. But see **Ash**: right now it also gives the enemy free 10-hp shields.
+### Ash — 🔧 (decided)
+- Drawing it wastes the draw.
+- On the grid it gives **Weakness I** (new effect: −25% atk) to adjacent cards (left, right, above, below); **at L1, to all your cards**.
+- **Untargetable.** **Removed after 2 turns.**
 
 ### Drawback (not obtainable) — 🔧
 - The max health gain is permanent, so it can be farmed. Make it **battle-only** (G7).
@@ -259,8 +259,8 @@ After changing numbers, update each card's in-game description so it matches the
 ### Armageddon — ✅
 - +16 mana for you, +6 for the enemy, −30 health each, for 4 mana: a good trade-off. Keep. It fits the Red Star theme.
 
-### Dark Ritual — 🔧
-- 3 Cultists for 18 health can kill you. **Can't drop you below 1 health**, or can't be used under 19 health.
+### Dark Ritual — 🔧 (decided)
+- **Can't be used below 50 health.**
 
 ### Hot Potato — ⚠️🐛
 - **🐛:** it ignores its `stat`. Read it.
@@ -279,9 +279,11 @@ After changing numbers, update each card's in-game description so it matches the
 ### Wooden Shield — 🔧
 - 65 block for 1 mana is good value. Fix the stat oddity (block = stat[0] + stat[1]). Make it **block = stat[0] = 60**, losing 15 per turn.
 
-### Deafening Scream — ⚠️
-- ×2 atk to all Cheese Dino cards on the grid *and* in the deck, and multiple Screams stack (×4, ×8).
-- **Once per battle.** Change ×2 to **+50%**. The code uses atk 50 but the description says 60: pick one.
+### Deafening Scream — 🔧 (decided)
+- **Repeatable.** 1st use: Cheese Dino cards get ×2 atk; each later use adds +25% more (×2.25, ×2.5, …).
+- Self-bleed on your Cheese Dino grows: 20 → 30 → 40 …
+- Applies to **grid cards only** (not also the battle deck).
+- Damage matches the description (60).
 
 ### Tetrafluoresce — 🚧
 - No code, and the design is very complex (4 branches). **Simplify** to: "Glowing for 3 turns: 10 damage to every enemy card each turn." Exhaust.
