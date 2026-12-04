@@ -1496,6 +1496,9 @@ function displayCard(elem,card) {
         tooltip.id = elem.id+"-tooltip";
         let zehtml = `<h3 style="font-size:22px;margin:0;">${card.formal} [${card.level}]</h3>`;
         // stats handler
+        if (card.exposed) {
+            zehtml += `<p style="font-size:13px;color:#c22;margin:0;"><b>EXPOSED</b>: targeted first until its side's next turn</p>`;
+        }
         zehtml += `<p style="font-size:14px;">HP: ${card.hp}${card.maxhp != undefined ? "/"+card.maxhp : ""}`;
         if (Object.hasOwn(card,"atk")) {
             zehtml += `&ensp; ATK: ${card.atk}`;
@@ -2451,6 +2454,7 @@ function update(reset = null) {
             return false;
         }
         displayCard(element,curcard);
+        element.classList.toggle("exposed",!!curcard.exposed);
         if (selectedCards.includes(id)) {
             byId(id+"-cardwrapper").style.border = "3px solid blue";
         } else {
@@ -2837,6 +2841,11 @@ function firstOpp(player,startingIndex=0) {
     let cards = grid(player);
     if (cards.length > 0) {
         let chosen;
+        // Exposure: a card that acted since its side's last turn started is targeted first (camouflage still wins)
+        let exposed = cards.slice(startingIndex).find((c) => c.exposed && targetable(c,"Attack"));
+        if (exposed) {
+            return exposed.uid;
+        }
         for (let i = startingIndex; i < cards.length; i++) {
             if (targetable(cards[i],"Attack")) {
                 chosen = cards[i].uid; // the card's inventory key
@@ -3278,6 +3287,7 @@ function playerTurn() {
     let prevturn = turn;
     if (prevturn == 2) {
         turn = 1;
+        clearExposure("p1"); // your turn starts: your cards are no longer exposed
         oppturndone = false;
         blockoppturn = true;
         blockturnover = true;
@@ -3579,6 +3589,7 @@ function oppTurn() {
     }
 
     turn = 2;
+    clearExposure("p2"); // enemy turn starts: their cards are no longer exposed
     update(true);
     oppChoice(true);
     
@@ -3686,6 +3697,10 @@ function moveCard(player,card,toIndex) {
     cards.splice(Math.max(0,Math.min(toIndex,cards.length)),0,card);
     setGridOrder(player,cards);
     return true;
+}
+/** Exposure ends when a side's turn starts. */
+function clearExposure(player) {
+    grid(player).forEach((c) => { delete c.exposed; });
 }
 function clearGrid(player) {
     Game[player].inventory = {};
@@ -5257,6 +5272,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                 }
             }
                 user.mana -= card.manause;
+                card.exposed = true; // Exposure (Phase 4.2): it acted, so it's the enemy's target until our next turn
                 // Spirit Staff on the other side: heals a random ally of theirs by stat whenever you use a card
                 grid(stropp).filter((c) => c.name == "spiritstaff").forEach((staff) => {
                     heal(randKey(opponent.inventory),staff.stat,stropp);
