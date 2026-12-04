@@ -174,8 +174,10 @@ var debouncetimer = 0;
 var debounceInterval = window.setInterval(countDebounce,10);
 var aimode = 1;
 var modetick = 0;
-var p1 = Game.p1;
-var p2 = Game.p2;
+// p1/p2 always point at the current Game.p1/Game.p2 (Game.p2 is replaced every battle, Game.p1 on restart),
+// so a timer or closure can't end up holding last battle's player object.
+Object.defineProperty(globalThis,"p1",{get: () => Game.p1, set: (v) => { Game.p1 = v; }, configurable: true});
+Object.defineProperty(globalThis,"p2",{get: () => Game.p2, set: (v) => { Game.p2 = v; }, configurable: true});
 var opptries = 0;
 var oppturndone = false;
 var blockoppturn = false;
@@ -2292,10 +2294,32 @@ function increaseModifier(type,mod,amount) {
         
     }
 }
+// While a card is being used, update() only syncs inventoryorder and the board is redrawn once at the end.
+var renderBatchDepth = 0;
+var renderPending = false;
+var renderPendingReset = null;
+function batchRender(fn) {
+    renderBatchDepth++;
+    try {
+        return fn();
+    } finally {
+        renderBatchDepth--;
+        if (renderBatchDepth == 0 && renderPending) {
+            renderPending = false;
+            update(renderPendingReset);
+            renderPendingReset = null;
+        }
+    }
+}
 function update(reset = null) {
     // handle inventoryorder
     p1.inventoryorder = Object.keys(p1.inventory);
     p2.inventoryorder = Object.keys(p2.inventory);
+    if (renderBatchDepth > 0) {
+        renderPending = true;
+        renderPendingReset = renderPendingReset ?? reset;
+        return;
+    }
     // handle consumable order
     let entries = Object.entries(p1.items);
     let filteredEntries = entries.filter((x) => {
@@ -2418,15 +2442,11 @@ function update(reset = null) {
             return false;
         }
         //console.log(id,index,curcard);
-        if (curcard.hp <= 0 && id.includes("c")) {
-            delete p1.inventory[Object.keys(Game.p1.inventory)[index]];
+        if (curcard.hp <= 0) {
+            // cards that died outside an attack (burning, bleeding, decay...) go through the same death path
+            killCard(curcard,id.includes("c") ? "p1" : "p2");
             update();
             return false;
-        }
-        if (curcard.hp <= 0 && id.includes("o")) {
-            delete p2.inventory[Object.keys(Game.p2.inventory)[index]];
-            update();
-            return false; 
         }
         displayCard(element,curcard);
         if (selectedCards.includes(id)) {
@@ -3161,7 +3181,7 @@ function turnover(player) {
             for (let i =0; i < 3; i++) {
                 let zecard2 = randKey(plr.inventory);
                 if (zecard2 != undefined) {
-                    zecard2.health = 0;
+                    zecard2.hp = 0; // was .health, which cards don't have, so the blast never destroyed anything
                 } else {
                     plr.health -= 20;
                 }
@@ -3173,7 +3193,7 @@ function turnover(player) {
             for (let i =0; i < 3; i++) {
                 let zecard2 = randKey(plr.inventory);
                 if (zecard2 != undefined) {
-                    zecard2.health = 0;
+                    zecard2.hp = 0; // was .health, which cards don't have, so the blast never destroyed anything
                 } else {
                     plr.health -= 20;
                 }
@@ -3575,8 +3595,77 @@ function oppTurn() {
  * @param {*} stropp 
  * @param {*} strmain 
  */
-function killCard(card,stropp,strmain) {
-
+/**
+ * The only place a grid card dies. Handles the guarded revive, Diamond Foil's 1/4 chance to lose
+ * the card from the deck, and the flagship custom mode. Attacker-specific on-kill effects
+ * (Soul Keeper, Bloodstained Spear) stay in damageCard because they need the attacking card.
+ * @param {"p1" | "p2"} owner whose card died
+ * @returns {Boolean} true if the card was removed, false if it was revived
+ */
+function killCard(card,owner) {
+    let plr = Game[owner];
+    if (card.cardmods?.includes("diamondfoil") && randNum(1,4) == 4) {
+        // diamond foil cards have 1/4 chance of getting deleted after dying
+        delete plr.deck[card.source];
+    }
+    if (tryAccess(card.effects,"guarded") != false) {
+        delete card.effects["guarded"];
+        card.hp = 30;
+        return false;
+    }
+    let key = getKeyByValue(plr.inventory,card);
+    if (key != undefined) {
+        delete plr.inventory[key];
+    }
+    if (currentmode == "Custom" && customtype == "flagship" && owner == "p1") {
+        plr.health = -100;
+    }
+    return true;
+}
+/**
+ * Attacker's strength, then defender's block and defense. Shared by card hits (damageCard) and direct hits on a player.
+ * Uses up block and the defense charge as a side effect.
+ * @returns {Number} damage left after mitigation
+ */
+function applyMitigation(user,opponent,damage) {
+    if (arrHas(Object.keys(user.effects),"strength")) {
+        let key = arrFirst(Object.keys(user.effects),"strength");
+        let effect = user.effects[key].attr;
+        let mult = effect.multiplier;
+        damage *= (100+mult)/100;
+        damage = Math.round(damage);
+    }
+    if (arrHas(Object.keys(opponent.effects),"block")) {
+        let key = arrFirst(Object.keys(opponent.effects),"block");
+        let effect = opponent.effects[key].attr;
+        let block = effect.block;
+        let damage_diff = damage;
+        effect.block -= damage;
+        damage -= block;
+        if (damage <= 0) {
+            damage = 0;
+        }
+        damage_diff -= damage;
+        showEventText(`${damage_diff} damage blocked!`,"block");
+        if (effect.block <= 0) {
+            delete opponent.effects[key];
+        }
+    }
+    if (arrHas(Object.keys(opponent.effects),"defense")) {
+        let key = arrFirst(Object.keys(opponent.effects),"defense");
+        let effect = opponent.effects[key].attr;
+        let mult = effect.multiplier;
+        let defended = effect.defended;
+        if (!defended) {
+            effect.defended = true;
+            damage = 0;
+            showEventText("ATTACK DEFENDED!","block");
+        } else {
+            damage *= (100-mult)/100;
+            damage = Math.round(damage);
+        }
+    }
+    return damage;
 }
 /**
  * 
@@ -3628,43 +3717,7 @@ function damageCard(card,attacked,damage,stropp,strmain) {
     }
     console.log(user.effects);
     // PLAYER EFFECT INTERVENTION
-    if (arrHas(Object.keys(user.effects),"strength")) {
-        let key = arrFirst(Object.keys(user.effects),"strength");
-        let effect = user.effects[key].attr;
-        let mult = effect.multiplier;
-        damage *= (100+mult)/100;
-        damage = Math.round(damage);
-    }
-    if (arrHas(Object.keys(opponent.effects),"block")) {
-        let key = arrFirst(Object.keys(opponent.effects),"block");
-        let effect = opponent.effects[key].attr;
-        let block = effect.block;
-        let damage_diff = damage;
-        effect.block -= damage;
-        damage -= block;
-        if (damage <= 0) {
-            damage = 0;
-        }
-        damage_diff -= damage;
-        showEventText(`${damage_diff} damage blocked!`,"block");
-        if (effect.block <= 0) {
-            delete opponent.effects[key];
-        }
-    }
-    if (arrHas(Object.keys(opponent.effects),"defense")) {
-        let key = arrFirst(Object.keys(opponent.effects),"defense");
-        let effect = opponent.effects[key].attr;
-        let mult = effect.multiplier;
-        let defended = effect.defended;
-        if (!defended) {
-            effect.defended = true;
-            damage = 0;
-            showEventText("ATTACK DEFENDED!","block");
-        } else {
-            damage *= (100-mult)/100;
-            damage = Math.round(damage);
-        }
-    }
+    damage = applyMitigation(user,opponent,damage);
     // CARD INTERVENTIONS
     if (arrHas(Object.keys(opponent.inventory),"beartrap")) {
         let positions = [-1,1,-4,4]; // behind, front, up, down
@@ -3730,23 +3783,7 @@ function damageCard(card,attacked,damage,stropp,strmain) {
                 
             } 
         }
-        if (attacked.cardmods.includes("diamondfoil") && randNum(1,4) == 4){
-            // diamond foil cards have 1/4 chance of getting deleted after dying
-            delete opponent.deck[attacked.source];
-        }
-        if (tryAccess(attacked.effects,"guarded") == false) {
-            // find the dead card by identity, not by its stored key (keys can go stale)
-            let deadKey = getKeyByValue(opponent.inventory,attacked);
-            if (deadKey != undefined) {
-                delete opponent.inventory[deadKey];
-            }
-            if (currentmode == "Custom" && customtype == "flagship" && strmain == "p2") {
-                opponent.health = -100;
-            }
-        } else {
-            delete attacked.effects["guarded"]
-            attacked.hp = 30;
-        }
+        killCard(attacked,stropp);
     } else if (attacked.hp > 0) {
         if (user == p1 && Object.hasOwn(p1.relics,"morningglory") && turns == 0) {
             p1.health -= 15;
@@ -3850,7 +3887,11 @@ function idsToCard(pool,ids) {
  * @var findex - the index of the selected card
  * @returns 
  */
-function useCard(element = null,opp = null,index = null,select = null,selectp) {
+/** Uses a card. One board redraw at the end, however many hits the card causes. */
+function useCard(...args) {
+    return batchRender(() => useCardNow(...args));
+}
+function useCardNow(element = null,opp = null,index = null,select = null,selectp) {
     let id;
     let fid;
     let findex; // first index, the index of the first selected card (if given, defaults to card 1)
@@ -4091,45 +4132,8 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                     } else {
                         playAudio("sounds/sword.mp3");
                     }
-                    let damage = card.atk+extraatk;
-                    if (arrHas(Object.keys(user.effects),"strength")) {
-                        let key = arrFirst(Object.keys(user.effects),"strength");
-                        let effect = user.effects[key].attr;
-                        let mult = effect.multiplier;
-                        damage *= (100+mult)/100;
-                        damage = Math.round(damage);
-                    }
-                    if (arrHas(Object.keys(opponent.effects),"block")) {
-                        let key = arrFirst(Object.keys(opponent.effects),"block");
-                        let effect = opponent.effects[key].attr;
-                        let block = effect.block;
-                        let damage_diff = damage;
-                        effect.block -= damage;
-                        damage -= block;
-                        if (damage <= 0) {
-                            damage = 0;
-                        }
-                        damage_diff -= damage;
-                        showEventText(`${damage_diff} damage blocked!`,"block");
-                        if (effect.block <= 0) {
-                            delete opponent.effects[key];
-                        }
-                    }
-                    if (arrHas(Object.keys(opponent.effects),"defense")) {
-                        let key = arrFirst(Object.keys(opponent.effects),"defense");
-                        let effect = opponent.effects[key].attr;
-                        let mult = effect.multiplier;
-                        let defended = effect.defended;
-                        if (!defended) {
-                            effect.defended = true;
-                            damage = 0;
-                            showEventText("ATTACK DEFENDED!","block");
-                        } else {
-                            damage *= (100-mult)/100;
-                            damage = Math.round(damage);
-                        }
-                    }
-                    opponent.health -= card.atk+extraatk;
+                    let damage = applyMitigation(user,opponent,card.atk+extraatk);
+                    opponent.health -= damage; // used to subtract the raw atk, ignoring block/defense it had just used up
                 } else {
                     // PRE DAMAGE EFFECTS
                     // get the attacked card
@@ -4507,7 +4511,7 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                         for (let i = 0; i < Object.keys(opponent.inventory).length; i++) { // delete opponent card if dead
                             let card = opponent.inventory[Object.keys(opponent.inventory)[i]];
                             if (card.hp <= 0 && card != zeattacked) {
-                                delete opponent.inventory[Object.keys(opponent.inventory)[i]];
+                                killCard(card,stropp);
                             }
                         }
                     }
@@ -4564,7 +4568,7 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                         for (let i = 0; i < Object.keys(opponent.inventory).length; i++) {
                             let card = opponent.inventory[Object.keys(opponent.inventory)[i]];
                             if (card.hp <= 0 && card != zeattacked) {
-                                delete opponent.inventory[Object.keys(opponent.inventory)[i]];
+                                killCard(card,stropp);
                             }
                         }
                     }

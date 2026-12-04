@@ -98,10 +98,12 @@ Goal: cards never lose track of their base stats; healing is capped at max HP; b
 
 ## Phase 3 — Combat correctness
 
-- [ ] **R-9: one damage path.** Every source of damage goes through `damageCard` (or a shared `applyDamage` core): the direct-attack "Opp" branch (`~4162`), the duplicated strength/block math (`~4124-4161`), Double Strike, Mammoth Tusk, and `turnover`'s effect damage (`~3093-3145`).
-- [ ] **R-4: one death path.** Fill in `killCard()` as the only place cards die (guarded revive, on-kill effects, relic triggers, indicator, removal). `damageCard` calls it. `update()` stops deleting cards and only renders.
-- [ ] Batch rendering: a chain of hits (e.g. stopsign) shouldn't rebuild the whole DOM once per hit. Render once at the end of `useCard`.
-- [ ] **R-6:** stop capturing `p1`/`p2` aliases at the top level. Use `Game.p1`/`Game.p2`, or getters.
+- [x] **R-9: one damage path.** Every source of damage goes through `damageCard` (or a shared `applyDamage` core): the direct-attack "Opp" branch (`~4162`), the duplicated strength/block math (`~4124-4161`), Double Strike, Mammoth Tusk, and `turnover`'s effect damage (`~3093-3145`).
+- [x] **R-4: one death path.** Fill in `killCard()` as the only place cards die (guarded revive, on-kill effects, relic triggers, indicator, removal). `damageCard` calls it. `update()` stops deleting cards and only renders.
+- [x] Batch rendering: a chain of hits (e.g. stopsign) shouldn't rebuild the whole DOM once per hit. Render once at the end of `useCard`.
+- [x] **R-6:** stop capturing `p1`/`p2` aliases at the top level. Use `Game.p1`/`Game.p2`, or getters.
+
+**Phase 3 notes:** `applyMitigation(user, opponent, damage)` is the one strength/block/defense step, used by `damageCard` and by direct hits on a player (which used to burn block/defense and then subtract the *raw* atk anyway). `killCard(card, owner)` is the only death path (guarded revive, Diamond Foil, flagship); `update()` sends cards that died outside an attack through it too, so burn/bleed deaths now respect guarded and Diamond Foil. Attacker-specific on-kill effects stay in `damageCard`. Damage-over-time effects still subtract hp directly (they ignore block by design for now). Scripted destroys (death/marked effects, Hot Potato, Comet) still remove cards directly. `useCard` runs inside `batchRender()`: inner `update()` calls only sync `inventoryorder`, and the board redraws once at the end. `p1`/`p2` are now accessors for `Game.p1`/`Game.p2`. Also fixed: Hot Potato and Comet set `.health = 0` on cards (cards use `hp`), so their blasts never destroyed anything.
 
 ## Phase 4 — Gameplay changes (design)
 
