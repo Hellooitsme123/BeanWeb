@@ -3439,11 +3439,8 @@ function showIntent(element,card,acting) {
         let intent = describeIntent(card);
         badge.classList.add("intent-"+intent.kind);
         badge.textContent = (intent.kind == "attack" ? "⚔ " : intent.kind == "heal" ? "✚ " : "★ ") + intent.text;
-    } else if (card.coolleft > 0) {
-        badge.classList.add("intent-idle");
-        badge.textContent = `⏳ ${card.coolleft}`;
-    } else if (card.type == "Object") {
-        return;
+    } else if (card.coolleft > 0 || card.type == "Object") {
+        return; // cooldown already has the game's hourglass label; objects never act
     } else {
         badge.classList.add("intent-idle");
         badge.textContent = "idle";

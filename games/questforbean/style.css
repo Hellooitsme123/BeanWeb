@@ -432,10 +432,10 @@ background: #555;
     grid-auto-rows: 164px; /* fixed row height */
     gap: 3px 3px;
     overflow-y: scroll;
-    max-height: 328px; /* or whatever scroll height you want */
-    padding: 1px;
+    max-height: 350px; /* 2 rows + room above the first row */
+    padding: 22px 1px 1px 1px; /* top: room for intent badges and timer labels, which sit above each card (overflow would clip them) */
     border: 1px solid #555;
-    height: 328px;
+    height: 350px;
     width: 552px;
 }
 .card {
