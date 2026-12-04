@@ -3457,12 +3457,42 @@ function showIntent(element,card,acting) {
     }
     element.appendChild(badge);
 }
+// -- ENEMY TARGETING VARIETY (Phase 4.5) --
+// Only when an enemy uses these cards. Everything else uses the default (front card, or an exposed one first).
+// Special targeters follow their own rule and ignore exposure.
+const ENEMY_TARGETING = {
+    ninja: "assassin", jester: "assassin",       // hit your last card
+    juggernaut: "brute", cannoneer: "brute",     // hit your first 2 cards
+    sniper: "sniper", froster: "sniper",         // hit your highest-atk card
+};
+const TARGETING_LABEL = {assassin: "back", brute: "×2", sniper: "max atk"};
+/**
+ * The uids an attacking card will hit on `targetSide` (main target first), or ["Opp"] for the player.
+ * Players' own cards always use the default rule.
+ */
+function attackTargets(card,targetSide,userSide) {
+    let rule = userSide == "p2" ? ENEMY_TARGETING[card.name] : undefined;
+    let pool = grid(targetSide).filter((c) => targetable(c,"Attack"));
+    if (!rule || pool.length == 0) {
+        return [firstOpp(targetSide)];
+    }
+    if (rule == "assassin") return [pool[pool.length-1].uid];
+    if (rule == "brute") return pool.slice(0,2).map((c) => c.uid);
+    if (rule == "sniper") {
+        let withAtk = pool.filter((c) => Object.hasOwn(c,"atk"));
+        let best = (withAtk.length ? withAtk : pool).reduce((a,b) => ((b.atk ?? 0) > (a.atk ?? 0) ? b : a));
+        return [best.uid];
+    }
+    return [firstOpp(targetSide)];
+}
 /** What a planned card will do, for its intent badge. */
 function describeIntent(card) {
     if (card.type == "Attack" || card.type == "Spawn") {
-        let target = firstOpp("p1");
-        let name = target == "Opp" ? "you" : (p1.inventory[target]?.formal ?? "?");
-        return {kind: "attack", text: `${card.atk} → ${name}`};
+        let targets = attackTargets(card,"p1","p2");
+        let names = targets.map((t) => t == "Opp" ? "you" : (p1.inventory[t]?.formal ?? "?")).join(" + ");
+        let rule = ENEMY_TARGETING[card.name];
+        let tag = rule ? ` (${TARGETING_LABEL[rule]})` : "";
+        return {kind: "attack", text: `${card.atk}${tag} → ${names}`};
     }
     if (card.type == "Healing") return {kind: "heal", text: `heal ${card.heal ?? ""}`.trim()};
     return {kind: "ability", text: "ability"};
@@ -4158,7 +4188,8 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                 }
             }
             if (card.type == "Attack") {
-                let attacked = firstOpp(stropp);
+                let targetUids = attackTargets(card,stropp,strmain);
+                let attacked = targetUids[0];
                 let extraatk = 0;
                 if (user.mods.some(str => str.includes("RedStarMedallion"))) {
                     // deal extra damage with redstarmedallion, equivalent to scale*healthdiff/10
@@ -4441,6 +4472,11 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     predamagehp = zeattacked.hp;
                     preeffects = zeattacked.effects;
                     if (!differentAttack) damageCard(card,zeattacked,card.atk+extraatk,stropp,strmain);
+                    // Brute targeting: the second card in line takes a full hit too
+                    if (!differentAttack && targetUids.length > 1 && selectOpp.length == 0) {
+                        let second = opponent.inventory[targetUids[1]];
+                        if (second && second != zeattacked) damageCard(card,second,card.atk+extraatk,stropp,strmain);
+                    }
                     //zeattacked.hp -= card.atk+extraatk;
                     if (Object.hasOwn(zeattacked.effects,"bubbly")) {
                         // heal for x% of the damage taken based off of bubbly effect scale 
