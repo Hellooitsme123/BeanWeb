@@ -2143,23 +2143,19 @@ function drawCard(player,specific = false,choice = null,otherargs = ["None"]) {
         } while (i2 <1000 && Object.hasOwn(Game[player][table],key.name+i2));
         
         if (Object.hasOwn(Game[player][table],key.name+i2) == false) {
-            Game[player][table][key.name+i2] = key;
-            Game[player].inventoryorder.push(key.name+i2);
-            if (table == "deck" || table == "battledeck") {
+            if (table == "inventory") {
+                insertIntoGrid(player,key.name+i2,key);
+            } else {
+                Game[player][table][key.name+i2] = key;
                 Game[player][table][key.name+i2].source = key.name+i2;
             }
-            if (table == "inventory") {
-                Game[player][table][key.name+i2].invsource = key.name+i2;
-            }
-            
         }
     } else {
-        Game[player][table][key.name] = key;
-        if (table == "deck" || table == "battledeck") {
-            Game[player][table][key.name].source = key.name;
-        }
         if (table == "inventory") {
-            Game[player][table][key.name].invsource = key.name;
+            insertIntoGrid(player,key.name,key);
+        } else {
+            Game[player][table][key.name] = key;
+            Game[player][table][key.name].source = key.name;
         }
     }
     if (otherargs.includes("addToDeck") || otherargs.includes("ignoreReload")) {
@@ -2623,8 +2619,8 @@ function update(reset = null) {
     }
 }
 function resetBattleUI(){
-    p1.inventory = {};
-    p2.inventory = {};
+    clearGrid("p1");
+    clearGrid("p2");
     update(true);
 }
 function startBattle(enemy) {
@@ -2906,9 +2902,7 @@ function turnover(player) {
     }
     plr.mana = stepRound(plr.mana,0.1);
     // Ash is discarded when its owner's turn ends
-    Object.keys(plr.inventory).forEach((k) => {
-        if (plr.inventory[k].name == "ash") delete plr.inventory[k];
-    });
+    grid(player).filter((c) => c.name == "ash").forEach((c) => removeFromGrid(player,c));
     // "turn" modifiers last until this side's next turnover
     objectToArray(plr.inventory).forEach((c) => clearStatMods(c,(m) => m.until == "turn"));
     if (plr == p1) {
@@ -3158,19 +3152,16 @@ function turnover(player) {
             
             if (attr.t <= 1 || attr.s <= 0) {
                 if (effect == "death") {
-                    delete plr.inventory[Object.keys(plr.inventory)[i]];
+                    removeFromGrid(player,zecard);
                     continue;
                 }
                 if (effect == "marked") {
-                    delete plr.inventory[Object.keys(plr.inventory)[i]];
+                    // the marked card and the cards directly in front of and behind it are destroyed
+                    // (it used to remove the card two places in front instead of the one in front)
+                    let pos = indexOfCard(player,zecard);
+                    let blast = [cardAt(player,pos-1),zecard,cardAt(player,pos+1)].filter((c) => c != undefined);
+                    blast.forEach((c) => removeFromGrid(player,c));
                     plr.health -= 100;
-                    if (Object.keys(plr.inventory)[i]) {
-                        delete plr.inventory[Object.keys(plr.inventory)[i]];
-                    }
-                    if (Object.keys(plr.inventory)[i-2]) {
-                        delete plr.inventory[Object.keys(plr.inventory)[i-2]];
-                    }
-                    
                     continue;
                 }
                 delete zecard.effects[effect];
@@ -3207,7 +3198,7 @@ function turnover(player) {
         }
         if (zecard.name == "hotpotato" && zecard.timer == 0) {
             plr.health -= zecard.stat ?? 50; // reads its stat now (was hard-coded 50)
-            delete plr.inventory[Object.keys(plr.inventory)[i]];
+            removeFromGrid(player,zecard);
             
             for (let i =0; i < 3; i++) {
                 let zecard2 = randKey(plr.inventory);
@@ -3220,7 +3211,7 @@ function turnover(player) {
         }
         if (zecard.name == "comet" && zecard.timer == 0) {
             plr.health -= zecard.atk;
-            delete plr.inventory[Object.keys(plr.inventory)[i]];
+            removeFromGrid(player,zecard);
             for (let i =0; i < 3; i++) {
                 let zecard2 = randKey(plr.inventory);
                 if (zecard2 != undefined) {
@@ -3626,6 +3617,68 @@ function oppTurn() {
  * @param {*} stropp 
  * @param {*} strmain 
  */
+// -- GRID ORDER --
+// A side's grid is an ordered line of cards, front (index 0, the one that gets attacked) to back.
+// Use these helpers for anything that depends on position; don't index Object.keys(inventory) directly.
+// (Storage is still the inventory object, whose key order IS the line. The plan is to move storage to
+// Game[player].order = [uid, ...] once all order-dependent code goes through here.)
+/** The cards on a side's grid, front to back. */
+function grid(player) {
+    return objectToArray(Game[player].inventory);
+}
+/** The card at position i (0 = front), or undefined. */
+function cardAt(player,i) {
+    return grid(player)[i];
+}
+/** A card's position on its grid (0 = front), or -1. */
+function indexOfCard(player,card) {
+    return grid(player).indexOf(card);
+}
+/** Rebuilds the grid in the given order (cards not on the grid are ignored). */
+function setGridOrder(player,cards) {
+    let plr = Game[player];
+    let reordered = {};
+    cards.forEach((c) => {
+        let k = getKeyByValue(plr.inventory,c);
+        if (k != undefined) reordered[k] = c;
+    });
+    plr.inventory = reordered;
+    plr.inventoryorder = Object.keys(reordered);
+}
+/** Takes a card off the grid (later cards shift forward). Not a death: use killCard for that. */
+function removeFromGrid(player,card) {
+    let plr = Game[player];
+    let key = getKeyByValue(plr.inventory,card);
+    if (key == undefined) return false;
+    delete plr.inventory[key];
+    plr.inventoryorder = Object.keys(plr.inventory);
+    return true;
+}
+/** Puts a card on the grid under key, at position index (default: the back). */
+function insertIntoGrid(player,key,card,index = null) {
+    let plr = Game[player];
+    plr.inventory[key] = card;
+    if (index != null) {
+        let cards = grid(player).filter((c) => c != card);
+        cards.splice(Math.max(0,Math.min(index,cards.length)),0,card);
+        setGridOrder(player,cards);
+    }
+    plr.inventoryorder = Object.keys(plr.inventory);
+}
+/** Moves a card to position toIndex, shifting the cards in between. */
+function moveCard(player,card,toIndex) {
+    let cards = grid(player);
+    let from = cards.indexOf(card);
+    if (from < 0) return false;
+    cards.splice(from,1);
+    cards.splice(Math.max(0,Math.min(toIndex,cards.length)),0,card);
+    setGridOrder(player,cards);
+    return true;
+}
+function clearGrid(player) {
+    Game[player].inventory = {};
+    Game[player].inventoryorder = [];
+}
 /**
  * The only place a grid card dies. Handles the guarded revive, Diamond Foil's 1/4 chance to lose
  * the card from the deck, and the flagship custom mode. Attacker-specific on-kill effects
@@ -3644,10 +3697,7 @@ function killCard(card,owner) {
         card.hp = 30;
         return false;
     }
-    let key = getKeyByValue(plr.inventory,card);
-    if (key != undefined) {
-        delete plr.inventory[key];
-    }
+    removeFromGrid(owner,card);
     if (currentmode == "Custom" && customtype == "flagship" && owner == "p1") {
         plr.health = -100;
     }
@@ -4207,16 +4257,12 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     if (card.name == "deadstep") {
                         let steps = 0;
                         differentAttack = true;
-                        if (arrHas(user.inventoryorder,"sentinel_cheesedino")) {
-                            let i1 = user.inventoryorder.indexOf(arrFirst(user.inventoryorder,"sentinel_cheesedino"));
-                            user.inventoryorder.move(i1,i1+card.stat[0]);
-                            let i2 = user.inventoryorder.indexOf(arrFirst(user.inventoryorder,"sentinel_cheesedino"));
-                            steps = i2-i1;
-                            let newInv = {};
-                            user.inventoryorder.forEach((chosen) => {
-                                newInv[chosen] = user.inventory[chosen];
-                            });
-                            user.inventory = newInv;
+                        let dino = grid(strmain).find((c) => c.name == "sentinel_cheesedino");
+                        if (dino) {
+                            // step back up to stat[0] places (fewer if it reaches the back)
+                            let i1 = indexOfCard(strmain,dino);
+                            moveCard(strmain,dino,i1+card.stat[0]);
+                            steps = indexOfCard(strmain,dino)-i1;
                         }
                         for (let i =0; i < steps; i++) {
                             let firstopp = firstOpp(stropp);
@@ -4830,7 +4876,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                 } else {
                     card.uses -= 1;
                     if (card.uses <= 0) {
-                        delete user.inventory[Object.keys(user.inventory)[index]];
+                        removeFromGrid(strmain,card);
                         
                     }
                 }
@@ -4858,7 +4904,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                         gain = 3;
                     }
                     chosen.ammo += gain;
-                    delete user.inventory[Object.keys(user.inventory)[index]];
+                    removeFromGrid(strmain,card);
                 }
                 if (card.name == "atkpotion") {
                     let chosen;
@@ -4885,7 +4931,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                         addEffect(chosen,"guarded",{s:1,t:3});
                     }
                     chosen.ammo += 1;
-                    delete user.inventory[Object.keys(user.inventory)[index]];
+                    removeFromGrid(strmain,card);
                 }
                 if (card.name == "factory") {
                     drawCard(strmain,true,"robot",["ignoreReload"]);
@@ -4954,7 +5000,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     // With no selection there's a 10% chance of an Oblivion instead.
                     let toClone = null;
                     if (selectMain.length > 0) {
-                        toClone = user.inventory[user.inventoryorder[Number(selectMain[0].replace(/[co]/,""))-1]];
+                        toClone = cardAt(strmain,Number(selectMain[0].replace(/[co]/,""))-1);
                     } else if (randNum(1,10) != 1) {
                         toClone = objectToArray(user.inventory).find((c) => c != card && c.type != "Sentinel");
                     }
@@ -4976,28 +5022,11 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     if (selectMain.length > 0) {
                         selectedindex = Number(selectMain[0].replace(/[co]/,""))-1;
                     }
-                    let card1 = user.inventory[user.inventoryorder[selectedindex]];
-                    if (card1) card1.hp += 20;
-                    let newobj = {};
-                    // recreate inventory, with the card
-                    let newInvOrder = structuredClone(user.inventoryorder);
-                    newInvOrder.splice(selectedindex,1);
-                    newInvOrder.push(user.inventoryorder[selectedindex]);
-                    console.log(newInvOrder);
-                    for (let i =0; i < user.inventoryorder.length; i++) {
-                        // add key to object using NEWINVORDER
-                        newobj[newInvOrder[i]] = user.inventory[newInvOrder[i]];
-                        console.log(newobj);
+                    let card1 = cardAt(strmain,selectedindex);
+                    if (card1) {
+                        card1.hp += 20;
+                        moveCard(strmain,card1,grid(strmain).length-1); // to the back of the line
                     }
-                    console.log(newobj);
-                    /*Object.defineProperty(newobj,Object.keys(user.inventory)[Object.keys(user.inventory).length-1],Object.getOwnPropertyDescriptor(user.inventory,Object.keys(user.inventory)[Object.keys(user.inventory).length-1]));
-                    Object.keys(user.inventory).forEach(function(key,index) {
-                        if (index != Object.keys(user.inventory).length-1 && index != 0) {
-                            Object.defineProperty(newobj,key,Object.getOwnPropertyDescriptor(user.inventory,key));
-                        }
-                    });
-                    Object.defineProperty(newobj,Object.keys(user.inventory)[0],Object.getOwnPropertyDescriptor(user.inventory,Object.keys(user.inventory)[0]));*/
-                    user.inventory = newobj;
                     
                     card.ammo -= 1;
                     if (card.ammo <= 0) {
@@ -5012,7 +5041,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                         let starter = strmain == "p1" ? "c" : "o";
                         let elem_id = starter+(objectToArray(user.inventory).indexOf(card)+1);
                         indicators(getPosition(byId(elem_id)),`+${Math.round(card.storedmana)}`,"mana");
-                        delete user.inventory[Object.keys(user.inventory)[index]];
+                        removeFromGrid(strmain,card);
                     }
                     
                 }
@@ -5042,7 +5071,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     for (let i =0; i<card.cultist_spawns;i++) {
                         drawCard(strmain,true,"cultist",["ignoreReload"]);
                     }
-                    delete user.inventory[Object.keys(user.inventory)[index]];
+                    removeFromGrid(strmain,card);
                     let loss = card.health_sacrifice; // was card.sacrifice (undefined), which made health NaN
                     /*if (user.health - 15 < 1) {
                         loss = user.health-1;
@@ -5053,7 +5082,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     showEventText("It's quite smoky in here..","danger");
                     drawCard(stropp,true,"ash",["addToBattleDeck"]);
                     drawCard(stropp,true,"ash",["addToBattleDeck"]);
-                    delete user.inventory[Object.keys(user.inventory)[index]];
+                    removeFromGrid(strmain,card);
                 }
                 if (card.name == "drawback") {
                     let tempmana = 0;
@@ -5086,7 +5115,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     if (user.health > user.maxhealth) {
                         user.health = user.maxhealth;
                     }
-                    user.inventory = {};
+                    clearGrid(strmain);
                     reload();
                     reloading = false;
                     battletext.innerHTML = "Next Card: "+user.drawarr[user.drawarrindex];
@@ -5102,7 +5131,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     if (opponent.health <= 1) {
                         opponent.health = 1;
                     }
-                    delete user.inventory[Object.keys(user.inventory)[index]];                    
+                    removeFromGrid(strmain,card);                    
                 }
                 if (card.name == "hotpotato") {
                     let newcard = structuredClone(card);
@@ -5111,19 +5140,17 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                         return false; // used to delete their first card to make room: a free kill
                     }
                     drawCard(stropp,true,newcard,["setcard","inventory"]);
-                    delete user.inventory[Object.keys(user.inventory)[index]];                    
+                    removeFromGrid(strmain,card);                    
                 }
                 if (card.name == "fishingrod") {
-                    let chosen = firstOpp(stropp);
-                    if (selectOpp.length > 0) {
-                        chosen = opponent.inventoryorder[Number(selectOpp[0].replace(/[co]/,""))-1]; // it passed the slot id string as the card
-                    }
-                    let chosenCard = opponent.inventory[chosen];
+                    let chosenCard = selectOpp.length > 0
+                        ? cardAt(stropp,Number(selectOpp[0].replace(/[co]/,""))-1)
+                        : opponent.inventory[firstOpp(stropp)];
                     if (!chosenCard || chosenCard.type == "Sentinel") {
                         return false; // nothing to catch, and sentinels can't be stolen
                     }
                     drawCard(strmain,true,chosenCard,["setcard","ignoreReload"]);
-                    delete opponent.inventory[chosen];
+                    removeFromGrid(stropp,chosenCard);
                     card.coolleft = card.cool;
                 }
                 if (card.name == "deafeningscream") {
@@ -5156,12 +5183,12 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                             chosen.atk *= 2;
                         }
                     });
-                    delete user.inventory[Object.keys(user.inventory)[index]];
+                    removeFromGrid(strmain,card);
                 }
                 if (card.name == "hollowcore") {
                     showEventText("Memory materialized.","void");
                     drawCard(strmain,true,"memory",["ignoreReload"]);
-                    delete user.inventory[Object.keys(user.inventory)[index]]; // single use (it used to make a Memory every turn)
+                    removeFromGrid(strmain,card); // single use (it used to make a Memory every turn)
                 }
                 if (card.name == "memory") {
                     let chosen = card.storage;
@@ -5171,7 +5198,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     }
                     drawCard(strmain,true,card.storage,["ignoreReload","setcard"]);
                     showEventText(`Memory of ${card.storage.formal} restored.`,"void");
-                    delete user.inventory[Object.keys(user.inventory)[index]];
+                    removeFromGrid(strmain,card);
                 }
                 if (card.subtypes?.includes("player_effect")) {
                     if (card.name == "enrage") {
@@ -5183,7 +5210,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     if (card.name == "shield") {
                         addPlayerEffect(strmain,"block",{block:card.stat[0]+card.stat[1],decay:card.stat[1],time:3});
                     }
-                    delete user.inventory[Object.keys(user.inventory)[index]];
+                    removeFromGrid(strmain,card);
                 }
             }
             if (card.type == "Object") {
@@ -5320,22 +5347,21 @@ function discard(player, index = null) {
             user.coins += user.relics.gregsbox.attr[1];
         }
         if (tryAccess(user.relics,"engineerswrench")) {
-            for (card in user.inventory) {
-                card = user.inventory[card];
-                if (card.subtypes?.includes("mechanical")) {
+            grid(strmain).forEach((mech) => { // (used `for (card in ...)`, which overwrote the discarded card variable)
+                if (mech.subtypes?.includes("mechanical")) {
                     // add scrap
-                    if (tryAccess(card,"scraps")) {
-                        card.scraps += 1;
+                    if (tryAccess(mech,"scraps")) {
+                        mech.scraps += 1;
                     } else {
-                        card.scraps = 1;
+                        mech.scraps = 1;
                     }
                     // boost stats
-                    growHp(card,Math.round(card.hp*0.05));
-                    addStatMod(card,"atk",{mult:1.05,source:"engineerswrench"});
-                }
-            }
+                            growHp(mech,Math.round(mech.hp*0.05));
+                            addStatMod(mech,"atk",{mult:1.05,source:"engineerswrench"});
+                        }
+                    });
         }
-        delete user.inventory[Object.keys(user.inventory)[index]];
+        removeFromGrid(strmain,card);
         user.mana += 1;
         user.discards -= 1;
         
