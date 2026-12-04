@@ -16,7 +16,7 @@ After changing numbers, update each card's in-game description so it matches the
 |---|---|---|
 | G1 | **Stun/freeze/confuse immunity:** when one of these ends, the card is immune to the same effect for 1 turn. Multi-target cards stun at most 1–2 cards. | Sniper, Charger, Cannoneer, Juggernaut, Froster, Jester and Stop Sign can currently lock down a whole board permanently. |
 | G2 | **One decay rule for damage-over-time effects.** Poison, bleeding and burning decay only by their own rule (poison and bleed −5 per turn), *not* also the generic −1 scale per turn. | Small applications (bleed 5, poison 5) vanish almost immediately, which makes the Cheese Dino and Poison archetypes weak because of the formula, not the cards. |
-| G3 | **Shock:** keep the damage at **15×s per turn** (not reduced). Whether to keep the victim's "atk ×1.2 per turn while shocked" is still **undecided** (it's currently removed). Spirit Staff's shock uses its `shock` stat (not `stat`). | Tesla Coil raises every enemy's attack if the ×1.2 stays. |
+| G3 | **Shock:** keep the damage at **15×s per turn** (not reduced). The victim's "atk ×1.2 per turn while shocked" is **removed** (decided). Spirit Staff's shock uses its `shock` stat (not `stat`). | Tesla Coil raises every enemy's attack if the ×1.2 stays. |
 | G4 | **Implement brittle:** +25% damage taken per level, 2 turns. | Feebolum Bullets, Stop Sign L1 and Froster all reference it, but it does nothing. |
 | G5 | **All damage goes through `damageCard`, and all deaths through `killCard`** (PLAN.md Phase 3). | Direct hp damage skips block, on-kill effects and guarded revive. |
 | G6 | **Stacking buffs tagged by source.** The same source can't multiply itself (two Attack Potions on one card add, they don't multiply). | Prevents the ×1.5ⁿ and ×2ⁿ blowups listed below. |
@@ -117,7 +117,7 @@ After changing numbers, update each card's in-game description so it matches the
 ### Reaper — 🔧 (decided)
 - Keep **cooldown 1** and **death 2 turns**.
 - Only change: **one active death mark at a time** (no new mark while one of its marks is alive).
-- L1 instant kill goes through `killCard` (done in 3.5a). Keep its price.
+- L1 instant kill goes through `killCard` (done in 3.5a). L1 price stays **300** (exception to G8).
 
 ### Froster — ✅ (decided)
 - Keep **atk 70** and **freeze 2 turns** (G1 immunity still applies after it ends).

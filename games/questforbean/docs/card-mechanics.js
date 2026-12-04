@@ -26,7 +26,7 @@ const RULES = `## How cards work (engine rules)
 | burning | −8×s hp per turn (Infernal Foil cards gain 14×s instead). Flame Bean relic reflects it. |
 | bleeding | −s% of current hp and −s/2 per turn; s drops by 2 each turn. |
 | poison | −s hp per turn; s drops by 2 each turn. Blocks healing. Rotten Glob is healed by poison instead. |
-| shock | −15×s hp per turn. (The victim's old ×1.2 atk per turn is removed for now; undecided.) |
+| shock | −15×s hp per turn. |
 | frozen | Can't be used. −15×s hp per turn and −5×s atk per turn while frozen. |
 | fear | +s cooldown and −10 atk per turn while afraid. |
 | stunned | Can't be used. Afterwards immune to stun for 1 turn. |

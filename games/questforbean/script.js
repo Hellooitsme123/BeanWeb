@@ -3137,7 +3137,7 @@ function turnover(player) {
                 }
             }
             if (effect == "shock") {
-                zecard.hp -= 15*attr.s; // the victim's ×1.2 atk per turn is removed for now (BALANCE G3: still undecided)
+                zecard.hp -= 15*attr.s; // (the old ×1.2 atk buff for the victim is removed: BALANCE G3)
             }
             if (effect == "frozen") {
                 zecard.hp -= Number(attr.s)*15;

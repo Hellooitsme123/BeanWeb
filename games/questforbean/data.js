@@ -3011,7 +3011,7 @@ var cards = {
             1: {
                 name: "Soul Harvest",
                 stats: [["atk",10],["hp",15]],
-                cost: 150,
+                cost: 300, // exception to the G8 price bands (decided)
                 desc: "Has a 10% chance of instant-killing.",
             }
         },
