@@ -1326,6 +1326,7 @@ function displayCard(elem,card) {
         }*/
         elem.style.position = "relative";
         byId(elem.id+"-imgwrapper")?.remove(); // delete if image existed before
+        byId(elem.id+"-timer")?.remove();
         let imgwrapper = document.createElement("img");
         imgwrapper.id = elem.id+"-imgwrapper"; // IMPORTANT FOR IMG REMOVAL
         elem.appendChild(imgwrapper);
@@ -1370,6 +1371,7 @@ function displayCard(elem,card) {
             extraimg.style.zIndex = "-30";
             extraimg.style.opacity = "0.6";
             extraimg.style.backgroundImage = tempimg;
+            extraimg.style.backgroundSize = "126px 140px";
             elem.appendChild(extraimg);
         }
         /*if (Object.hasOwn(card.effects,"Camouflaged")) {
@@ -1460,6 +1462,7 @@ function displayCard(elem,card) {
         } else {
             if (tryAccess(card,"timer") > 0) {
                 let timerText = document.createElement("span");
+                timerText.id = elem.id+"-timer";
                 elem.append(timerText);
                 timerText.style.position = "absolute";
                 timerText.style.top = "-20px";
@@ -1587,6 +1590,11 @@ function displayCard(elem,card) {
     } else {
         elem.innerHTML = "NO CARD";
         elem.style.backgroundImage = null;  
+    }
+    if (selectedCards.includes(elem.id)) {
+        byId(elem.id+"-cardwrapper").style.border = "3px solid blue";
+    } else {
+        unborder(elem.id);
     }
 }
 function displayRelic(elem,relic) {
@@ -5905,6 +5913,8 @@ function enterAdventureScreen() {
     }
     console.log(curlocation.loretext,textfinished);
     loretxt.innerHTML = curlocation.loretext;
+    byId("shop-cards-container").style.display = "none";
+    byId("shop-relics-container").style.display = "none";
     let zelist = ["destroycard","upgcard","energizer","duplicatecard","infernalfoil","diamondfoil","gaincard","gainrelic","buycard","choosecard"];
     let emmodallist = ["buycard","choosecard"];
 
@@ -5991,13 +6001,17 @@ function enterAdventureScreen() {
             byId("sc2").style.display = "none";
             byId("sc3").style.display = "none";
         }
-        
-        let special = curlocation.special;
         shopmod = null;
         curspecials = structuredClone(curlocation.special);
         if (typeof curspecials == "object" && textfinished == true) {
             console.log("hi");
             for (let special in curspecials) {
+                if (["buycard","choosecard"].includes(special)) {
+                    byId("shop-cards-container").style.display = "block";
+                }
+                if (["buyrelic","chooserelic"].includes(special)) {
+                    byId("shop-relics-container").style.display = "block";
+                }
                 handleSpecial(special);
             }
         }
@@ -6020,7 +6034,7 @@ function enterAdventureScreen() {
         
         
        
-        
+        // what does this statement even do?
         if (zelist.includes(curspecial1) || zelist.includes(curspecial2) && shopmod != "showopt" && !tryAccess(curlocation,"excludegui")) {
             let specialdiv = specialEvent.createWrapper(special);
             specialdiv2.style.display = "none";
@@ -6057,6 +6071,7 @@ function enterAdventureScreen() {
         byId("reroll").style.display = "none";
         specialdiv2.style.display = "none";
         embtnWrap.style.display = "none";
+        
     } else {
         alttravelbtn.innerHTML = "Skip";
         if (Object.hasOwn(curlocation,"skipallowed")) {
@@ -6776,9 +6791,9 @@ Array.from(document.getElementsByClassName("reroll")).forEach(function(element) 
             if (unlockCounters.total_rerolls >= 15) {
                 addUnlock("a2");
             }
-            Array.from(document.getElementsByClassName("specialcard")).forEach(function(element) {
+            /*Array.from(document.getElementsByClassName("specialcard")).forEach(function(element) {
                 element.style.border = "2px solid black";
-            });
+            });*/
             if (rerolls <= 0) {
                 byId("reroll").style.display = "none";
             }

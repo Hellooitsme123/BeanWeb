@@ -1,4 +1,19 @@
 {
     "liveServer.settings.port": 5501,
+    "liveServer.settings.ignoreFiles": [
+        ".vscode/**",
+        "**/*.scss",
+        "**/*.sass",
+        "**/*.ts",
+        "**/*.mp3",
+        "**/*.wav",
+        "**/*.ogg",
+        "**/*.png",
+        "**/*.jpg",
+        "**/*.jpeg",
+        "**/*.gif",
+        "**/*.webp",
+        "**/*.ttf"
+    ],
     "better-comments.highlightMarkdown": true
 }

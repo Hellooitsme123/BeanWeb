@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CARD BATTLES</title>
     <link rel="stylesheet" href="style.css">
+    <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/shaders@5/dist/js/bundle.js" crossorigin>
+    <link rel="modulepreload" href="menu-shader.js">
     <link rel="icon" type="image/x-icon" href="img/cards/froster.png">
     <script type="module" src="/node_modules/fs-web/fs.min.js"></script>
     <script type="module" src="/node_modules/buffer/index.js"></script>
@@ -160,66 +162,71 @@
                     
                     <hr>
                     <div class="modal-content" id="modal-content3">
-                        <h2 style="text-align:center;">Cards</h2>
-                        <div id="asp-1-flex" class="event-flex">
-                            <div id="shop-card-1" class="asp-1">
-                                <div id="shop-card-1-main" class="asp-main asp-card">
+                        <div id="shop-cards-container">
+                            <h2 style="text-align:center;">Cards</h2>
+                            <div id="asp-1-flex" class="event-flex">
+                                <div id="shop-card-1" class="asp-1">
+                                    <div id="shop-card-1-main" class="asp-main asp-card">
 
-                                </div>
-                                <div id="shop-card-1-tag" class="asp-tag">
+                                    </div>
+                                    <div id="shop-card-1-tag" class="asp-tag">
 
+                                    </div>
                                 </div>
+                                
+                                <div id="shop-card-2" class="asp-1">
+                                    <div id="shop-card-2-main" class="asp-main asp-card">
+
+                                    </div>
+                                    <div id="shop-card-2-tag" class="asp-tag">
+
+                                    </div>
+                                </div>
+                                
+                                <div id="shop-card-3" class="asp-1">
+                                    <div id="shop-card-3-main" class="asp-main asp-card">
+
+                                    </div>
+                                    <div id="shop-card-3-tag" class="asp-tag">
+
+                                    </div>
+                                </div>
+                                
                             </div>
-                            
-                            <div id="shop-card-2" class="asp-1">
-                                <div id="shop-card-2-main" class="asp-main asp-card">
-
-                                </div>
-                                <div id="shop-card-2-tag" class="asp-tag">
-
-                                </div>
-                            </div>
-                            
-                            <div id="shop-card-3" class="asp-1">
-                                <div id="shop-card-3-main" class="asp-main asp-card">
-
-                                </div>
-                                <div id="shop-card-3-tag" class="asp-tag">
-
-                                </div>
-                            </div>
-                            
                         </div>
-                        <h2 style="text-align:center;">Relics</h2>
-                        <div id="asp-2-flex" class="event-flex">
-                            <div id="shop-relic-1" class="asp-1">
-                                <div id="shop-relic-1-main" class="asp-main asp-relic">
+                        <div id="shop-relics-container">
+                            <h2 style="text-align:center;">Relics</h2>
+                            <div id="asp-2-flex" class="event-flex">
+                                <div id="shop-relic-1" class="asp-1">
+                                    <div id="shop-relic-1-main" class="asp-main asp-relic">
 
-                                </div>
-                                <div id="shop-relic-1-tag" class="asp-tag">
+                                    </div>
+                                    <div id="shop-relic-1-tag" class="asp-tag">
 
+                                    </div>
                                 </div>
+                                
+                                <div id="shop-relic-2" class="asp-1">
+                                    <div id="shop-relic-2-main" class="asp-main asp-relic">
+
+                                    </div>
+                                    <div id="shop-relic-2-tag" class="asp-tag">
+
+                                    </div>
+                                </div>
+                                
+                                <div id="shop-relic-3" class="asp-1">
+                                    <div id="shop-relic-3-main" class="asp-main asp-relic">
+
+                                    </div>
+                                    <div id="shop-relic-3-tag" class="asp-tag">
+
+                                    </div>
+                                </div>
+                                
                             </div>
-                            
-                            <div id="shop-relic-2" class="asp-1">
-                                <div id="shop-relic-2-main" class="asp-main asp-relic">
-
-                                </div>
-                                <div id="shop-relic-2-tag" class="asp-tag">
-
-                                </div>
-                            </div>
-                            
-                            <div id="shop-relic-3" class="asp-1">
-                                <div id="shop-relic-3-main" class="asp-main asp-relic">
-
-                                </div>
-                                <div id="shop-relic-3-tag" class="asp-tag">
-
-                                </div>
-                            </div>
-                            
                         </div>
+                        
                         <!-- * IMPORTANT, MOVE REROLL TO SPECIAL EVENT ONLY IF THERE IS A SPECIAL EVENT -->
                         <button id="reroll" class="reroll" type="button">Reroll (15 coda coins)</button>
                     </div>
@@ -327,6 +334,7 @@
     <div id="menu">
         <div id="main-wrapper">
             <div id="background"></div>
+            <canvas id="menu-shader" aria-hidden="true"></canvas>
             <div id="gametitle-wrapper"><h1 id="gametitle">QUEST FOR BEAN</h1></div>
             
             <div class="open-modal-btn-wrapper">
@@ -344,7 +352,7 @@
                 PLAY
             </button>
         </div>
-        <p id="versiontext">v0.5pre - Tetrafluoresce</p>
+        <p id="versiontext">v0.5 - NIGHTMARISHLY</p>
     </div>
     <div id="game" class="hide">
         <h2 id="battletitle">FIGHT AGAINST</h2>
@@ -720,5 +728,6 @@
     <script src="data.js"></script>
     <script src="lib.js"></script>
     <script src="script.js" defer></script>
+    <script type="module" src="menu-shader.js"></script>
 </body>
 </html>
