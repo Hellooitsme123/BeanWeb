@@ -4393,7 +4393,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                         for (let i = 0; i< weakenAmount; i++) {
                             for (let j = 0; j < Object.keys(sampleInventory).length; j++) {
                                 let tempchosen = opponent.inventory[Object.keys(sampleInventory)[j]];
-                                if (tempchosen.type == "Attack" || tempchosen.type == "Heal") {
+                                if (tempchosen.type == "Attack" || tempchosen.type == "Healing") {
                                     chosen = tempchosen;
                                     delete sampleInventory[Object.keys(sampleInventory)[j]];
                                     break;
@@ -5000,7 +5000,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                         drawCard(strmain,true,"cultist",["ignoreReload"]);
                     }
                     delete user.inventory[Object.keys(user.inventory)[index]];
-                    let loss = card.sacrifice;
+                    let loss = card.health_sacrifice; // was card.sacrifice (undefined), which made health NaN
                     /*if (user.health - 15 < 1) {
                         loss = user.health-1;
                     }*/ // ! safety removed to punish non-careful players
