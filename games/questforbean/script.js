@@ -85,6 +85,10 @@ var togglecardmode = byId("togglecardmode");
 var customselect = byId("customoptions");
 var customtype = "";
 var deathmode = "";
+var deathModeLevel = 0;
+const DEATH_MODE_START = 12; // turns (each side's turn counts), so 6 rounds
+const DEATH_MODE_EVERY = 4;  // a new level every 2 rounds
+const DEATH_MODE_ATK = 0.1;  // +10% enemy atk per level
 // -- CARD IDENTITY --
 // Every card object gets a uid when it's created (deck add, grid draw, summon, clone).
 // A card drawn from the deck onto the grid gets its own uid and remembers the deck card in deckUid.
@@ -2241,6 +2245,9 @@ function drawCard(player,specific = false,choice = null,otherargs = ["None"]) {
     if (Object.hasOwn(key,"heal")) {
         key.heal = Math.round(key.heal);
     }
+    if (table == "inventory" && player == "p2" && deathModeLevel > 0 && !(key.statMods ?? []).some((m) => m.source == "deathmode")) {
+        addStatMod(key,"atk",{mult:1+DEATH_MODE_ATK*deathModeLevel,source:"deathmode"}); // cards drawn late get the current bonus
+    }
     if (table == "inventory" && key.name == "ash") {
         applyAshWeakness(player,key);
     }
@@ -2643,6 +2650,7 @@ function startBattle(enemy) {
     p1.shovelGold = 0;
     Game.p2 = {};
     deathmode = "";
+    deathModeLevel = 0;
     let zeopp = enemies[enemy];
     turns = 0;
     p1.mods = [];
@@ -2880,21 +2888,22 @@ function turnover(player) {
     // argument 'player' means the player that just ended their turn
     turns++;
     let curdeath;
-    if (turns % 20 == 0) {
-        if (deathmode != "") {
-            curdeath = deathmode.replace("[DEATH MODE ","");
-            curdeath = Number(curdeath.replace("]",""));
-        } else {
-            curdeath = 0;
+    // Anti-stall (Phase 4.6): death mode starts at DEATH_MODE_START and gains a level every DEATH_MODE_EVERY turns.
+    // Each level: every enemy card +10% atk for the battle. Every 3rd level also does the old death-mode swing.
+    // (`turns` goes up on each side's turn, so 12 turns = 6 rounds.)
+    if (turns >= DEATH_MODE_START && (turns - DEATH_MODE_START) % DEATH_MODE_EVERY == 0) {
+        deathModeLevel++;
+        deathmode = "[DEATH MODE "+deathModeLevel+"]";
+        grid("p2").forEach((c) => addStatMod(c,"atk",{mult:1+DEATH_MODE_ATK,source:"deathmode"}));
+        if ((deathModeLevel-1) % 3 == 0) {
+            p1.health += difficultyScale("deathModeHeal");
+            p2.health += difficultyScale("deathModeHeal");
+            p1.health -= 25;
+            p2.health -= 50;
+            p1.mana += 22;
+            p2.mana += 15;
         }
-        deathmode = "[DEATH MODE "+(curdeath+1)+"]";
-        p1.health += difficultyScale("deathModeHeal");
-        p2.health += difficultyScale("deathModeHeal");
-        p1.health -= 25;
-        p2.health -= 50;
-        p1.mana += 22;
-        p2.mana += 15;
-        showEventText("DEATH MODE!","deathmode");
+        showEventText(`DEATH MODE ${deathModeLevel}! Enemies +${Math.round(deathModeLevel*DEATH_MODE_ATK*100)}% atk`,"deathmode");
     }
     let plr;
     let opp;
@@ -4223,7 +4232,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                 if (user == p1 && Object.hasOwn(p1.relics,"quincyspillar") && card.atk+extraatk < 45) {
                     p1.coins += p1.relics.quincyspillar.attr;
                 }
-                if (user == p1 && Object.hasOwn(p1.relics,"quincychainsaw") && turns > 19) {
+                if (user == p1 && Object.hasOwn(p1.relics,"quincychainsaw") && deathModeLevel > 0) { // once death mode is active
                     extraatk += Math.round(card.atk*(p1.relics.quincychainsaw.attr/100));
                 }
                 // CARD POWERS THAT ARE NOT OPPONENT CARD-BASED
