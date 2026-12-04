@@ -951,17 +951,22 @@ function fullSD(element,successor,t1,t2) {
  * @example addEffect(card,"Burn",{s:1,t:2},true,{s:1})
  * // Adds Burn{1,2} to card. If card already has, increase the scale by 1.
  */
+// G1: after stun/freeze/confuse ends, the card is immune to that effect for 1 turn (no permanent lockdown).
+const LOCKDOWN_EFFECTS = ["stunned","frozen","confused"];
 function addEffect(card,effectname,attr,u=false,uattr={s:1,t:1}) {
+    if (!card || !card.effects) return card;
+    if (LOCKDOWN_EFFECTS.includes(effectname) && card.immunity?.[effectname] > 0) {
+        return card;
+    }
     if (Object.hasOwn(card.effects,effectname) && u == true) {
         let effect = card.effects[effectname];
-        for (let attr in uattr) {
-            
-            let val = uattr[attr];
-            console.log(val,uattr[attr]);
+        for (let key in uattr) {
+            let val = uattr[key];
+            // stacking adds to effect.attr (it used to add to the effect object itself, so nothing ever stacked)
             if (typeof val == "number") {
-                effect[attr] += val;
+                effect.attr[key] = (effect.attr[key] ?? 0) + val;
             } else {
-                effect[attr] = val;
+                effect.attr[key] = val;
             }
         }
     }
@@ -1051,6 +1056,16 @@ function addStatMod(card,stat,{add = 0, mult, until = "battle", source = null, c
         let soFar = card.statMods.filter((m) => m.stat == stat && m.source == source).reduce((sum,m) => sum + (m.add || 0), 0);
         add = Math.min(add, cap - soFar);
         if (add <= 0 && mult == undefined) return;
+    }
+    // G6: a second multiplier from the same source adds to the first (×1.5 twice = ×2, not ×2.25)
+    if (mult != undefined && source != null) {
+        let same = card.statMods.find((m) => m.stat == stat && m.source == source && m.until == until && m.mult != undefined);
+        if (same) {
+            same.mult += mult - 1;
+            if (add) same.add = (same.add || 0) + add;
+            recalcStats(card);
+            return;
+        }
     }
     let mod = {stat, add, until, source};
     if (mult != undefined) mod.mult = mult;
@@ -2622,6 +2637,7 @@ function resetBattleUI(){
     update(true);
 }
 function startBattle(enemy) {
+    p1.battleStartMaxHealth = p1.maxhealth; // G7: max health gained during the battle is undone in endBattle
     Game.p2 = {};
     deathmode = "";
     let zeopp = enemies[enemy];
@@ -2705,6 +2721,10 @@ function startBattle(enemy) {
 }
 function endBattle(outcome) {
     ultrawrapimg.src = "";
+    if (p1.battleStartMaxHealth != undefined && p1.maxhealth > p1.battleStartMaxHealth) {
+        p1.maxhealth = p1.battleStartMaxHealth;
+        p1.health = Math.min(p1.health, p1.maxhealth);
+    }
     p1.drawarr = [];
     p1.queuearr = [];
     p1.drawarrindex = 0;
@@ -3073,6 +3093,12 @@ function turnover(player) {
         if (player == "p1") {
             zecard.hp -= (currentmode == "Custom" && customtype == "decay") ? 20 : difficultyScale("cardDecay");
         }
+        if (zecard.immunity) {
+            for (let im in zecard.immunity) {
+                zecard.immunity[im] -= 1;
+                if (zecard.immunity[im] <= 0) delete zecard.immunity[im];
+            }
+        }
         //-- EFFECTS HANDLER
         for (let effect in zecard.effects) {
             let data = zecard.effects[effect];
@@ -3091,8 +3117,7 @@ function turnover(player) {
                 }
             }
             if (effect == "shock") {
-                zecard.hp -= 15*attr.s;
-                addStatMod(zecard,"atk",{mult:1.2,until:"effect:shock"});
+                zecard.hp -= 5*attr.s; // G3: was 15×s, and it also gave the victim ×1.2 atk per turn
             }
             if (effect == "frozen") {
                 zecard.hp -= Number(attr.s)*15;
@@ -3104,7 +3129,7 @@ function turnover(player) {
                 zecard.hp -= attr.s/2;
                 zecard.hp = Math.round(zecard.hp);
                 // added with the default 1, loses 5 scale per turn.
-                attr.s -= 4; 
+                attr.s -= 2; // G2: own decay only (was -4 plus the generic -1)
             }
             if (effect == "fear") {
                 if (Object.hasOwn(zecard,"coolleft")) {
@@ -3126,9 +3151,9 @@ function turnover(player) {
                 }
                 zecard.hp -= attr.s;
                 // added with the default 1, loses 5 scale per turn.
-                attr.s -= 4; 
+                attr.s -= 2; // G2: own decay only (was -4 plus the generic -1)
             }
-            if (attr.s > 1) {
+            if (attr.s > 1 && effect != "bleeding" && effect != "poison") {
                 attr.s -= 1;
             }
             
@@ -3151,6 +3176,10 @@ function turnover(player) {
                 }
                 delete zecard.effects[effect];
                 clearStatMods(zecard,(m) => m.until == "effect:"+effect);
+                if (LOCKDOWN_EFFECTS.includes(effect)) {
+                    zecard.immunity = zecard.immunity ?? {};
+                    zecard.immunity[effect] = 1; // cleared at this side's next turnover: covers the opponent's next turn
+                }
                 continue;
                 
             }
@@ -3718,6 +3747,10 @@ function damageCard(card,attacked,damage,stropp,strmain) {
     console.log(user.effects);
     // PLAYER EFFECT INTERVENTION
     damage = applyMitigation(user,opponent,damage);
+    // G4: brittle = +25% damage taken per scale
+    if (tryAccess(attacked.effects,"brittle")) {
+        damage = Math.round(damage*(1+0.25*attacked.effects.brittle.attr.s));
+    }
     // CARD INTERVENTIONS
     if (arrHas(Object.keys(opponent.inventory),"beartrap")) {
         let positions = [-1,1,-4,4]; // behind, front, up, down
@@ -4158,7 +4191,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                         damageCard(card,zeattacked,Math.round(card.atk*(cm/100)),stropp,strmain);
                     }
                     if (tryAccess(user.relics,"feebolumbullets") && tryAccess(card,"subtypes",[]).includes("shoot")) {
-                        addEffect(zeattacked,"brittle",{s:1,t:1});
+                        addEffect(zeattacked,"brittle",{s:1,t:2});
                     }
                     if (card.name == "deadstep") {
                         let steps = 0;
@@ -4309,7 +4342,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                             Object.hasOwn(chosen, "coolleft") && (chosen.coolleft += randNum(0,1));
                             addEffect(chosen,"stunned",{s:1,t:2},true,{s:1,t:1});
                             if (card.level >= 1) {
-                                addEffect(chosen,"brittle",{s:2,t:1});
+                                addEffect(chosen,"brittle",{s:2,t:2});
                             }
                         }
                         Object.hasOwn(zeattacked, "coolleft") && (zeattacked.coolleft += card.stat);
@@ -4548,7 +4581,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                                 addEffect(chosen,"stunned",{s:1,t:1});
                                 chosen.hp -= damage;
                                 if (Object.hasOwn(user.relics,"feebolumbullets")) {
-                                    addEffect(chosen,"brittle",{s:1,t:1},true,{s:1});
+                                    addEffect(chosen,"brittle",{s:1,t:2},true,{s:1});
                                 }
                                 
                             } else {

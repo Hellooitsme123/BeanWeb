@@ -105,24 +105,38 @@ Goal: cards never lose track of their base stats; healing is capped at max HP; b
 
 **Phase 3 notes:** `applyMitigation(user, opponent, damage)` is the one strength/block/defense step, used by `damageCard` and by direct hits on a player (which used to burn block/defense and then subtract the *raw* atk anyway). `killCard(card, owner)` is the only death path (guarded revive, Diamond Foil, flagship); `update()` sends cards that died outside an attack through it too, so burn/bleed deaths now respect guarded and Diamond Foil. Attacker-specific on-kill effects stay in `damageCard`. Damage-over-time effects still subtract hp directly (they ignore block by design for now). Scripted destroys (death/marked effects, Hot Potato, Comet) still remove cards directly. `useCard` runs inside `batchRender()`: inner `update()` calls only sync `inventoryorder`, and the board redraws once at the end. `p1`/`p2` are now accessors for `Game.p1`/`Game.p2`. Also fixed: Hot Potato and Comet set `.health = 0` on cards (cards use `hp`), so their blasts never destroyed anything.
 
+## Phase 3.5 — Card balance pass (BALANCE.md), split in two
+
+**3.5a — do now, before Phase 4** (bugs and exploits; independent of the design changes):
+- [ ] Global rules **G1–G4, G6–G8** from BALANCE.md (G5 was done in Phase 3; just check nothing new bypasses damageCard/killCard).
+- [ ] The "Fix first" list in BALANCE.md (Oblivion slot-1 loop, Charger + Capsule, Froster + Frosty Horn, Gold farming, Greg's debt, Hollow Core, Ash blocker).
+- [ ] Every card marked 🐛 (code bugs and descriptions that don't match the code).
+- [ ] Remove unfinished cards (weather set, beanmelon set, Tetrafluoresce, Cultist Swarm until implemented) from loot tables.
+
+**3.5b — after Phase 4** (per-card number tuning):
+- [ ] The ⚠️/🔻/🔧 number changes in BALANCE.md. Wait until Phase 4 is done, because exposure, intents, placement and overflow change how strong many cards are (Ninja, Bus, Weakener, Radiant Fists, Sniper, Juggernaut). Re-check each change against how the card plays *after* Phase 4.
+
 ## Phase 4 — Gameplay changes (design)
 
-Do in this order and playtest after each.
+Do in this order and playtest after each. Decisions made since the first version of this plan:
+- Choosing any slot freely enables turtling (strong card in back, wall of tanks). So **exposure comes first**, and placement is added only if positioning still lacks decisions, starting with the limited "front or back" version.
+- The grid stays unlimited/expanding. Placement means *inserting* into an ordered line, not fixed slots.
 
-1. [ ] **Pick the slot when drawing.** A new card goes to any empty slot, or inserts and shifts the others back. This is the biggest single improvement, because placement becomes the main puzzle.
-2. [ ] **Guard slot:** slot 1 is highlighted and gets a small bonus (armor or partial reflect).
-3. [ ] **Swapping costs 1 mana**, with anti-hiding rules:
-   - A **moved card can't act that turn**.
-   - **Exposure:** a card that acts becomes the enemy's target until your next turn, wherever it sits.
-4. [ ] **Action cards:** enemies skip them when choosing targets. Add a **last gasp** effect: if one is destroyed before it's used, a weaker version of its effect triggers.
-5. [ ] **Healing is targeted:** click a heal card, then click a card *or the player*. Overheal becomes block (Phase 2).
-6. [ ] **Enemy targeting variety:** most hit slot 1; Assassin hits the last card; Brute hits slot 1 and the card behind it; Sniper hits your highest-atk card. **Show what enemies will do next turn** (intents).
-7. [ ] **Enemy defensive types:** Armored (−5 per hit), Shielded (first hit each turn blocked), Spiked (damages its attacker), Buffer (buffs its neighbors).
-8. [ ] **Overflow damage (trample/pierce):** extra damage carries to the next card, at least for some cards or upgrades. Fixes overkill.
-9. [ ] **Card roles beyond "deal damage"** (add or rework a few of each): protector/taunt, grower (gets stronger while unused, capped), setup/payoff ("next card deals double"), mana maker, sacrifice, reactive (triggers on enemy attack), plus a few **big 6–10 mana payoff cards** so saving mana pays off.
-10. [ ] **Strong cards get limits:** Exhaust (once per battle), high cost, or Unique (one copy per deck).
-11. [ ] **Shifting as a mechanic** (if cards shift forward when slot 1 dies): "Advance" triggers when a card moves forward, "Rearguard" is stronger further back.
-12. [ ] Reconsider "player only takes damage when the grid is empty". Alternative: enemies can hit the player unless there's a protector in front. Playtest first.
+1. [ ] **Real order array.** Replace `inventoryorder` (derived from object keys) with `Game[player].order = [uid, ...]` (front → back). Enemy default target = `order[0]`. Death = `splice` (later cards shift forward). Rendering: position i → row `floor(i/cols)`, col `i % cols`. Deadstep, Bus, Hot Potato, Clone Box and Fishing Rod become plain array operations. No gameplay change yet.
+2. [ ] **Exposure:** a card that acts becomes the enemy's target until your next turn, wherever it sits. (Ninja's camouflage is the deliberate exception; see BALANCE.md.)
+3. [ ] **Swapping:** swap two cards for 1 mana; a **moved card can't act that turn**.
+4. [ ] **Enemy intents:** show what each enemy card will do next turn (who attacks, roughly how hard, what it targets).
+5. [ ] **Enemy targeting variety:** most hit `order[0]`; Assassin hits the last card; Brute hits the first 2; Sniper-type hits your highest-atk card. Intents show which.
+6. [ ] **Anti-stall:** death mode starts earlier and escalates (enemies gain atk every few turns), so a defensive stall loses over time.
+7. [ ] **Action cards:** enemies skip them when choosing targets. Add **last gasp**: destroyed before use → a weaker version of the effect triggers.
+8. [ ] **Targeted healing:** click a heal card, then a card *or the player*. (Overheal → block already exists.)
+9. [ ] **Playtest.** If positioning still lacks decisions: add **front-or-back placement** on draw (new card goes to `order` start or end). Only if that's still not enough: full insertion at any position (highlight gaps between cards; clicking elsewhere = end, the current behavior).
+10. [ ] **Overflow damage:** extra damage carries to the next card. Give it to cards/upgrades that can't choose their target (they're the ones that waste damage). Carefully decide which cards get this. Not Sniper: it can pick targets, and piercing is Phaser Shot's job.
+11. [ ] **Enemy defensive types:** Armored (−5 per hit), Shielded (first hit each turn blocked), Spiked (damages its attacker), Buffer (buffs its neighbors).
+12. [ ] **Sentinels → HUD ultimates:** each sentinel's ability becomes a HUD button with a charge meter (charges work as now). Nephew and Greg leave the board entirely. Cheese Dino stays on the board as an **avatar whose hp is the player's hp** (because Deadstep/Cleaver Dash move it), or, alternatively, is "knocked out" for 2 turns at 0 hp instead of lost.
+13. [ ] **Shift keywords** (optional, after 1 and 9): "Advance" triggers when a card moves forward; "Rearguard" is stronger further back.
+14. [ ] **New card roles** (add over time): protector/taunt, grower (capped), setup/payoff ("next card deals double"), reactive, sacrifice, plus a few **big 6–10 mana payoff cards** so saving carried-over mana pays off. Strong cards get Exhaust, a high cost, or Unique.
+15. [ ] Reconsider "player only takes damage when the grid is empty" (alternative: enemies can hit the player unless a protector is in front). Playtest first.
 
 ## Phase 5 — Economy, relics, upgrades
 
@@ -154,6 +168,13 @@ Do in this order and playtest after each.
 - [ ] R-2: actually implement `handleUnlocks()`, or remove the unlock UI.
 - [ ] Remove the unused `fs-web`/`buffer` polyfills from `index.html`.
 
+---
+
+## Open questions to settle while playtesting
+- Exposure alone, or exposure plus "moved cards can't act"?
+- Should all cards get overflow damage, or only some cards/upgrades?
+- Keep "player only takes damage with an empty grid", or switch to protector-based defense?
+- Which ~6 starter cards get reworked into the new roles first?
 ---
 
 ## Open questions to settle while playtesting

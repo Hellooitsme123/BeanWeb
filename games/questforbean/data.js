@@ -2323,7 +2323,7 @@ var cards = {
             2: {
                 name: "Bleeding Spike",
                 stats: [["atk",5],["hp",8],["stat",1]],
-                cost: 150,
+                cost: 200,
                 desc: "Applies Bleed I, causing enemies to lose 5% of their hp every second.",
             },
             3: {
@@ -2402,7 +2402,7 @@ var cards = {
             2: {
                 name: "MarcoTurret-500",
                 stats: [["maxammo",3],["stat",2],["cool",1]],
-                cost: 500,
+                cost: 250,
                 desc: "More shots increase damage, but slower firing. Gains 2 ammo per turn."
             },
         },
@@ -2433,7 +2433,7 @@ var cards = {
             2: {
                 name: "Shrapnel Shot",
                 stats: [["atk",15],["hp",10]],
-                cost: 400,
+                cost: 250,
                 desc: "Bullet splits into three and deals 1/5 extra damage to 3 random cards.",
             }
         },
@@ -2462,13 +2462,13 @@ var cards = {
             1: {
                 name: "Soul Harvest",
                 stats: [["atk",7],["hp",10],["stat",3]],
-                cost: 200,
+                cost: 150,
                 desc: "Every 5 kills, go invisible for 2 turns, harnessing the life of your opponents. Take 10% of damage you deal as hp and atk.",
             },
             2: {
                 name: "Spirit Army",
                 stats: [["atk",3],["hp",10],["stat",2]],
-                cost: 300,
+                cost: 250,
                 desc: "Ability: After 10 kills, every 4th kill summon a soul that deals 1/4th damage and has 1/4th hp.",
             }
         },
@@ -2511,7 +2511,7 @@ var cards = {
             1: {
                 name: "Scrumptious Orbs",
                 stats: [["heal",20],["hp",10]],
-                cost: 50,
+                cost: 100,
                 desc: "Add a random positive effect when applied.",
             },
         },
@@ -2536,7 +2536,7 @@ var cards = {
             1: {
                 name: "Scrumptious Orbs",
                 stats: [["heal",20],["hp",30]],
-                cost: 50,
+                cost: 100,
                 desc: "Applies bubbly 5.",
             },
         },
@@ -2592,7 +2592,7 @@ var cards = {
             2: {
                 name: "Fahrenheit 452",
                 stats: [["atk",2],["hp",15]],
-                cost: 300,
+                cost: 250,
                 desc: "Every repeated attack on the enemy increases their burn.",
             },
         },
@@ -2638,7 +2638,7 @@ var cards = {
             1: {
                 name: "Smoked Lungs",
                 stats: [],
-                cost: 0,
+                cost: 100,
                 desc: "Ash gives all cards in inventory Weakness I",
             },
         },
@@ -2667,7 +2667,7 @@ var cards = {
             1: {
                 name: "Shock Blast",
                 stats: [["atk",5],["hp",10],["stat",5]],
-                cost: 180,
+                cost: 150,
                 desc: "20% chance of mana charge, zapping all enemies draining 5 mana from opponent.",
             }
         },
@@ -2692,7 +2692,7 @@ var cards = {
             1: {
                 name: "Solar Beam",
                 stats: [["atk",5],["hp",10]],
-                cost: 250,
+                cost: 150,
                 desc: "1/3 chance of solar beam that deals 50 damage (uses 2 mana however).",
             }
         },
@@ -2720,7 +2720,7 @@ var cards = {
             1: {
                 name: "Dullness",
                 stats: [["atk",7],["hp",10],["stat",3]],
-                cost: 320,
+                cost: 150,
                 desc: "20% chance of sending a weakness wave, stealing all enemies' attack.",
             },
         },
@@ -2744,7 +2744,7 @@ var cards = {
             1: {
                 name: "Larger Crates",
                 stats: [["hp",30],["stat",5]],
-                cost: 250,
+                cost: 150,
                 desc: "Gives 50% more ammo",
             }
         },
@@ -2791,7 +2791,7 @@ var cards = {
         upgrades: {
             1: {
                 stats: [["manause",-0.5],["hp",20],["stat",25]],
-                cost: 250,
+                cost: 150,
                 desc: "Cheaper cost + robots that deal 25% more damage.",
             }
         },
@@ -2839,7 +2839,7 @@ var cards = {
         upgrades: {
             1: {
                 stats: [["hp",20],["stat",0.5]],
-                cost: 175,
+                cost: 150,
                 desc: "Generates 0.5 more mana.",
             }
         },
@@ -2889,7 +2889,7 @@ var cards = {
         upgrades: {
             1: {
                 stats: [["manause",-0.5],["hp",20],["stat",25]],
-                cost: 210,
+                cost: 150,
                 desc: "Cheaper cost + prisms deal 25% more damage.",
             }
         },
@@ -2912,7 +2912,7 @@ var cards = {
         upgrades: {
             1: {
                 stats: [["hp",10],["atk",5]],
-                cost: 210,
+                cost: 150,
                 desc: "[ability not found]",
             }
         },
@@ -2935,7 +2935,7 @@ var cards = {
         upgrades: {
             1: {
                 stats: [["atk",15],["hp",10]],
-                cost: 200,
+                cost: 150,
                 desc: "[ability not found]",
             }
         },
@@ -2962,7 +2962,7 @@ var cards = {
             1: {
                 name: "United Cause",
                 stats: [["atk",10],["hp",15],["stat",5],["manause",-0.5]],
-                cost: 300,
+                cost: 150,
                 desc: "Deal more damage and take less effort.",
             }
         },
@@ -3004,7 +3004,7 @@ var cards = {
         upgrades: {
             1: {
                 stats: [["atk",10],["hp",15]],
-                cost: 500,
+                cost: 150,
                 desc: "Has a 10% chance of instant-killing.",
             }
         },
@@ -3029,7 +3029,7 @@ var cards = {
             1: {
                 name: "Brittle",
                 stats: [["atk",10],["hp",20]],
-                cost: 250,
+                cost: 150,
                 desc: "Deals 10% more damage to cards that are frozen.",
             }
         },
@@ -3052,7 +3052,7 @@ var cards = {
         upgrades: {
             1: {
                 stats: [["atk",15],["hp",10]],
-                cost: 200,
+                cost: 150,
                 desc: "Ninja deals extra 20% damage when camouflaged.",
             }
         },
@@ -3146,7 +3146,7 @@ var cards = {
         upgrades: {
             1: {
                 stats: [["hp",15],["stat",0.5],["maxmana",10]],
-                cost: 200,
+                cost: 150,
                 desc: "Gains more mana per turn. Max mana increased to 25.",
             }
         },
@@ -3170,7 +3170,7 @@ var cards = {
         upgrades: {
             1: {
                 stats: [["atk",15],["hp",10],["stat",1]],
-                cost: 200,
+                cost: 150,
                 desc: "Steal extra mana.",
             }
         },
@@ -3211,7 +3211,7 @@ var cards = {
             1: {
                 title: "Word of the Cult [UNIMPLEMENTED]",
                 stats: [["hp",15],["health_sacrifice",5],["cultist_spawns",1],["manause",-0.5]],
-                cost: 180,
+                cost: 150,
                 desc: "Sacrifice 5 more health, spawn an extra cultist.",
             }
         },
@@ -3235,7 +3235,7 @@ var cards = {
         upgrades: {
             1: {
                 stats: [["atk",10],["hp",15]],
-                cost: 160,
+                cost: 150,
                 desc: "[ability not found]",
             }
         },
@@ -3259,7 +3259,7 @@ var cards = {
         upgrades: {
             1: {
                 stats: [["atk",5],["hp",5]],
-                cost: 210,
+                cost: 150,
                 desc: "Stuns 3 enemies every 2 hits.",
             }
         },
@@ -3284,7 +3284,7 @@ var cards = {
         upgrades: {
             1: {
                 stats: [["heal",10],["hp",20]],
-                cost: 280,
+                cost: 150,
                 desc: "[ability not found]",
             }
         },
@@ -3310,7 +3310,7 @@ var cards = {
         upgrades: {
             1: {
                 stats: [["atk",10],["hp",15]],
-                cost: 320,
+                cost: 150,
                 desc: "[ability not found]",
             }
         },
@@ -3332,7 +3332,7 @@ var cards = {
         upgrades: {
             1: {
                 stats: [["atk",10],["hp",10]],
-                cost: 280,
+                cost: 150,
                 desc: "[ability not found]",
             }
         },
@@ -3357,7 +3357,7 @@ var cards = {
             1: {
                 name: "Up The Ante",
                 stats: [["timer",-2],["manause",1],["stat",50]],
-                cost: 50,
+                cost: 100,
                 desc: "Explodes faster, also dealing 2x more damage when exploding.",
             }
         },
@@ -3386,7 +3386,7 @@ var cards = {
             1: {
                 name: "Phase Tech I",
                 stats: [["atk",10],["hp",15],["stat",20]],
-                cost: 350,
+                cost: 150,
                 desc: "[ability not found]",
             }
         },
@@ -3413,7 +3413,7 @@ var cards = {
         upgrades: {
             1: {
                 stats: [["atk",5],["hp",10],["thorns",8]],
-                cost: 320,
+                cost: 150,
                 desc: "[ability not found]",
             }
         },
@@ -3434,7 +3434,7 @@ var cards = {
             1: {
                 name: "Golder Gold",
                 stats: [["stat",0.5]],
-                cost: 0,
+                cost: 100,
                 desc: "Earn more from discarding gold",
             }
         },
@@ -3474,7 +3474,7 @@ var cards = {
             1: {
                 name: "Lethal Tips",
                 stats: [["atk",10],["hp",10],["stat",10],["poison",5]],
-                cost: 300,
+                cost: 150,
                 desc: "Apply more poison",
             }
         },
@@ -3501,7 +3501,7 @@ var cards = {
         upgrades: {
             1: {
                 stats: [["atk",20],["hp",20],["poison",5],["stat",10]],
-                cost: 300,
+                cost: 150,
                 desc: "[ability not found]",
             }
         },
@@ -3529,7 +3529,7 @@ var cards = {
             1: {
                 name: "Vengeance",
                 stats: [["maxammo",1],["ammo",1],["stat",2]],
-                cost: 200,
+                cost: 150,
                 desc: "Create wrath cards when spearmen die.",
             }
         },
@@ -3569,13 +3569,13 @@ var cards = {
             1: {
                 name: "Guard Up",
                 stats: [["hp",10],["atk",5]],
-                cost: 200,
+                cost: 150,
                 desc: "After a successful parry, take 50% less damage next turn.",
             },
             2: {
                 name: "Radiance [NOT IMPLEMENTED]",
                 stats: [["stat",0.3],["atk",5]],
-                cost: 300,
+                cost: 250,
                 desc: "Deal 1.3x parry damage, as well as healing 15hp upon parrying.",
             },
         },
@@ -3652,7 +3652,7 @@ var cards = {
             1: {
                 name: "Spirit Range",
                 stats: [["atk",-10],["shock",3]],
-                cost: 200,
+                cost: 150,
                 desc: "Every soul in inventory adds 1 extra range.",
             }
         },
@@ -3681,7 +3681,7 @@ var cards = {
             1: {
                 name: "Earth Rupture",
                 stats: [["hp",10],["atk",10]],
-                cost: 300,
+                cost: 150,
                 desc: "Applies Brittle II to every single card.",
             }
         },
@@ -3724,7 +3724,7 @@ var cards = {
             1: {
                 name: "Black Belt Training",
                 stats: [["manause",-1],["stat",10]],
-                cost: 300,
+                cost: 150,
                 desc: "Extensive training has made this technique significantly easier, using only 1 mana instead of 2 and providing +10% more defense.",
             }
         },
@@ -3749,7 +3749,7 @@ var cards = {
             1: {
                 name: "Reinforce",
                 stats: [["hp",30],["stat",[40,-5]]],
-                cost: 300,
+                cost: 150,
                 desc: "Turns into an iron shield, gaining 40 more block and losing 5 less block a turn.",
             }
         },
