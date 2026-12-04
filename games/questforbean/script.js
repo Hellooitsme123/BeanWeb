@@ -1499,6 +1499,9 @@ function displayCard(elem,card) {
         if (card.exposed) {
             zehtml += `<p style="font-size:13px;color:#c22;margin:0;"><b>EXPOSED</b>: targeted first until its side's next turn</p>`;
         }
+        if (card.moved) {
+            zehtml += `<p style="font-size:13px;color:#555;margin:0;"><b>MOVED</b>: can't act until your next turn</p>`;
+        }
         zehtml += `<p style="font-size:14px;">HP: ${card.hp}${card.maxhp != undefined ? "/"+card.maxhp : ""}`;
         if (Object.hasOwn(card,"atk")) {
             zehtml += `&ensp; ATK: ${card.atk}`;
@@ -2455,6 +2458,7 @@ function update(reset = null) {
         }
         displayCard(element,curcard);
         element.classList.toggle("exposed",!!curcard.exposed);
+        element.classList.toggle("moved",!!curcard.moved);
         if (selectedCards.includes(id)) {
             byId(id+"-cardwrapper").style.border = "3px solid blue";
         } else {
@@ -3506,7 +3510,7 @@ function oppChoice(start) {
                             let chosen = cardAt("p2",i);
                             console.log(chosen,chosen.source,p2.deck);
                             let source = p2.deck[chosen.source];
-                            if (chosen.coolleft >= 1 && chosen.hp < source.hp*0.8) {
+                            if (source && chosen.coolleft >= 1 && chosen.hp < source.hp*0.8) { // spawned cards have no deck entry
                                 discard("p2",i);
                                 
                                 break;
@@ -3554,7 +3558,7 @@ function oppChoice(start) {
                 let chosen = cardAt("p2",i);
                 console.log(chosen,chosen.source,p2.deck);
                 let source = p2.deck[chosen.source];
-                if (chosen.coolleft >= 1 && chosen.hp < source.hp*0.8) {
+                if (source && chosen.coolleft >= 1 && chosen.hp < source.hp*0.8) { // spawned cards have no deck entry
                     discard("p2",i);
                     
                     break;
@@ -3698,9 +3702,34 @@ function moveCard(player,card,toIndex) {
     setGridOrder(player,cards);
     return true;
 }
-/** Exposure ends when a side's turn starts. */
+/** Exposure ends when a side's turn starts. Cards moved last turn can act again too. */
 function clearExposure(player) {
-    grid(player).forEach((c) => { delete c.exposed; });
+    grid(player).forEach((c) => {
+        delete c.exposed;
+        delete c.moved;
+    });
+}
+// -- SWAPPING (Phase 4.3) --
+const SWAP_COST = 1;
+/** Swaps two cards on a side's grid for SWAP_COST mana. Both can't act until that side's next turn. */
+function swapCards(player,a,b) {
+    let plr = Game[player];
+    if (!a || !b || a == b) return false;
+    if (plr.mana < SWAP_COST) {
+        showEventText(`Swapping costs ${SWAP_COST} mana!`,"danger");
+        return false;
+    }
+    let cards = grid(player);
+    let ia = cards.indexOf(a);
+    let ib = cards.indexOf(b);
+    if (ia < 0 || ib < 0) return false;
+    cards[ia] = b;
+    cards[ib] = a;
+    setGridOrder(player,cards);
+    plr.mana -= SWAP_COST;
+    a.moved = true;
+    b.moved = true;
+    return true;
 }
 function clearGrid(player) {
     Game[player].inventory = {};
@@ -4103,6 +4132,10 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
     } else {
         let card = cardAt(strmain,index);
         if (tryAccess(card.effects,"stunned") != false || tryAccess(card.effects,"frozen") != false) {
+            return false;
+        }
+        if (card.moved) {
+            if (user == p1) showEventText(`${card.formal} was moved this turn and can't act.`,"danger");
             return false;
         }
         if (user.mana >= card.manause) {
@@ -6728,6 +6761,28 @@ drawbtn.addEventListener('click',function(){
         update();
     }
     
+});
+// Swap button (Phase 4.3), added here so index.html doesn't need to change
+var swapbtn = document.createElement("button");
+swapbtn.type = "button";
+swapbtn.id = "swap";
+swapbtn.innerHTML = `Swap (${SWAP_COST} mana)`;
+swapbtn.title = "Select two of your cards (select mode), then swap their places. Moved cards can't act this turn.";
+discardbtn.insertAdjacentElement("afterend",swapbtn);
+discardbtn.insertAdjacentHTML("afterend","&emsp;");
+swapbtn.addEventListener('click',function() {
+    if (turn != 1) return;
+    let mine = selectedCards.filter((id) => id.startsWith("c"));
+    if (mine.length != 2) {
+        showEventText("Select exactly 2 of your cards to swap (use select mode).","danger");
+        return;
+    }
+    let a = cardAt("p1",Number(mine[0].replace("c",""))-1);
+    let b = cardAt("p1",Number(mine[1].replace("c",""))-1);
+    if (swapCards("p1",a,b)) {
+        selectedCards = selectedCards.filter((id) => !mine.includes(id));
+        update();
+    }
 });
 discardbtn.addEventListener('click',function(){
     if (turn == 1 && Object.keys(p1.inventory).length > 0 && p1.discards > 0) {
