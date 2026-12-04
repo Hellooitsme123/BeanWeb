@@ -59,11 +59,17 @@ Current mechanics, so nothing gets "fixed" by mistake:
 - 2a identity: every card object gets `uid` from `newUid()`; grid cards also get `deckUid` (the deck card they came from). `setcard` now copies the passed card (cloning used to put the *same* object in two slots). Dead cards are deleted by identity (`getKeyByValue`), not `invsource`.
 - 2b exhaust: `exhaustCard()` flags `battledeck` entries instead of deleting them; draws use `drawableKeys()`/`drawableDeck()`. Same for Traffic Lord's "disabled" and Nephew's UNEMPLOYMENT (which never worked before: it compared card objects to a key string).
 - 2c hp: grid cards get `maxhp` when placed. `heal()` caps at max hp and turns overflow into owner block (`addBlock`, one stacking "overheal" block that lasts until the owner's next turn ends). Used by heal cards, Bubblemancer, regeneration. Permanent growth (`growHp`: Soul Keeper, Bloodstained Spear, Sandstorm, Charger) raises max hp too. Scripted boss buffs and damage-cancelling effects still write `hp` directly. Tooltips show `hp/max`.
-- Not done yet: the modifier system (`stat()`, `battleMods`, durations), difficulty/mod bonuses as modifiers, stat growth caps, the same model for p2, and stopping load-time mutation of `cards`/`enemies`. Until modifiers exist, some buffs can push hp above `maxhp`; `heal()` then just doesn't heal that card.
+- 2d modifiers: grid cards store `base` {atk, heal} at placement and a `statMods` list; `card.atk`/`card.heal` are recomputed by `recalcStats()` from base + adds, × mults (floor 5, or base if lower). All in-battle atk/heal changes go through `addStatMod(card, stat, {add, mult, until, source, cap})`; `clearStatMods(card, match)` removes them. Durations: `"battle"` (default), `"turn"` (cleared in the owner's `turnover`), `"effect:<name>"` (removed when that status effect wears off: shock, frozen, fear, strength now wear off instead of sticking). Deck cards never carry `base`/`statMods`/`maxhp`.
+  - Deviation from the original design: difficulty and Tank/Strength/Healing mod bonuses are baked into the grid card's `base` at placement rather than kept as modifiers. The deck stays clean either way (drawCard scales a copy), and balance is unchanged.
+  - Rounding now happens once at the end (adds before mults), so stacked buffs can differ by a point or two from before.
+  - Growth caps: `cap` option on `addStatMod`; Charger is capped at +110 atk (5 turns). Other % buffs (shock ×1.2/tick, Red Star Staff, Engineer's Wrench, Cheese Dino ×2, atk potion) are unchanged — tune while playtesting.
+  - Also fixed: Weakener checked `type == "Heal"` (no card has it), so heal cards were never weakened; now `"Healing"`. Removed a dead `1 + 1 == 3` branch.
+  - p2 uses the same model automatically (its cards go through `drawCard` too).
+- Still open (optional): stop mutating `data.js` `cards`/`enemies` at load. hp above `maxhp` is still possible from scripted boss buffs and supply/bubbly effects; `heal()` then just doesn't heal that card.
 
 Goal: cards never lose track of their base stats; healing is capped at max HP; buffs expire; references can't break.
 
-- [ ] **Unique IDs.** Every card instance gets a `uid` from a counter (not `crypto.randomUUID()`, which fails outside HTTPS/localhost):
+- [x] **Unique IDs.** Every card instance gets a `uid` from a counter (not `crypto.randomUUID()`, which fails outside HTTPS/localhost):
   ```js
   let nextUid = 1;
   function newUid() { return "c" + nextUid++; }
@@ -74,8 +80,8 @@ Goal: cards never lose track of their base stats; healing is capped at max HP; b
   - `battledeck`: `{ uid, battleMods: [], exhausted }`. Thrown away when the battle ends.
   - `inventory`: `{ uid, hp, mods: [] }`. One instance on the grid.
   - Cards spawned mid-battle (factory outputs, gold, comet, wrath…) have no deck entry. They carry their own `base` and are thrown away when the battle ends.
-- [ ] **Exhaust = flag, not delete.** `entry.exhausted = true`; `reload()` and draw logic filter it out. References stay valid.
-- [ ] **Stats are computed, never overwritten:**
+- [x] **Exhaust = flag, not delete.** `entry.exhausted = true`; `reload()` and draw logic filter it out. References stay valid.
+- [x] **Stats are computed, never overwritten:**
   ```js
   function baseStats(card) { /* deck def + upgrades, or card.base for spawned cards */ }
   function stat(card, name) {
@@ -83,11 +89,11 @@ Goal: cards never lose track of their base stats; healing is capped at max HP; b
   }
   function maxHp(card) { return stat(card, "hp"); }
   ```
-- [ ] **Modifiers have a duration:** `{ stat, add?, mult?, until: "turn" | "battle" | "permanent", source? }`. Clear `"turn"` mods in `turnover`. Use `source` to stop the same thing stacking with itself.
+- [x] **Modifiers have a duration:** `{ stat, add?, mult?, until: "turn" | "battle" | "permanent", source? }`. Clear `"turn"` mods in `turnover`. Use `source` to stop the same thing stacking with itself.
 - [ ] **Turn difficulty scaling and mod bonuses into modifiers.** Right now `drawCard` bakes them into the card's stats; they need to become mods (or a multiplier applied in `stat()`) so base stats stay clean. ⚠ Check numbers before/after so the balance doesn't shift by accident.
-- [ ] **Healing is capped:** `heal(card, amount)` stops at `maxHp`, and **overflow becomes player block** (block already exists, see Siree's Helmet).
-- [ ] Stat growth caps: repeatable buffs give flat amounts (not % of current), and growing cards have a ceiling (e.g. "+3 atk/turn, max +15").
-- [ ] Apply the same structure to `p2` (enemies use the same deck → inventory path).
+- [x] **Healing is capped:** `heal(card, amount)` stops at `maxHp`, and **overflow becomes player block** (block already exists, see Siree's Helmet).
+- [x] Stat growth caps: repeatable buffs give flat amounts (not % of current), and growing cards have a ceiling (e.g. "+3 atk/turn, max +15").
+- [x] Apply the same structure to `p2` (enemies use the same deck → inventory path).
 - [ ] Optional: stop mutating `data.js` `cards`/`enemies` at load (`script.js:~568-638`). Put `level/effects/cardmods` on instances instead.
 
 ## Phase 3 — Combat correctness

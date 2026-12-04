@@ -1012,6 +1012,56 @@ function addBlock(player,amount) {
     }
     showEventText(`+${amount} block (overheal)`,"block");
 }
+// -- STAT MODIFIERS --
+// A grid card's atk/heal = (base + all adds) x all mults, recomputed whenever a modifier changes.
+// base is captured when the card is placed (after difficulty and mod scaling), so the deck card is never touched.
+// Code may READ card.atk / card.heal freely, but must change them only through addStatMod during a battle.
+// until: "battle" (default) | "turn" (cleared at the owner's next turnover) | "effect:<name>" (removed when that status effect wears off)
+const MODDED_STATS = ["atk","heal"];
+function ensureBase(card) {
+    if (!card.base) {
+        card.base = {};
+        MODDED_STATS.forEach((st) => { if (Object.hasOwn(card,st)) card.base[st] = card[st]; });
+    }
+    if (!card.statMods) card.statMods = [];
+}
+/** Sets card.atk / card.heal from base + statMods. Never drops a stat below 5 (or its base, if lower). */
+function recalcStats(card) {
+    ensureBase(card);
+    MODDED_STATS.forEach((st) => {
+        if (card.base[st] == undefined) return;
+        let v = card.base[st];
+        card.statMods.forEach((m) => { if (m.stat == st && m.add) v += m.add; });
+        card.statMods.forEach((m) => { if (m.stat == st && m.mult != undefined) v *= m.mult; });
+        card[st] = Math.max(Math.min(5, card.base[st]), Math.round(v));
+    });
+}
+/**
+ * Change a grid card's atk or heal for a while.
+ * @example addStatMod(card,"atk",{add:10,until:"turn",source:"turret"})
+ * @example addStatMod(card,"atk",{mult:1.2,until:"effect:shock"})
+ * @example addStatMod(card,"atk",{add:22,source:"charger",cap:110}) // total adds from "charger" never pass +110
+ */
+function addStatMod(card,stat,{add = 0, mult, until = "battle", source = null, cap = null} = {}) {
+    if (!card || !Object.hasOwn(card,stat)) return;
+    ensureBase(card);
+    if (cap != null && source != null && add > 0) {
+        let soFar = card.statMods.filter((m) => m.stat == stat && m.source == source).reduce((sum,m) => sum + (m.add || 0), 0);
+        add = Math.min(add, cap - soFar);
+        if (add <= 0 && mult == undefined) return;
+    }
+    let mod = {stat, add, until, source};
+    if (mult != undefined) mod.mult = mult;
+    card.statMods.push(mod);
+    recalcStats(card);
+}
+/** Removes the modifiers that match, e.g. clearStatMods(card, m => m.source == "charger"). */
+function clearStatMods(card,match) {
+    if (!card || !card.statMods) return;
+    let before = card.statMods.length;
+    card.statMods = card.statMods.filter((m) => !match(m));
+    if (card.statMods.length != before) recalcStats(card);
+}
 /** Number stored in a player's mod like "Tank{20}", or null if they don't have it. */
 function modValue(player,modName) {
     let found = Game[player].mods.filter(str => str.includes(modName))[0];
@@ -2049,7 +2099,11 @@ function drawCard(player,specific = false,choice = null,otherargs = ["None"]) {
     if (table == "inventory") {
         key.deckUid = key.deckUid ?? key.uid ?? null; // a clone of a grid card keeps the original's deck link
     } else {
+        // deck cards only hold permanent stats; battle-only fields stay on the grid copy
         delete key.deckUid;
+        delete key.base;
+        delete key.statMods;
+        delete key.maxhp;
     }
     key.uid = newUid();
     if (otherargs.includes("addToDeck")) { 
@@ -2179,6 +2233,10 @@ function drawCard(player,specific = false,choice = null,otherargs = ["None"]) {
     }
     if (table == "inventory") {
         key.maxhp = Math.max(key.maxhp ?? 0, key.hp); // a clone keeps the original's max
+        if (!key.base) { // a clone keeps the original's base and modifiers
+            delete key.statMods;
+            ensureBase(key);
+        }
     }
     update();
     return Object.keys(Game[player][table])[Object.keys(Game[player][table]).length-1];
@@ -2812,6 +2870,8 @@ function turnover(player) {
         opp = p1;
     }
     plr.mana = stepRound(plr.mana,0.1);
+    // "turn" modifiers last until this side's next turnover
+    objectToArray(plr.inventory).forEach((c) => clearStatMods(c,(m) => m.until == "turn"));
     if (plr == p1) {
         if (Object.hasOwn(p1.relics,"redstarstaff") && (turns+1) % 10 == 0 && p1.health > 60 && Object.keys(p1.inventory).length > 0) {
             p1.health -= 20;
@@ -2819,16 +2879,9 @@ function turnover(player) {
             console.log(zestat);
             for (let i =0; i < Object.keys(p1.inventory).length; i++) {
                 let zecard = p1.inventory[Object.keys(p1.inventory)[i]];
-                zecard.hp *= 1+zestat;
-                zecard.hp = Math.round(zecard.hp);
-                if (Object.hasOwn(zecard,"atk")) {
-                    zecard.atk *= 1+zestat;
-                    zecard.atk = Math.round(zecard.atk);
-                }
-                if (Object.hasOwn(zecard,"heal")) {
-                    zecard.heal *= 1+zestat;
-                    zecard.heal = Math.round(zecard.heal);
-                }
+                growHp(zecard,Math.round(zecard.hp*zestat));
+                addStatMod(zecard,"atk",{mult:1+zestat,source:"redstarstaff"});
+                addStatMod(zecard,"heal",{mult:1+zestat,source:"redstarstaff"});
                 if (Object.hasOwn(zecard,"ammo")) {
                     zecard.ammo++;
                 }
@@ -2909,12 +2962,8 @@ function turnover(player) {
                 let card = randKey(p2.inventory);
                 if (card != null) {
                     card.hp += 20;
-                    if (Object.hasOwn(card,"atk")) {
-                        card.atk += 20;
-                    }
-                    if (Object.hasOwn(card,"heal")) {
-                        card.heal += 20;
-                    }
+                    addStatMod(card,"atk",{add:20,source:"wisespirits"});
+                    addStatMod(card,"heal",{add:20,source:"wisespirits"});
                     card.coolleft = 0;
                     card.ammo += 2;
                 }
@@ -3023,19 +3072,11 @@ function turnover(player) {
             }
             if (effect == "shock") {
                 zecard.hp -= 15*attr.s;
-                if (Object.hasOwn(zecard,"atk")) {
-                    zecard.atk *= 1.2;
-                    zecard.atk = Math.round(zecard.atk);
-                }
+                addStatMod(zecard,"atk",{mult:1.2,until:"effect:shock"});
             }
             if (effect == "frozen") {
                 zecard.hp -= Number(attr.s)*15;
-                if (Object.hasOwn(zecard,"atk")) {
-                    zecard.atk -= attr.s*5;
-                    if (zecard.atk < 5) {
-                        zecard.atk = 5;
-                    }
-                }
+                addStatMod(zecard,"atk",{add:-attr.s*5,until:"effect:frozen"});
             }
             if (effect == "bleeding") {
                 // scale value = % of hp lost
@@ -3049,12 +3090,10 @@ function turnover(player) {
                 if (Object.hasOwn(zecard,"coolleft")) {
                     zecard.coolleft += attr.s;
                 }
-                if (Object.hasOwn(zecard,"atk")) {
-                    zecard.atk -= 10;
-                }
+                addStatMod(zecard,"atk",{add:-10,until:"effect:fear"});
             }
             if (effect == "strength") {
-                zecard.atk += attr.s;
+                addStatMod(zecard,"atk",{add:attr.s,until:"effect:strength"});
             }
             if (effect == "regeneration") {
                 heal(zecard,attr.s,player);
@@ -3091,6 +3130,7 @@ function turnover(player) {
                     continue;
                 }
                 delete zecard.effects[effect];
+                clearStatMods(zecard,(m) => m.until == "effect:"+effect);
                 continue;
                 
             }
@@ -3105,7 +3145,7 @@ function turnover(player) {
         }
         if (zecard.name == "charger") {
             growHp(zecard,10);
-            zecard.atk += 22;
+            addStatMod(zecard,"atk",{add:22,source:"charger",cap:110}); // growth ceiling: 5 turns of charge
         }
         if (zecard.name == "bank") {
             // gain bank's stat (default 2) value every turn
@@ -3664,7 +3704,7 @@ function damageCard(card,attacked,damage,stropp,strmain) {
                 user.health += card.stat; // 3
             }
             if (card.atk < 55+card.stat*5) {
-                card.atk += Math.round(card.stat*1.3); // 4
+                addStatMod(card,"atk",{add:Math.round(card.stat*1.3),source:"soulkeeper"}); // 4
             }
             if (card.killcount % 5 == 0 && card.level >= 1) {
                 addEffect(card,"camouflaged",{s:1,t:2});
@@ -3679,7 +3719,7 @@ function damageCard(card,attacked,damage,stropp,strmain) {
                 countCards(opponent.inventory,"spearman",true).forEach((x) => {
                     let y = getFirstWithValue(objectToArray(opponent.inventory),"name","bloodstainedspear",true).stat;
                     growHp(x,y);
-                    x.atk += y;
+                    addStatMod(x,"atk",{add:y,source:"bloodstainedspear"});
                 })
                 if (getFirstWithValue(objectToArray(opponent.inventory),"name","bloodstainedspear",true).level >= 1) {
                     countCards(opponent.inventory,"bloodstainedspear",true).forEach((x) => {
@@ -4008,7 +4048,7 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                     }
                 }
                 if (card.name == "turret") {
-                    card.atk += card.stat;
+                    addStatMod(card,"atk",{add:card.stat,source:"turret"});
                 }
                 if (card.name == "cleaver") {
                     if (attacked != "Opp" && Object.hasOwn(opponent.inventory[attacked].effects,"bleeding")) {
@@ -4299,8 +4339,9 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                             chargeAmount = 10;
                             showEventText("Super Charge!","mana");
                         }
-                        // reset attack
-                        card.atk = 40;
+                        // reset attack to 40: drop its charge-ups, then set the rest
+                        clearStatMods(card,(m) => m.source == "charger" || m.source == "charger-reset");
+                        addStatMod(card,"atk",{add:40-card.atk,source:"charger-reset"});
                         for (let i = 0; i < chargeAmount; i++) {
                             // shocks and (50%) stuns 4 opponent cards
                             let chosen = opponent.inventory[Object.keys(opponent.inventory)[i]];
@@ -4360,19 +4401,12 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                                 opponent.health -= 30;
                             } else {
                                 if (chosen.type == "Attack") {
-                                    console.log("chosenweaken",card.stat*2);
-                                    chosen.atk -= Math.round(card.stat*2);
-                                    card.atk += card.stat;
-                                    if (chosen.atk < 5) {
-                                        chosen.atk = 5;
-                                    }
+                                    addStatMod(chosen,"atk",{add:-Math.round(card.stat*2),source:"weakener"});
+                                    addStatMod(card,"atk",{add:card.stat,source:"weakener"});
                                 }
-                                if (chosen.type == "Heal") {
-                                    chosen.heal -= Math.round(card.stat*2);
-                                    card.atk += card.stat;
-                                    if (chosen.heal < 5) {
-                                        chosen.heal = 5;
-                                    }
+                                if (chosen.type == "Healing") { // was "Heal", which no card has, so heal cards were never weakened
+                                    addStatMod(chosen,"heal",{add:-Math.round(card.stat*2),source:"weakener"});
+                                    addStatMod(card,"atk",{add:card.stat,source:"weakener"});
                                 }
                             }
                         }
@@ -4479,8 +4513,8 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                     }
                     if (card.name == "soulkeeper") {
                         if (Object.hasOwn(card.effects,"camouflaged")) {
-                            card.hp = Math.round(card.hp+(card.atk/10));
-                            card.atk = Math.round(card.atk+(card.atk/20));
+                            growHp(card,Math.round(card.atk/10));
+                            addStatMod(card,"atk",{add:Math.round(card.atk/20),source:"soulkeeper"});
                         }
                         
                     }
@@ -4634,9 +4668,6 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                         zeattacked.effects = preeffects;
                     }
                 }
-                if (extraatk > 0 && 1 + 1 == 3) {
-                    card.atk -= extraatk;
-                }
                 console.log(card);
                 card.ammo -= 1;
                 console.log(card);
@@ -4644,7 +4675,7 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                     card.coolleft = card.cool;
                     card.ammo = card.maxammo;
                     if (card.name == "turret") {
-                        card.atk -= card.stat*2;
+                        addStatMod(card,"atk",{add:-card.stat*2,source:"turret"});
                     }
                 }
             }
@@ -4805,8 +4836,7 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                         let wrathCount = countCards(user.inventory,"wrath");
                         atkMult += wrathCount*0.1;
                     }
-                    chosen.atk *= atkMult;
-                    chosen.atk = Math.round(chosen.atk);
+                    addStatMod(chosen,"atk",{mult:atkMult,source:card.name});
                     if (tryAccess(chosen.effects,"guarded") == false) {
                         addEffect(chosen,"guarded",{s:1,t:3});
                     }
@@ -5064,8 +5094,8 @@ function useCard(element = null,opp = null,index = null,select = null,selectp) {
                         addEffect(chosen,"bleeding",{s:card.stat[1],t:2},true,{s:card.stat[1]});
                     }
                     objectToArray(user.inventory).forEach((chosen) => {
-                        if (chosen.subtypes?.includes("cheesedino") && Object.hasOwn(chosen,"atk")) {
-                            chosen.atk *= 2;
+                        if (chosen.subtypes?.includes("cheesedino")) {
+                            addStatMod(chosen,"atk",{mult:2,source:"sentinel_cheesedino"});
                         }
                         if (chosen.subtypes?.includes("cheesedino") && Object.hasOwn(chosen,"coolleft")) {
                             chosen.coolleft = 0;
@@ -5245,12 +5275,8 @@ function discard(player, index = null) {
                         card.scraps = 1;
                     }
                     // boost stats
-                    card.hp *= 1.05;
-                    card.hp = Math.round(card.hp);
-                    if (tryAccess(card,"atk")) {
-                        card.atk *= 1.05;
-                        card.atk = Math.round(card.atk);
-                    }
+                    growHp(card,Math.round(card.hp*0.05));
+                    addStatMod(card,"atk",{mult:1.05,source:"engineerswrench"});
                 }
             }
         }
