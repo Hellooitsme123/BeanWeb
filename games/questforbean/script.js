@@ -2420,6 +2420,8 @@ function update(reset = null) {
     });
     selectedCards = selectedCards.filter((x) => byId(x));
     // -- DISPLAY CARDS
+    // Intents: during your turn, the enemy's plan for its next turn (recomputed every update); during its turn, what's left of it
+    let intentUids = turn == 1 ? planEnemyTurn().map((p) => p.card.uid) : enemyTurnPlan.slice();
     Array.from(document.getElementsByClassName("card")).forEach(function(element) {
         element.addEventListener('click', function() {
             if (turn == 1) {
@@ -2458,6 +2460,9 @@ function update(reset = null) {
         }
         displayCard(element,curcard);
         element.classList.toggle("exposed",!!curcard.exposed);
+        if (id.includes("o")) {
+            showIntent(element,curcard,intentUids.includes(curcard.uid));
+        }
         element.classList.toggle("moved",!!curcard.moved);
         if (selectedCards.includes(id)) {
             byId(id+"-cardwrapper").style.border = "3px solid blue";
@@ -3390,192 +3395,132 @@ function oppDraw() {
     }
     
 }
-function oppChoice(start) {
-    console.log(oppturndone,opptries);
+// -- ENEMY TURN: PLAN, THEN EXECUTE (Phase 4.4) --
+// The enemy decides which cards act with planEnemyTurn(), a pure function of the board. Intents show that
+// plan during your turn (recomputed on every update), and the enemy turn runs the same plan, so intents are honest.
+// Cards the enemy draws during its turn don't act until its next turn.
+/** Can this card be used right now (ignoring mana)? */
+function canAct(card) {
+    if (!card || card.type == "Object" || card.type == "Sentinel") return false;
+    if (tryAccess(card.effects,"stunned") != false || tryAccess(card.effects,"frozen") != false) return false;
+    if (card.moved) return false;
+    if (Object.hasOwn(card,"coolleft") && card.coolleft > 0) return false;
+    if (tryAccess(card,"activated") || tryAccess(card,"activating")) return false;
+    if (card.name == "drawback" && grid("p2").length < 3) return false;
+    return true;
+}
+/** Which enemy cards will act this/next enemy turn, in order. Returns [{card}] */
+function planEnemyTurn() {
     let aitype = tryAccess(p2,"aitype","normal");
+    let mana = p2.mana;
+    let cards = grid("p2").filter(canAct);
+    if (aitype == "super-buff") {
+        const rank = {Healing: 0, Support: 1, Action: 2, Attack: 3, Spawn: 3};
+        cards.sort((a,b) => (rank[a.type] ?? 4) - (rank[b.type] ?? 4));
+    }
+    // keep 3 mana for a draw when the grid is nearly empty
+    let reserve = (grid("p2").length < 3 && drawableKeys(p2).length > 0) ? 3 : 0;
+    let plan = [];
+    cards.forEach((card) => {
+        let cost = card.manause ?? 0;
+        if (mana - cost >= reserve) {
+            plan.push({card});
+            mana -= cost;
+        }
+    });
+    return plan;
+}
+/** Draws (or clears) the intent badge on an enemy card element. */
+function showIntent(element,card,acting) {
+    element.querySelector(".intent")?.remove();
+    let badge = document.createElement("div");
+    badge.classList.add("intent");
+    if (acting) {
+        let intent = describeIntent(card);
+        badge.classList.add("intent-"+intent.kind);
+        badge.textContent = (intent.kind == "attack" ? "⚔ " : intent.kind == "heal" ? "✚ " : "★ ") + intent.text;
+    } else if (card.coolleft > 0) {
+        badge.classList.add("intent-idle");
+        badge.textContent = `⏳ ${card.coolleft}`;
+    } else if (card.type == "Object") {
+        return;
+    } else {
+        badge.classList.add("intent-idle");
+        badge.textContent = "idle";
+    }
+    element.appendChild(badge);
+}
+/** What a planned card will do, for its intent badge. */
+function describeIntent(card) {
+    if (card.type == "Attack" || card.type == "Spawn") {
+        let target = firstOpp("p1");
+        let name = target == "Opp" ? "you" : (p1.inventory[target]?.formal ?? "?");
+        return {kind: "attack", text: `${card.atk} → ${name}`};
+    }
+    if (card.type == "Healing") return {kind: "heal", text: `heal ${card.heal ?? ""}`.trim()};
+    return {kind: "ability", text: "ability"};
+}
+var enemyTurnPlan = [];
+var enemyTurnDrawn = new Set();
+function oppChoice(start) {
     if (blockoppturn == true) {
         return false;
     }
-    if (opptries > 30) {
-        oppturndone = true;
-    }
-    if (oppturndone == true && turn != 1) {
-        window.setTimeout(playerTurn,400);
+    if (oppturndone == true) {
+        if (turn != 1) window.setTimeout(playerTurn,400);
+        return;
     }
     if (start == true) {
+        enemyTurnPlan = planEnemyTurn().map((p) => p.card.uid);
+        enemyTurnDrawn = new Set();
         opptries = 0;
     }
-    // var aimodes = 1,2,3 | 1: default, spend random amounts, select random cards | 2: save up, when many cards are on board, save up for more | 3: siege, attack with all force | 4: stock up, draw more cards | sB = super-buff | d = discarding
-    // FLOWMAP: start->4->2->3->repeat
-    let prevmode = aimode;
-    if (Object.keys(p1.inventory).length-Object.keys(p2.inventory).length < -6 && p2.mana > 8) {
-        aimode = 3;
-    } else {
-        if (Object.keys(p2.inventory).length<7 && p1.mana> 8) {
-            aimode = 4;
-        } else if (Object.keys(p2.inventory).length > 6 && (p2.mana > 8 && aimode != 3)) {
-            aimode = 3;
-        } else if (p2.mana < 9 && Object.keys(p2.inventory).length > 6) {
-            aimode = 2;
-        } else {
-            aimode = 1;
-        }
-    }
-    
-    if (prevmode != aimode) {
-        modetick = 0;
-    } else {
-        
-    }
-    let choice = 0; // choice means how much mana is the limit. for example, if choice is 3, use cards until mana is 3.
-    if (aimode == 1 || aimode == 4) {
-        if (p2.mana > 8) {
-            choice = 0;
-        } else {
-            choice = randNum(0,3);
-        }
-        
-    }
-    if (aimode == 2) {
-        choice = 8;
-    }
-    if (aimode == 3) {
-        choice = randNum(0,3);
-    }
-    if (choice < 2) {
-        choice = 2;
-    }
-    modetick++;
-    console.log(choice);
-    if (p2.mana > choice) {
-        opptries++;
-        let result;
-        let time;
-        if (tryAccess(p2,"aitype") == "super-buff" && randNum(1,3) == 1) {
-            aimode == "super-buff";
-        }
-        if (aimode == 1) {
-            // 1, which is default, draws when there is a small inventory. if not, it will either attack or draw.
-            if (Object.keys(p2.inventory).length < 2 && drawableKeys(p2).length > 0) {
-                result = oppDraw();
-                choice -= 1;
-            } else {
-                let feeling1 = randNum(1,3);
-                if (feeling1 >= 2 && Object.keys(p2.inventory).length > 0) {
-                    result = oppAttack();
-                } else {
-                    if (drawableKeys(p2).length > 0) {
-                        result = oppDraw();
-                    } else {
-                        result = oppAttack();
-                    }
-                    
-                }
-            }
-        }
-        if (aimode == 2) {
-            let feeling1 = randNum(1,5);
-            if (feeling1 <= 2) {
-                let feeling2 = randNum(1,3);
-                if (Object.keys(p2.inventory).length < 2 || feeling2 == 1 && drawableKeys(p2).length > 0) {
-                    result = oppDraw();
-                    choice -= 1;
-                } else {
-                    result = oppAttack();
-                }
-            }
-        }
-        if (aimode == 3) {
-            // SIEGE
-            let feeling1 = randNum(1,4);
-            if (feeling1 > 1) {
-                result = oppAttack();
-            } else {
-                if (drawableKeys(p2).length > 0) {
-                    result = oppDraw();
-                } else {
-                    oppAttack();
-                }
-                
-            }
-        }
-        if (aimode == 4) {
-            // STOCK UP
-            let feeling1 = randNum(1,4);
-            if (feeling1 > 1 && drawableKeys(p2).length > 0) {
-                result = oppDraw();
-                if (randNum(1,2) == 1) {
-                    if (randNum(1,3) == 1) {
-                        for (let i =0; i < grid("p2").length; i++) {
-                            let chosen = cardAt("p2",i);
-                            console.log(chosen,chosen.source,p2.deck);
-                            let source = p2.deck[chosen.source];
-                            if (source && chosen.coolleft >= 1 && chosen.hp < source.hp*0.8) { // spawned cards have no deck entry
-                                discard("p2",i);
-                                
-                                break;
-                            }
-                            if (aitype == "discard" && tryAccess(chosen,"subtypes",[]).includes("mechanical") == false) {
-                                discard("p2",i);
-                                break;
-                            }
-                        }
-                        
-                    }
-                    oppAttack();
-                }
-            } else {
-                result = oppAttack();
-            }
-        }
-        if (aimode == "super-buff") {
-            // SUPER BUFF
-            let firstHealing = getFirstWithValue(p2.inventory,"type","Healing");
-            let firstSupport = getFirstWithValue(p2.inventory,"type","Support");
-            let firstAttack = getFirstWithValue(p2.inventory,"type","Attack");
-            if (firstHealing) {
-                useCard(null,true,firstHealing);
-            }
-            if (firstSupport) {
-                useCard(null,true,firstSupport);
-            }
-            if (firstAttack) {
-                useCard(null,true,firstAttack);
-            }
-            
-        }
-        console.log(result);
-        if (result == false) {
-            time = 0;
-        } else {
-            time = 350;
-        }
-        window.setTimeout(oppChoice,350,false);
-    } else {
-        console.log("yeah");
-        if (randNum(1,3) == 1) {
-            for (let i =0; i < grid("p2").length; i++) {
-                let chosen = cardAt("p2",i);
-                console.log(chosen,chosen.source,p2.deck);
-                let source = p2.deck[chosen.source];
-                if (source && chosen.coolleft >= 1 && chosen.hp < source.hp*0.8) { // spawned cards have no deck entry
-                    discard("p2",i);
-                    
-                    break;
-                }
-                if (aitype == "discard" && tryAccess(chosen,"subtypes",[]).includes("mechanical") == false) {
-                    discard("p2",i);
-                    break;
-                }
-            }
-            
-        }
+    opptries++;
+    if (opptries > 40) { // safety net
         oppturndone = true;
         window.setTimeout(oppChoice,350,false);
+        return;
     }
-    
-    
+    // 1. play the planned cards, front to back
+    while (enemyTurnPlan.length > 0) {
+        let uid = enemyTurnPlan.shift();
+        let card = p2.inventory[uid];
+        if (!card || !canAct(card) || p2.mana < (card.manause ?? 0)) continue; // died, got stunned, or lost mana since planning
+        useCard(null,true,indexOfCard("p2",card));
+        window.setTimeout(oppChoice,350,false);
+        return;
+    }
+    // 2. draw with leftover mana (drawn cards wait until next turn)
+    let wantDraw = drawableKeys(p2).length > 0 && grid("p2").length < 10 && p2.mana >= 3
+        && (grid("p2").length < 4 || p2.mana >= 6);
+    if (wantDraw && enemyTurnDrawn.size < 3) {
+        let before = new Set(grid("p2"));
+        drawCard("p2");
+        p2.mana -= 3;
+        grid("p2").filter((c) => !before.has(c)).forEach((c) => enemyTurnDrawn.add(c.uid));
+        window.setTimeout(oppChoice,350,false);
+        return;
+    }
+    // 3. end of turn: sometimes discard a hurt card on cooldown (or anything non-mechanical for "discard" AIs)
+    let aitype = tryAccess(p2,"aitype","normal");
+    if (randNum(1,3) == 1) {
+        for (let i = 0; i < grid("p2").length; i++) {
+            let chosen = cardAt("p2",i);
+            let source = p2.deck[chosen.source];
+            if (source && chosen.coolleft >= 1 && chosen.hp < source.hp*0.8) { // spawned cards have no deck entry
+                discard("p2",i);
+                break;
+            }
+            if (aitype == "discard" && tryAccess(chosen,"subtypes",[]).includes("mechanical") == false) {
+                discard("p2",i);
+                break;
+            }
+        }
+    }
+    oppturndone = true;
+    window.setTimeout(oppChoice,350,false);
 }
+
 function oppTurn() {
     // states: spend, save, neutral
     turnover("p1");

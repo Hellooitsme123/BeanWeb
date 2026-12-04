@@ -578,6 +578,27 @@ background: #555;
 .card.moved {
     filter: grayscale(0.7) brightness(0.85);
 }
+/* Phase 4: enemy intents (what each enemy card will do on its next turn) */
+.intent {
+    position: absolute;
+    top: -9px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 5;
+    padding: 1px 7px;
+    border-radius: 8px;
+    font-size: 11px;
+    font-weight: bold;
+    white-space: nowrap;
+    pointer-events: none;
+    color: #fff;
+    background: #555;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+.intent-attack { background: #b3261e; }
+.intent-heal { background: #2e7d32; }
+.intent-ability { background: #5b3fa0; }
+.intent-idle { background: rgba(80, 80, 80, 0.75); font-weight: normal; }
 .tooltipholder:hover > .tooltip, .tooltipholder:hover > .card-tooltip {
     visibility: visible;
 }
