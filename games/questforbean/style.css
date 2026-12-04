@@ -6,6 +6,10 @@
     font-family: "SuperBubbly";
     src: url('/fonts/SuperBubbly.ttf');
 }
+@font-face {
+    font-family: "SuperBubbly";
+    src: url('/fonts/NoctureStars-Regular.ttf');
+}
 body,html {
     height: 100%;
     width: 100%;
@@ -564,6 +568,23 @@ background: #555;
 }
 .card:hover {
     z-index: 9;
+}
+/* Phase 4: slot 1 is the guard slot (takes 20% less damage) */
+.card.guard-slot {
+    outline: 3px solid rgba(214, 170, 60, 0.9);
+    outline-offset: 1px;
+}
+/* Phase 4: placing a drawn card */
+#cards.placing .card {
+    cursor: copy;
+}
+.card.placing-card {
+    outline: 3px dashed #3fa7ff;
+    outline-offset: 1px;
+    animation: placing-pulse 1s ease-in-out infinite;
+}
+@keyframes placing-pulse {
+    50% { outline-color: rgba(63, 167, 255, 0.3); }
 }
 .tooltipholder:hover > .tooltip, .tooltipholder:hover > .card-tooltip {
     visibility: visible;

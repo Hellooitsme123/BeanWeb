@@ -2421,6 +2421,9 @@ function update(reset = null) {
     Array.from(document.getElementsByClassName("card")).forEach(function(element) {
         element.addEventListener('click', function() {
             if (turn == 1) {
+                if (placeAtSlot(element)) {
+                    return; // the click placed the drawn card
+                }
                 if (cardmode == 1) {
                     useCard(element);
                 }
@@ -2455,6 +2458,8 @@ function update(reset = null) {
             return false;
         }
         displayCard(element,curcard);
+        element.classList.toggle("placing-card",curcard.uid == placingUid);
+        element.classList.toggle("guard-slot",index == 0); // slot 1 is the guard slot
         if (selectedCards.includes(id)) {
             byId(id+"-cardwrapper").style.border = "3px solid blue";
         } else {
@@ -3626,6 +3631,50 @@ function oppTurn() {
  * @param {*} stropp 
  * @param {*} strmain 
  */
+const GUARD_SLOT_ARMOR = 0.2; // slot 1 takes 20% less damage from hits
+// -- PLACEMENT (Phase 4.1) --
+// After you draw, the new card is "being placed": clicking any of your slots moves it there and
+// shifts the others back. Doing anything else leaves it where it landed (the end).
+var placingUid = null;
+/** Moves a grid card to slot index toIndex (0-based), shifting the cards in between. */
+function moveCardTo(player,card,toIndex) {
+    let plr = Game[player];
+    let keys = Object.keys(plr.inventory);
+    let key = getKeyByValue(plr.inventory,card);
+    if (key == undefined) return false;
+    keys.splice(keys.indexOf(key),1);
+    toIndex = Math.max(0,Math.min(toIndex,keys.length));
+    keys.splice(toIndex,0,key);
+    let reordered = {};
+    keys.forEach((k) => reordered[k] = plr.inventory[k]);
+    plr.inventory = reordered;
+    plr.inventoryorder = keys;
+    return true;
+}
+function startPlacing(card) {
+    placingUid = card ? card.uid : null;
+    p1table.classList.toggle("placing",placingUid != null);
+    if (placingUid != null) {
+        showEventText(`Click a slot to place ${card.formal} (or click it to keep it at the end)`,"block");
+    }
+}
+function stopPlacing() {
+    placingUid = null;
+    p1table.classList.remove("placing");
+}
+/** Handles a click on one of your slots while a drawn card is being placed. Returns true if it was used up. */
+function placeAtSlot(element) {
+    if (placingUid == null || !element.id.startsWith("c")) return false;
+    let card = objectToArray(p1.inventory).find((c) => c.uid == placingUid);
+    stopPlacing();
+    if (!card) return false;
+    let index = Number(element.id.replace("c",""))-1;
+    if (p1.inventory[p1.inventoryorder[index]] != card) {
+        moveCardTo("p1",card,index);
+    }
+    update();
+    return true;
+}
 /**
  * The only place a grid card dies. Handles the guarded revive, Diamond Foil's 1/4 chance to lose
  * the card from the deck, and the flagship custom mode. Attacker-specific on-kill effects
@@ -3759,6 +3808,10 @@ function damageCard(card,attacked,damage,stropp,strmain) {
     // G4: brittle = +25% damage taken per scale
     if (tryAccess(attacked.effects,"brittle")) {
         damage = Math.round(damage*(1+0.25*attacked.effects.brittle.attr.s));
+    }
+    // Guard slot (Phase 4.2): the card in slot 1 takes 20% less damage
+    if (objectToArray(opponent.inventory)[0] == attacked) {
+        damage = Math.round(damage*(1-GUARD_SLOT_ARMOR));
     }
     // CARD INTERVENTIONS
     if (arrHas(Object.keys(opponent.inventory),"beartrap")) {
@@ -6650,6 +6703,7 @@ function updateAdventureScreen() {
 
 turnbtn.addEventListener('click',function(){
     if (turn == 1 && blockturnover == false) {
+        stopPlacing();
         oppTurn();
     }
     
@@ -6675,10 +6729,16 @@ drawbtn.addEventListener('click',function(){
         if (Object.keys(p1.relics).includes("lightningbean")) {
             p1.mana += 1;
         }
+        stopPlacing(); // a previous draw that wasn't placed stays where it is
+        let before = new Set(objectToArray(p1.inventory));
         if (currentmode == "Custom" && customtype == "industrial") {
             dealCard("p1","factory");
         } else {
             drawCard("p1");
+        }
+        let drawn = objectToArray(p1.inventory).find((c) => !before.has(c));
+        if (drawn && Object.keys(p1.inventory).length > 1) {
+            startPlacing(drawn);
         }
         
         update();
