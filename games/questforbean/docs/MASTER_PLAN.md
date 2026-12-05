@@ -186,13 +186,15 @@ Do in this order and playtest after each. Decisions made since the first version
 - [x] **Prices by rarity tier, not stats** (e.g. common 50, uncommon 75, rare 150, epic/legendary higher), ±10% variance. Tune income so a typical shop affords about 1.5 wanted items.
   - *Done:* data.js `cardRarity` (derived from loot weights: standard 10 = common, 7–8 uncommon, 5–6 rare, 3–4 epic; other pools by their weight; unlisted = rare), `CARD_PRICES` 50/75/150/225/300, `RELIC_PRICES` 75/100/150/225/350 by each relic's existing `rarity` (replaces the hand-set `relicCosts`, which had 6 relics without a price). `cardPrice`/`relicPrice`/`varyPrice` (±10%, rounded to 5); shop tags read "Uncommon · 75 Coda Coins". Income: main route earned ~260 coins before Tallmart and ~380 before the next shop; target ≈ 1.5 wanted items (~165) + a reroll/removal ≈ 225, so battle coins ×`BATTLE_COIN_MULT` 0.75 (~195 / ~285). Shop stat rolls no longer change price.
 - [ ] **Money sinks with rising prices:** card removal (75 → 100 → 125…), shop rerolls, paid upgrades.
-- [ ] **Rework flat-stat relics** (they're mostly common, so they dominate the pool):
+  - *Partly done:* card removal rises 75 → 100 → 125 (shop item); the user fixed rerolls at 1 per shop for 50. **Paid upgrades are deferred** to the "upgrades change behavior" item so they're designed together.
+- [x] **Rework flat-stat relics** (they're mostly common, so they dominate the pool):
   - Grandfather Oak → once per battle, the first card to die comes back with 1 HP.
   - Life Capsule → +max HP but healing halved, OR stores extra healing and releases it below 25%.
   - Coin Sack → interest: +1 coin per 10 held (with a cap).
   - Party Hat → heal 15% if you win a battle in ≤5 turns.
   - Trash Can → discarded cards deal their atk to the first enemy card.
   - Soul Lantern → drop the +1 mana; keep the type synergy.
+  - *Done:* Grandfather Oak (no +10% hp; `killCard` revives your first death per battle at 1 hp, `p1.oakUsed`), Life Capsule (no +60 max hp; `capPlayerHealth` stores overflow up to 60 in `p1.capsule`, `releaseCapsule` pays it out below 25% — used at the existing clip sites only; `maxheal` events still go over max), Coin Sack (+1 per 10 held, max 10, `relicWinRewards`), Party Hat (15% heal on a win within 5 turns, no coin cost), Trash Can (no extra discard; a discard hits the first enemy card for its atk), Soul Lantern (no +1 starting mana). Descriptions/attr updated in data.js. Player healing has no single entry point; uncapped `p1.health +=` sites (events) don't feed the capsule.
 - [ ] Keep the already-good relics: Mammoth Tusk, Morning Glory, Red Star Staff/Medallion, Gambler's Dice, Hammer Hammer, Frosty Horn, Phaser Shot, Engineer's Wrench, Greg's Box, Golden Shovel, Divine Shield, beans.
 - [ ] **Red Star Shrine** event: Red Star relics cost max HP instead of coins (devil-deal room).
 - [ ] **Boss rewards:** pick 1 of 3 relics.

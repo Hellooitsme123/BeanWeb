@@ -1840,17 +1840,7 @@ function addRelic(player,relic,changes=null) {
         return false;
     }else {
         Game[player].relics[relic] = structuredClone(relics[relic]);
-        if (relic == "lifecapsule") {
-            plr.maxhealth += 60;
-            plr.health += 60;
-        }
-        if (relic == "trashcan") {
-            plr.maxdiscards += 1;
-            plr.discards += 1;
-        }
-        if (relic == "soullantern") {
-            p1.startingmana += 1;
-        }
+        // Phase 5: Life Capsule / Trash Can / Soul Lantern no longer give flat stats (see their reworks)
     }
     if (relic == "watch" && plr.relics[relic].attr > 1) {
         addToDeck(player,"drawback");
@@ -2461,6 +2451,7 @@ function update(reset = null) {
         }
     });
     selectedCards = selectedCards.filter((x) => byId(x));
+    releaseCapsule(); // Phase 5 Life Capsule
     if (pendingHeal != null && (turn != 1 || cardmode != 1 || !Game.p1.inventory[pendingHeal])) pendingHeal = null;
     document.querySelector("#player-div .player-bar")?.classList.toggle("heal-target",pendingHeal != null);
     renderUltimatePanel();
@@ -2732,10 +2723,7 @@ function startBattle(enemy) {
 
         p1.mods.push("FlameTouch{"+relic.attr.toString()+"}");
     }
-    if (Object.hasOwn(p1.relics,"grandfatheroak")) {
-        let relic = p1.relics["grandfatheroak"];
-        p1.mods.push("Tank{"+relic.attr+"}");
-    }
+    p1.oakUsed = false; // Phase 5 Grandfather Oak: once per battle
     if (Object.hasOwn(p1.relics,"redstarmedallion")) {
         let relic = p1.relics["redstarmedallion"];
         p1.mods.push("RedStarMedallion{"+relic.attr+"}");
@@ -2796,20 +2784,11 @@ function endBattle(outcome) {
         p1.coins += Math.round((randNum(7,15)/10)*(enemy.health/10)*BATTLE_COIN_MULT);
         p1.coins += Math.round(enemy.coinsgive*BATTLE_COIN_MULT);
         console.log("hello",p1.coins,enemy.coinsgive)
-        if (Object.hasOwn(p1.relics,"coinsack")) {
-            p1.coins += Math.round((randNum(10,20)/10)*(enemy.health/10)*p1.relics.coinsack.attr);
-        }
+        relicWinRewards(); // Phase 5: Coin Sack interest, Party Hat fast-win heal
         //enemy.managain *= 1.5;
         //enemy.health *= 1.5;
         //enemy.mana *= 1.5;
-        if (Object.hasOwn(p1.relics,"partyhat")) {
-            p1.health += (p1.relics["partyhat"].attr/100)*p1.maxhealth;
-            p1.health = Math.round(p1.health);
-            p1.coins -= 5;
-            if (p1.health > p1.maxhealth) {
-                p1.health = p1.maxhealth;
-            }
-        }
+
         if (enemy.name == "cheesedino") {
             p1.maxhealth += 50;
             p1.health += 50;
@@ -3864,6 +3843,35 @@ function shiftBonusAtk(card,side) {
     if (card.rearguard) bonus += Math.round((card.atk ?? 0) * card.rearguard/100 * slotsBehindFront(card,side));
     return bonus;
 }
+// -- RELIC REWORKS (Phase 5) --
+const PARTY_HAT_TURNS = 5; // win within your first 5 turns
+/** Relic effects when you win a battle (after its coins are paid out). */
+function relicWinRewards() {
+    if (Object.hasOwn(p1.relics,"coinsack") && p1.coins > 0) {
+        p1.coins += Math.min(p1.relics.coinsack.attr, Math.floor(p1.coins/10)); // interest: +1 per 10 held, capped
+    }
+    if (Object.hasOwn(p1.relics,"partyhat") && playerRounds() < PARTY_HAT_TURNS) {
+        p1.health += Math.round((p1.relics.partyhat.attr/100)*p1.maxhealth); // fast win: heal attr% of max health
+        capPlayerHealth();
+    }
+}
+/** Caps your health at max. With a Life Capsule, the overflow is stored (up to its attr) instead of lost. */
+function capPlayerHealth() {
+    if (p1.health <= p1.maxhealth) return;
+    let extra = p1.health - p1.maxhealth;
+    p1.health = p1.maxhealth;
+    if (Object.hasOwn(p1.relics,"lifecapsule")) {
+        p1.capsule = Math.min(p1.relics.lifecapsule.attr, (p1.capsule ?? 0) + Math.round(extra));
+    }
+}
+/** Life Capsule: when you drop below 25% health, the stored healing is released. */
+function releaseCapsule() {
+    if (!(p1.capsule > 0) || !(p1.health > 0) || p1.health >= p1.maxhealth*0.25) return;
+    let amount = Math.min(p1.capsule, p1.maxhealth - p1.health);
+    p1.health += amount;
+    p1.capsule -= amount;
+    if (byId("battle-events")) showEventText(`Life Capsule releases ${amount} health!`,"block");
+}
 // -- PRICES (Phase 5) -- by rarity tier (tables in data.js), ±PRICE_VARIANCE in shops, rounded to 5
 const PRICE_VARIANCE = 0.10;
 const BATTLE_COIN_MULT = 0.75;
@@ -4195,6 +4203,12 @@ function killCard(card,owner) {
     if (tryAccess(card.effects,"guarded") != false) {
         delete card.effects["guarded"];
         card.hp = 30;
+        return false;
+    }
+    if (owner == "p1" && Object.hasOwn(plr.relics,"grandfatheroak") && !plr.oakUsed) {
+        plr.oakUsed = true; // Phase 5: the first of your cards to die each battle comes back with 1 hp
+        card.hp = 1;
+        showEventText(`Grandfather Oak: ${card.formal} holds on with 1 hp!`,"block");
         return false;
     }
     removeFromGrid(owner,card);
@@ -5343,8 +5357,8 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                 let zechosen;
                 if (card.healAll) { // Phase 4.14c Grand Feast: every card of yours to full, and you +healAll
                     grid(strmain).forEach((c) => { if (c != card) heal(c,maxHp(c)-c.hp,strmain); });
-                    let cap = user == p1 ? p1.maxhealth : (enemies[p2.name]?.health ?? Infinity);
-                    user.health = Math.min(cap, user.health + card.healAll);
+                    if (user == p1) { user.health += card.healAll; capPlayerHealth(); }
+                    else user.health = Math.min(enemies[p2.name]?.health ?? Infinity, user.health + card.healAll);
                     showEventText(`${card.formal}! Everything healed.`,"critical");
                     zechosen = "feast";
                 } else if (selected != null) {
@@ -5385,11 +5399,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     if (card.name == "bubblemancer") {
                         user.health += Math.round(card.heal*2*healmult);
                     }
-                    if (user == p1) {
-                        if (user.health > user.maxhealth) {
-                            user.health = user.maxhealth;
-                        }
-                    }
+                    if (user == p1) capPlayerHealth(); // overflow goes into a Life Capsule
                 } else if (zechosen != "feast") {
                     if (!tryAccess(zechosen.effects,"poison") || card.name == "bubblemancer") { // you cannot heal poison, only bubblemancer can fix
                         if (card.name != "bubblemancer") {
@@ -5704,9 +5714,8 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     user.mana += tempmana;
                     user.health += temphp;
                     user.maxhealth += Math.round(temphp/3);
-                    if (user.health > user.maxhealth) {
-                        user.health = user.maxhealth;
-                    }
+                    if (user == p1) capPlayerHealth();
+                    else if (user.health > user.maxhealth) user.health = user.maxhealth;
                     clearGrid(strmain);
                     reload();
                     reloading = false;
@@ -5961,6 +5970,11 @@ function discard(player, index = null) {
         
         if (card.name == "gold") {
             user.coins += card.stat*40; // give 40*cardvalue
+        }
+        if (strmain == "p1" && Object.hasOwn(p1.relics,"trashcan") && (card.atk ?? 0) > 0) {
+            // Phase 5 Trash Can: a discarded card throws its atk at the first enemy card
+            let target = opponent.inventory[firstOpp(stropp)];
+            if (target) damageCard(card,target,Math.round(card.atk*p1.relics.trashcan.attr),stropp,strmain);
         }
         if (strmain == "p1" && Object.hasOwn(p1.relics,"goldenshovel") && p1.mana >= 3 && card.name != "gold" && (p1.shovelGold ?? 0) < 3) {
             // spawn gold when empty cell is dug (max 3 per battle, so stalling can't farm coins)
@@ -6959,6 +6973,7 @@ function enterAdventureScreen() {
 }
 function updateAdventureScreen() {
     checkDead();
+    releaseCapsule();
     let totalpower = 0;
     statsdiv.innerHTML = `
     <p>
@@ -7127,9 +7142,7 @@ function updateAdventureScreen() {
                     } else {
                         p1.health -= 30;
                     }
-                    if (p1.health > p1.maxhealth) {
-                        p1.health = p1.maxhealth;
-                    }
+                    capPlayerHealth();
                     
                 }
                 invspecial.innerHTML = "CARD DESTROYED!";
@@ -7685,9 +7698,7 @@ function handleSpecialCard(element) {
     if (Object.hasOwn(data,"heal")) {
         p1.health += data.heal;
         if (!tryAccess(data,"maxheal")) {
-            if (p1.health > p1.maxhealth) {
-                p1.health = p1.maxhealth
-            }
+            capPlayerHealth();
         }
     }
     if (Object.hasOwn(data,"maxheal")) {
@@ -7803,9 +7814,7 @@ function handleSpecialCard(element) {
         if (p1.coins >= element.getAttribute("data-cost")) {
             p1.coins -= element.getAttribute("data-cost");
             p1.health += Number(element.getAttribute("data-heal"));
-            if (p1.health > p1.maxhealth) {
-                p1.health = p1.maxhealth;
-            }
+            capPlayerHealth();
             if (p1.health < 1) {
                 p1.health = 1;
             }
@@ -7878,9 +7887,7 @@ function handleSpecialCard(element) {
         if (p1.coins >= element.getAttribute("data-cost")) {
             p1.coins -= element.getAttribute("data-cost");
             p1.health += Number(element.getAttribute("data-heal"));
-            if (p1.health > p1.maxhealth) {
-                p1.health = p1.maxhealth;
-            }
+            capPlayerHealth();
             speciallock= true;
         }
         
