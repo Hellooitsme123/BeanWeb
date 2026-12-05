@@ -7,7 +7,7 @@
     src: url('/fonts/SuperBubbly.ttf');
 }
 @font-face {
-    font-family: "SuperBubbly";
+    font-family: "NoctureStars";
     src: url('/fonts/NoctureStars-Regular.ttf');
 }
 body,html {
@@ -99,8 +99,9 @@ span {
     position: absolute;
     bottom: 0px;
     left: 0px;
-    font-family:"AlexBrush";
+    font-family:"NoctureStars";
     font-weight:bolder;
+    letter-spacing: 2.5px;
     font-size: 30px; /*20*/
     /*text-shadow:
     0.07em 0 black,
@@ -111,8 +112,9 @@ span {
     background-clip: text !important;
     -webkit-text-fill-color: transparent;
     background: radial-gradient(circle at 100%,rgb(65, 20, 147),rgb(147, 70, 178),rgb(148, 126, 214));
-    -webkit-text-stroke-width: 1px;
-    -webkit-text-stroke-color: rgba(249, 187, 255, 0.536);
+    -webkit-text-stroke-width: 0.1px;
+    -webkit-text-stroke-color: rgba(255, 255, 255, 0.536);
+    paint-order: stroke fill;
 }
 
 #modes, #startingmods {
@@ -472,7 +474,7 @@ background: #555;
 }
 #player-div {
     max-width:70%;
-    margin-top:80px;
+    margin-top:0; /* no gap under YOUR TURN; the ultimate panel sits under the player bar */
 }
 #battle-info {
     width: 30%;
@@ -599,6 +601,85 @@ background: #555;
 .intent-heal { background: #2e7d32; }
 .intent-ability { background: #5b3fa0; }
 .intent-idle { background: rgba(80, 80, 80, 0.75); font-weight: normal; }
+/* Phase 4: status lines in card tooltips */
+.tip-tag { font-size: 13px; margin: 0; }
+.tip-exposed { color: #c22; }
+.tip-moved { color: #555; }
+.tip-armor { color: #567; }
+.tip-shield { color: #36a; }
+.tip-thorns { color: #373; }
+.tip-overflow { color: #b60; }
+/* Phase 4.8: targeted healing (heal card armed, valid targets) */
+.card.heal-pending {
+    box-shadow: 0 0 0 3px rgba(60, 200, 90, 0.95), 0 0 14px rgba(60, 200, 90, 0.8);
+    border-radius: 10px;
+}
+.card.heal-target, .player-bar.heal-target {
+    cursor: crosshair;
+    outline: 2px dashed rgba(60, 200, 90, 0.8);
+    outline-offset: 2px;
+    border-radius: 10px;
+}
+.player-bar.heal-target { border-radius: 6px; outline-offset: 3px; }
+/* Phase 4.12: character ultimate (panel under the player bar, backpack line, character select) */
+#ultimate-panel {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    box-sizing: border-box;
+    width: 408px;
+    height: 32px;
+    margin-top: 4px;
+    padding: 2px 6px;
+    border: 2px solid black;
+    border-radius: 4px;
+    background: rgb(58, 52, 78);
+    color: #eee;
+    font-size: 13px;
+    box-shadow: 3px 3px 2px rgb(35, 29, 29);
+    cursor: default;
+    white-space: nowrap;
+    overflow: hidden;
+}
+#ultimate-panel.ready {
+    border-color: #ffc83c;
+    box-shadow: 3px 3px 2px rgb(35, 29, 29), 0 0 10px rgba(255, 200, 60, 0.7);
+}
+#ultimate-panel .ult-portrait { flex: none; line-height: 0; }
+#ultimate-panel.ready .ult-portrait { filter: drop-shadow(0 0 4px rgba(255, 200, 60, 0.9)); }
+#ultimate-panel .ult-name { font-weight: bold; letter-spacing: 0.5px; }
+#ultimate-panel .ult-pips { display: inline-flex; align-items: center; gap: 3px; }
+.ult-face {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    object-fit: cover;
+    vertical-align: middle;
+}
+.ult-face.letter {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: #3a3550;
+    color: #fff;
+    font-weight: bold;
+    font-size: 12px;
+}
+.ult-pip {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    border: 1.5px solid #ffc83c;
+    display: inline-block;
+    box-sizing: border-box;
+}
+.ult-pip.full { background: #ffc83c; }
+.ult-extra { color: #ffc83c; font-weight: bold; }
+.ult-status { flex: 1; opacity: 0.85; overflow: hidden; text-overflow: ellipsis; }
+#ultimate-btn { flex: none; font-weight: bold; padding: 1px 8px; border-radius: 6px; cursor: pointer; }
+#ultimate-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.ult-summary { display: block; margin: 4px 0; }
+.ult-select { font-size: 13px; }
 .tooltipholder:hover > .tooltip, .tooltipholder:hover > .card-tooltip {
     visibility: visible;
 }

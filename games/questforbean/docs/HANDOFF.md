@@ -5,7 +5,7 @@ Read this, then `MASTER_PLAN.md` (current phase section, fresh) and `BALANCE.md`
 ## Where things stand
 - Branch `dev`, **not pushed**. Latest commit: phase 4.8 (targeted healing). Old pre-rewrite history is in branch `backup/before-attribution-rewrite` (user may delete it).
 - Done: Phases 0, 1, 2, 3, 3.5a, and Phase 4 steps 1–8 (order array, exposure, swapping, enemy intents, targeting variety, anti-stall death mode, action-card targeting, targeted healing), 9 (playtest decision: no placement changes) 10 (overflow on Charger/Juggernaut) and 11 (armor/shield/thorns keywords + enemy AI reactions) and 12a/12b (character ultimates + HUD panel). Details are under each ticked item in MASTER_PLAN.md.
-- Uncommitted files that are the **user's own work**: `index.html`, `style.css` (NoctureStars font edits), `.mcp.json`, `.vscode/mcp.json`, Never stage them.
+- **Styles go in `style.css`** (no CSS injected from JS, no inline style strings for new UI). The user is fine with committing `style.css` together with their own edits in it. Still never stage `index.html`, `.mcp.json`, `.vscode/mcp.json`, or the user's `data.js`/sound edits (stage only your lines with `git hash-object -w` + `git update-index --cacheinfo`).
 
 ## Rules the user set
 - **No `Co-Authored-By` / Claude attribution** in commits or PRs.

@@ -1501,22 +1501,22 @@ function displayCard(elem,card) {
         let zehtml = `<h3 style="font-size:22px;margin:0;">${card.formal} [${card.level}]</h3>`;
         // stats handler
         if (card.exposed) {
-            zehtml += `<p style="font-size:13px;color:#c22;margin:0;"><b>EXPOSED</b>: targeted first until its side's next turn</p>`;
+            zehtml += `<p class="tip-tag tip-exposed"><b>EXPOSED</b>: targeted first until its side's next turn</p>`;
         }
         if (card.armor) {
-            zehtml += `<p style="font-size:13px;color:#567;margin:0;"><b>ARMOR ${card.armor}</b>: each hit deals ${card.armor} less</p>`;
+            zehtml += `<p class="tip-tag tip-armor"><b>ARMOR ${card.armor}</b>: each hit deals ${card.armor} less</p>`;
         }
         if (card.shield) {
-            zehtml += `<p style="font-size:13px;color:#36a;margin:0;"><b>SHIELD ${shieldLeft(card)}/${card.shield}</b>: blocks the first ${card.shield} hit${card.shield > 1 ? "s" : ""} each round</p>`;
+            zehtml += `<p class="tip-tag tip-shield"><b>SHIELD ${shieldLeft(card)}/${card.shield}</b>: blocks the first ${card.shield} hit${card.shield > 1 ? "s" : ""} each round</p>`;
         }
         if (card.thorns) {
-            zehtml += `<p style="font-size:13px;color:#373;margin:0;"><b>THORNS ${card.thorns}</b>: attackers take ${card.thorns} damage</p>`;
+            zehtml += `<p class="tip-tag tip-thorns"><b>THORNS ${card.thorns}</b>: attackers take ${card.thorns} damage</p>`;
         }
         if (card.overflow) {
-            zehtml += `<p style="font-size:13px;color:#b60;margin:0;"><b>OVERFLOW</b>: a kill carries extra damage to the next card</p>`;
+            zehtml += `<p class="tip-tag tip-overflow"><b>OVERFLOW</b>: a kill carries extra damage to the next card</p>`;
         }
         if (card.moved) {
-            zehtml += `<p style="font-size:13px;color:#555;margin:0;"><b>MOVED</b>: can't act until your next turn</p>`;
+            zehtml += `<p class="tip-tag tip-moved"><b>MOVED</b>: can't act until your next turn</p>`;
         }
         zehtml += `<p style="font-size:14px;">HP: ${card.hp}${card.maxhp != undefined ? "/"+card.maxhp : ""}`;
         if (Object.hasOwn(card,"atk")) {
@@ -5488,14 +5488,6 @@ document.querySelector("#player-div .player-bar")?.addEventListener("click",func
 document.addEventListener("keydown",function(event) {
     if (event.key == "Escape" && pendingHeal != null) cancelHeal();
 });
-(function healTargetStyles() { // kept here so style.css doesn't need to change
-    let style = document.createElement("style");
-    style.textContent = `
-.card.heal-pending { box-shadow: 0 0 0 3px rgba(60, 200, 90, 0.95), 0 0 14px rgba(60, 200, 90, 0.8); border-radius: 10px; }
-.card.heal-target { cursor: crosshair; outline: 2px dashed rgba(60, 200, 90, 0.8); outline-offset: 2px; border-radius: 10px; }
-.player-bar.heal-target { cursor: crosshair; outline: 2px dashed rgba(60, 200, 90, 0.8); outline-offset: 3px; border-radius: 6px; }`;
-    document.head.appendChild(style);
-})();
 function selectCard(element) {
     // -- NEW MULTI-SELECT
     if (!selectedCards.includes(element.id)) {
@@ -5675,9 +5667,9 @@ function useUltimate() {
     return true;
 }
 // -- ULTIMATE UI (Phase 4.12b) -- built here so index.html / style.css don't need to change
-function ultimatePortraitHTML(def,size) {
-    if (def.img) return `<img src="${def.img}" alt="" style="width:${size}px;height:${size}px;object-fit:cover;border-radius:6px;vertical-align:middle;">`;
-    return `<span style="width:${size}px;height:${size}px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;background:#3a3550;color:#fff;font-weight:bold;font-size:${Math.round(size/2)}px;">${def.character[0]}</span>`;
+function ultimatePortraitHTML(def) {
+    if (def.img) return `<img class="ult-face" src="${def.img}" alt="">`;
+    return `<span class="ult-face letter">${def.character[0]}</span>`;
 }
 function ultimatePipsHTML(def) {
     let u = p1.ultimate;
@@ -5713,7 +5705,7 @@ function renderUltimatePanel() {
     panel.classList.toggle("ready",status.ready);
     panel.title = `${def.formal}: ${def.desc}\n${ultimateRuleText(def)}`;
     panel.innerHTML = `
-        <span class="ult-portrait">${ultimatePortraitHTML(def,24)}</span>
+        <span class="ult-portrait">${ultimatePortraitHTML(def)}</span>
         <span class="ult-name">${def.formal}</span>
         <span class="ult-pips">${ultimatePipsHTML(def)}</span>
         <span class="ult-status">${status.ready ? "READY" : status.reason}</span>
@@ -5729,33 +5721,13 @@ function ultimateSummaryHTML() {
         let left = Math.max(0, u.cooldownUntil - ((p1.battlesFought ?? 0) + 1));
         state = left > 0 ? `recharging: ${left} more battle${left > 1 ? "s" : ""}` : "ready next battle";
     }
-    return `<p class="ult-summary" title="${def.desc}">${ultimatePortraitHTML(def,22)} <b>Ultimate: ${def.formal}</b> — ${state}</p>`;
+    return `<p class="ult-summary" title="${def.desc}">${ultimatePortraitHTML(def)} <b>Ultimate: ${def.formal}</b> — ${state}</p>`;
 }
 // character select: show each character's ultimate
 document.querySelectorAll(".startmods[data-character]").forEach((el) => {
     let def = ultimates[el.getAttribute("data-character")];
     if (def) el.insertAdjacentHTML("beforeend",`<p class="ult-select"><b>Ultimate: ${def.formal}</b> — ${def.desc} <i>(${ultimateRuleText(def)})</i></p>`);
 });
-(function ultimateStyles() {
-    let style = document.createElement("style");
-    style.textContent = `
-#player-div { margin-top: 0; } /* no gap under YOUR TURN; the ultimate panel sits under the player bar */
-#ultimate-panel { display:flex; align-items:center; gap:8px; box-sizing:border-box; width:408px; height:32px; margin-top:4px; padding:2px 6px; border:2px solid black; border-radius:4px; background:rgb(58,52,78); color:#eee; font-size:13px; box-shadow:3px 3px 2px rgb(35,29,29); cursor:default; white-space:nowrap; overflow:hidden; }
-#ultimate-panel.ready { border-color:#ffc83c; box-shadow:3px 3px 2px rgb(35,29,29), 0 0 10px rgba(255,200,60,0.7); }
-#ultimate-panel .ult-portrait { flex:none; line-height:0; }
-#ultimate-panel.ready .ult-portrait { filter:drop-shadow(0 0 4px rgba(255,200,60,0.9)); }
-#ultimate-panel .ult-name { font-weight:bold; letter-spacing:0.5px; }
-#ultimate-panel .ult-pips { display:inline-flex; align-items:center; gap:3px; }
-.ult-pip { width:9px; height:9px; border-radius:50%; border:1.5px solid #ffc83c; display:inline-block; box-sizing:border-box; }
-.ult-pip.full { background:#ffc83c; }
-.ult-extra { color:#ffc83c; font-weight:bold; }
-.ult-status { flex:1; opacity:0.85; overflow:hidden; text-overflow:ellipsis; }
-#ultimate-btn { flex:none; font-weight:bold; padding:1px 8px; border-radius:6px; cursor:pointer; }
-#ultimate-btn:disabled { opacity:0.45; cursor:not-allowed; }
-.ult-summary { display:block; margin:4px 0; }
-.ult-select { font-size:13px; }`;
-    document.head.appendChild(style);
-})();
 function setStartMod(mod) {
     p1.ultimate = {key: mod, charge: 0, cooldownUntil: 0}; // Phase 4.12: innate character ultimate
     p1.battlesFought = 0;
