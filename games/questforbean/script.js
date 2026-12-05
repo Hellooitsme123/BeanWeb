@@ -1088,11 +1088,31 @@ function clearStatMods(card,match) {
     card.statMods = card.statMods.filter((m) => !match(m));
     if (card.statMods.length != before) recalcStats(card);
 }
-/** Number stored in a player's mod like "Tank{20}", or null if they don't have it. */
+// -- MODS (Phase 6: parsed once) --
+// A mod is {name, values}: "Tank{20}" -> {name: "Tank", values: [20]}, "FlameTouch{3,2}" -> {name: "FlameTouch", values: [3,2]}.
+// Enemy data (and older saves) write the "Name{a,b}" string form; modsOf() turns those into objects when first read.
+function parseMod(mod) {
+    if (typeof mod != "string") return mod;
+    let m = mod.match(/^([A-Za-z]+)\{(.*)\}$/);
+    if (!m) return {name: mod, values: []};
+    return {name: m[1], values: m[2] === "" ? [] : m[2].split(",").map(Number)};
+}
+/** A player's mods as objects. `player` is "p1"/"p2" or the player object. */
+function modsOf(player) {
+    let plr = typeof player == "string" ? Game[player] : player;
+    if (!plr.mods) plr.mods = [];
+    if (plr.mods.some((m) => typeof m == "string")) plr.mods = plr.mods.map(parseMod); // a new array: never the enemy template's
+    return plr.mods;
+}
+function getMod(player,name) {
+    return modsOf(player).find((m) => m.name == name) ?? null;
+}
+function hasMod(player,name) {
+    return getMod(player,name) != null;
+}
+/** First number of a player's mod (Tank{20} -> 20), or null if they don't have it. */
 function modValue(player,modName) {
-    let found = Game[player].mods.filter(str => str.includes(modName))[0];
-    if (found == undefined) return null;
-    return Number(found.replace(modName+"{","").replace("}",""));
+    return getMod(player,modName)?.values[0] ?? null;
 }
 /** Percent stat bonus from a mod, e.g. Tank{20} gives +20% hp. Only touches stats the card has (hp always). */
 function applyModBonus(player,key,modName,statField) {
@@ -1102,14 +1122,12 @@ function applyModBonus(player,key,modName,statField) {
     key[statField] += key[statField]*(pct/100);
     key[statField] = Math.round(key[statField]);
 }
-function addMod(player,mod,attr) {
-    if (arrHas(Game[player].mods,mod)) {
-        let oldMod = arrFirst(Game[player].mods,mod);
-        Game[player].mods.splice(Game[player].mods.indexOf(oldMod),1);
-        Game[player].mods.push(increaseModifier("Norm",oldMod,attr));
-    } else {
-        Game[player].mods.push(mod+"{"+attr.toString()+"}")
-    }
+/** Adds a mod, or adds its values onto the one the player already has (each value separately). */
+function addMod(player,name,values) {
+    values = [].concat(values).map(Number);
+    let mod = getMod(player,name);
+    if (mod) values.forEach((v,i) => mod.values[i] = (mod.values[i] ?? 0) + v); // (it used to join them as text: 1 and 2 made "12")
+    else modsOf(player).push({name, values});
 }
 /** The data tabs (cards, locations, relics, enemies) of the info window. */
 function buildDataTabs() {
@@ -1184,11 +1202,11 @@ function showStats(player) {
     manaText.innerHTML = Game[player].mana;
     let modDisplay = byId("mod-display-"+player);
     modDisplay.innerHTML = "";
-    if (Game[player].mods.length > 0) {
-        for (let i =0; i < Game[player].mods.length; i++) {
-            let mod = Game[player].mods[i];
-            let flat = formateffect("FlatEffect",mod);
-            let attr = cleanseModifier("Norm",mod);
+    if (modsOf(player).length > 0) {
+        for (let i =0; i < modsOf(player).length; i++) {
+            let mod = modsOf(player)[i];
+            let flat = mod.name;
+            let attr = mod.values.join(",");
             if (arrHas(Object.keys(modifiers),flat.toLowerCase())) {
                 let zemod = modifiers[arrFirst(Object.keys(modifiers),flat.toLowerCase())];
                 modDisplay.innerHTML += ` <span class='tooltipholder'><img class='ico' src='img/modifiers/${zemod.img}'/><span class='tooltip'>${zemod.formal}&emsp;<img class='ico' src='img/modifiers/${zemod.img}'/><br><span class='text-mini'>${zemod.desc}<br>Mod Stats:${attr}</span></span></span>`;
@@ -2122,33 +2140,6 @@ function formateffect(type,effect) {
         return args;
     }
 }
-function cleanseModifier(type,mod) {
-    if (type=="Norm") {
-        let newmod = mod.split("{")[1];
-        if (newmod.includes(",")) {
-            newmod = newmod.split(",");
-            let nmp2 = newmod[1].replace("}","");
-            return [newmod[0],nmp2];
-        } else {
-            return Number(newmod.replace("}",""));
-        }
-        
-    }
-}
-function increaseModifier(type,mod,amount) {
-    if (type=="Norm") {
-        let oldmod = mod.split("{")[0];
-        let newmod = mod.split("{")[1];
-        newmod = newmod.split(",")
-        newmod = [newmod[0],newmod[1].replace("}","")];
-        for (let i =0; i < newmod.length; i++) {
-            newmod[i] += amount[i];
-        }
-        mod = oldmod+"{"+newmod.toString()+"}";
-        return oldmod+"{"+newmod.toString()+"}";
-        
-    }
-}
 // While a card is being used, update() only syncs inventoryorder and the board is redrawn once at the end.
 var renderBatchDepth = 0;
 var renderPending = false;
@@ -2360,13 +2351,13 @@ function startBattle(enemy) {
     if (Object.hasOwn(p1.relics,"emberring")) {
         let relic = p1.relics["emberring"];
 
-        p1.mods.push("FlameTouch{"+relic.attr.toString()+"}");
+        addMod("p1","FlameTouch",relic.attr);
     }
     runRelicHooks("onBattleStart"); // R-14 registry (Grandfather Oak, ...)
     p1.screams = 0; // 3.5b Deafening Scream scaling is per battle
     if (Object.hasOwn(p1.relics,"redstarmedallion")) {
         let relic = p1.relics["redstarmedallion"];
-        p1.mods.push("RedStarMedallion{"+relic.attr+"}");
+        addMod("p1","RedStarMedallion",relic.attr);
     }
     if (Object.hasOwn(p1.relics,"sireeshelmet") && Object.hasOwn(p1.relics,"sireshelmet")) {
         addPlayerEffect("p1","block", {block: 15*p1.relics.sireshelmet.attr,decay: 10,time: 3,},)
@@ -4453,9 +4444,9 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                 let targetUids = attackTargets(card,stropp,strmain);
                 let attacked = targetUids[0];
                 let extraatk = 0;
-                if (user.mods.some(str => str.includes("RedStarMedallion"))) {
+                if (hasMod(user,"RedStarMedallion")) {
                     // deal extra damage with redstarmedallion, equivalent to scale*healthdiff/10
-                    let cm = cleanseModifier("Norm",user.mods.filter(str => str.includes("RedStarMedallion"))[0]);
+                    let cm = modValue(user,"RedStarMedallion");
                     let zextra;
                     if (user == p1) {
                         zextra = cm*((p1.maxhealth-p1.health)/10);
@@ -4562,8 +4553,8 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     if (Object.hasOwn(card.effects,"confused")) {
                         zeattacked.hp += card.atk*2;
                     }
-                    if (user.mods.some(str => str.includes("FlameTouch"))) {
-                        let cm = cleanseModifier("Norm",user.mods.filter(str => str.includes("FlameTouch"))[0]);
+                    if (hasMod(user,"FlameTouch")) {
+                        let cm = getMod(user,"FlameTouch").values;
                         addEffect(zeattacked,'burning',{s:cm[0],t:cm[1]});
                     }
                     if (user == p1) runRelicHooks("onAttack",card,zeattacked,{stropp, strmain}); // R-14: e.g. Soul Lantern
@@ -4871,7 +4862,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     if (card.name == "flamethrower") {
                         let substr = "Burning";
                         // deals extra damage if player has flametouch
-                        if (arrHas(user.mods,"FlameTouch")) {
+                        if (hasMod(user,"FlameTouch")) {
                             damageCard(card,zeattacked,7,stropp,strmain);
                         }
                         // add burning effect to enemy
@@ -5035,7 +5026,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                         
                     }
                     if (card.name == "cultist") {
-                        if (arrHas(user.mods,"RedStarMedallion")) {
+                        if (hasMod(user,"RedStarMedallion")) {
                             user.mana += 0.5;
                             if (extraatk > 0) {
                                 user.health += extraatk/8;
