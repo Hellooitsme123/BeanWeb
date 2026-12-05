@@ -2733,191 +2733,150 @@ function firstOpp(player,startingIndex=0) {
         return "Opp";
     }
 }
+// -- TURNOVER (Phase 6: split into steps; bosses, effects and cards tick through registries) --
 /**
  * Calculates all effects and events when a player's turn ends.
- * @param {*} player The player that just ended their turn
+ * @param {"p1"|"p2"} player The player that just ended their turn
  */
 function turnover(player) {
-    // argument 'player' means the player that just ended their turn
     turns++;
-    let curdeath;
-    // Anti-stall (Phase 4.6): death mode starts at DEATH_MODE_START and gains a level every DEATH_MODE_EVERY turns.
-    // Each level: every enemy card +10% atk for the battle. Every 3rd level also does the old death-mode swing.
-    // (`turns` goes up on each side's turn, so 12 turns = 6 rounds.)
-    if (turns >= DEATH_MODE_START && (turns - DEATH_MODE_START) % DEATH_MODE_EVERY == 0) {
-        deathModeLevel++;
-        deathmode = "[DEATH MODE "+deathModeLevel+"]";
-        grid("p2").forEach((c) => addStatMod(c,"atk",{mult:1+DEATH_MODE_ATK,source:"deathmode"}));
-        if ((deathModeLevel-1) % 3 == 0) {
-            p1.health += difficultyScale("deathModeHeal");
-            p2.health += difficultyScale("deathModeHeal");
-            p1.health -= 25;
-            p2.health -= 50;
-            p1.mana += 22;
-            p2.mana += 15;
-        }
-        showEventText(`DEATH MODE ${deathModeLevel}! Enemies +${Math.round(deathModeLevel*DEATH_MODE_ATK*100)}% atk`,"deathmode");
-    }
-    let plr;
-    let opp;
-    if (player == "p1") {
-        plr = p1;
-        opp = p2;
-        reloading = false;
-        battletext.innerHTML = "Next Card: "+p1.drawarr[p1.drawarrindex];
-        let addSuccess =false;
-        let tries = 0;
-        do {
-            tries += 1;
-            p1.drawarr.push(p1.queuearr[0]);
-            p1.queuearr.shift();
-            if (p1.queuearr.length < 1) {
-                p1.queuearr = sample(drawableKeys(p1),drawableKeys(p1).length);
-            }
-            addSuccess = true;
-        } while (addSuccess == false && tries <= 20);
-        
-        
-    } else {
-        plr = p2;
-        opp = p1;
-    }
+    advanceDeathMode();
+    let plr = Game[player];
+    let opp = Game[player == "p1" ? "p2" : "p1"];
+    if (player == "p1") queueNextDraw();
     plr.mana = stepRound(plr.mana,0.1);
-    // Ash weakens nearby cards each turn and is removed after 2 of its owner's turns
+    tickAsh(player);
+    grid(player).forEach((c) => clearStatMods(c,(m) => m.until == "turn")); // "turn" mods last until this side's next turnover
+    plr.warDrum = false; // Phase 4.14b: an unused War Drum fades with the turn
+    if (player == "p1") runRelicHooks("onTurnover");
+    BOSS_TURN_ABILITIES[plr.name]?.(plr);
+    refillTurnResources(plr);
+    // snapshot: cards removed mid-loop (death, marked, comet) no longer make the next card skip its tick
+    for (let card of grid(player).slice()) {
+        if (indexOfCard(player,card) < 0) continue;
+        tickCard(card,player,plr);
+    }
+    tickPlayerEffects(plr,opp);
+}
+/**
+ * Anti-stall (Phase 4.6): death mode starts at DEATH_MODE_START and gains a level every DEATH_MODE_EVERY turns.
+ * Each level: every enemy card +10% atk for the battle. Every 3rd level also does the old death-mode swing.
+ * (`turns` goes up on each side's turn, so 12 turns = 6 rounds.)
+ */
+function advanceDeathMode() {
+    if (turns < DEATH_MODE_START || (turns - DEATH_MODE_START) % DEATH_MODE_EVERY != 0) return;
+    deathModeLevel++;
+    deathmode = "[DEATH MODE "+deathModeLevel+"]";
+    grid("p2").forEach((c) => addStatMod(c,"atk",{mult:1+DEATH_MODE_ATK,source:"deathmode"}));
+    if ((deathModeLevel-1) % 3 == 0) {
+        p1.health += difficultyScale("deathModeHeal") - 25;
+        p2.health += difficultyScale("deathModeHeal") - 50;
+        p1.mana += 22;
+        p2.mana += 15;
+    }
+    showEventText(`DEATH MODE ${deathModeLevel}! Enemies +${Math.round(deathModeLevel*DEATH_MODE_ATK*100)}% atk`,"deathmode");
+}
+/** Moves the next card of your shuffled queue into the draw pile (reshuffles when the queue runs out). */
+function queueNextDraw() {
+    reloading = false;
+    battletext.innerHTML = "Next Card: "+p1.drawarr[p1.drawarrindex];
+    p1.drawarr.push(p1.queuearr.shift());
+    if (p1.queuearr.length < 1) p1.queuearr = sample(drawableKeys(p1),drawableKeys(p1).length);
+}
+/** Ash weakens nearby cards each turn and is removed after 2 of its owner's turns. */
+function tickAsh(player) {
     grid(player).filter((c) => c.name == "ash").forEach((ash) => {
         ash.ashTurns = (ash.ashTurns ?? 0) + 1;
-        if (ash.ashTurns >= 2) {
-            removeFromGrid(player,ash);
-        } else {
-            applyAshWeakness(player,ash);
-        }
+        if (ash.ashTurns >= 2) removeFromGrid(player,ash);
+        else applyAshWeakness(player,ash);
     });
-    // "turn" modifiers last until this side's next turnover
-    grid(player).forEach((c) => clearStatMods(c,(m) => m.until == "turn"));
-    if (Game[player]) Game[player].warDrum = false; // Phase 4.14b: an unused War Drum fades with the turn
-    if (plr == p1) {
-        if (Object.hasOwn(p1.relics,"redstarstaff") && (turns+1) % 10 == 0 && p1.health > 60 && Object.keys(p1.inventory).length > 0) {
-            p1.health -= 20;
-            let zestat = p1.relics.redstarstaff.attr;
-            console.log(zestat);
-            for (let i =0; i < Object.keys(p1.inventory).length; i++) {
-                let zecard = cardAt("p1",i);
-                growHp(zecard,Math.round(zecard.hp*zestat));
-                addStatMod(zecard,"atk",{mult:1+zestat,source:"redstarstaff"});
-                addStatMod(zecard,"heal",{mult:1+zestat,source:"redstarstaff"});
-                if (Object.hasOwn(zecard,"ammo")) {
-                    zecard.ammo++;
-                }
-                zecard.coolleft = 0;
-                
-            }
-            p1.mana += 3;
-        }
-        if (Object.hasOwn(p1.relics,"beamturret") && (turns+1) % 8 == 0 && p1.mana > 0) {
-            p1.mana -= 1;
-            if (Object.keys(p2.inventory).length > 0) {
-                let card = cardAt("p2",0); // was p2.inventory(...), calling the object as a function
-                card.hp -= p1.relics.beamturret.attr;
-            } else {
-                p2.health -= p1.relics.beamturret.attr;
-            }
-        }
+}
+/** New turn: discards back to max, mana gain (Gambler's Dice rolls it). */
+function refillTurnResources(plr) {
+    plr.discards = Math.floor(plr.maxdiscards); // maxdiscards can be x.5 from trash cans
+    let gain = plr.managain;
+    if (plr == p1 && plr.relics.gamblersdice) {
+        let dice = plr.relics.gamblersdice.attr;
+        gain = Math.round((randNum(dice[0],dice[1])/100)*plr.managain);
     }
-    if (plr.name == "goldslime") {
-        plr.health -= 20;
-    }
-    if (plr.name == "magicapprentice") {
-        // to get a cycle, do: turns % 6 == 0, turns % 6 == 2, and turns % 6 == 4
-        if (turns % 6 == 0) {
-            if (Object.keys(p2.inventory).length > 0) {
-                let card = cardAt("p2",0);
-                card.hp += 50;
-            }
-        } 
-        // ^^ WALL ^^
-        if (turns % 6 == 2) {
+    plr.mana += gain;
+}
+/** Enemy (boss) abilities at the end of their turn, keyed by the enemy's name. */
+const BOSS_TURN_ABILITIES = {
+    goldslime(plr) { plr.health -= 20; },
+    magicapprentice(plr) { // a 3-step cycle over 6 turns
+        if (turns % 6 == 0) { // WALL
+            let card = cardAt("p2",0);
+            if (card) card.hp += 50;
+        }
+        if (turns % 6 == 2) { // LOCK CARD
             for (let i = 0; i < 2; i++) {
                 let card = randKey(p1.inventory);
-                if (card != null) {
-                    Object.hasOwn(card, "coolleft") && (card.coolleft += 2);
+                if (card) Object.hasOwn(card,"coolleft") && (card.coolleft += 2);
+            }
+        }
+        if (turns % 6 == 4) { // LIGHTNING CLOUD
+            for (let i = 0; i < 4; i++) {
+                let card = randKey(p1.inventory);
+                if (!card) continue;
+                if (randNum(1,4) == 4) {
+                    plr.health -= 11+(i*2);
+                } else {
+                    card.hp -= 11+(i*2);
+                    addEffect(card,"shock",{s:2,t:2});
                 }
             }
         }
-        // ^^ LOCK CARD ^^
-        if (turns % 6 == 4) {
-            for (let i = 0; i < 4; i++) {
-                let card = randKey(p1.inventory);
-                if (card != null) {
-                    if (randNum(1,4) == 4) {
-                        plr.health -= 11+(i*2);
-                    } else {
-                        card.hp -= 11+(i*2);
-                        addEffect(card,"shock",{s:2,t:2});
-                    }
-                }
-            }
-        } 
-        // ^^ LIGHTNING CLOUD ^^
-    }
-    if (plr.name == "janjo" && turns % 4 == 0) {
+    },
+    janjo() {
+        if (turns % 4 != 0) return;
         for (let i = 0; i < 3; i++) {
             let card = randKey(p1.inventory);
-            if (card != null) {
-                addEffect(card,"burning",{s:1,t:1});
-            }
+            if (card) addEffect(card,"burning",{s:1,t:1});
         }
         playAudio("sounds/burn.mp3");
-    }
-    if (plr.name == "djneon" && turns % 4 == 0) {
+    },
+    djneon() {
+        if (turns % 4 != 0) return;
         for (let i = 0; i < 3; i++) {
             let card = randKey(p1.inventory);
-            if (card != null) {
-                addEffect(card,"stunned",{s:1,t:2});
-            }
+            if (card) addEffect(card,"stunned",{s:1,t:2});
         }
         showEventText("Cards Stunned!","stun");
-    }
-    // boss abilities during turn
-    if (plr.name == "wisespirits") {
-        // to get a cycle, do: turns % 6 == 0, turns % 6 == 2, and turns % 6 == 4
-        if (turns % 6 == 0) {
+    },
+    wisespirits() { // a 3-step cycle over 6 turns, one per spirit
+        if (turns % 6 == 0) { // AVOD
             for (let i = 0; i < 3; i++) {
                 let card = randKey(p2.inventory);
-                if (card != null) {
-                    card.hp += 20;
-                    addStatMod(card,"atk",{add:20,source:"wisespirits"});
-                    addStatMod(card,"heal",{add:20,source:"wisespirits"});
-                    card.coolleft = 0;
-                    card.ammo += 2;
-                }
+                if (!card) continue;
+                card.hp += 20;
+                addStatMod(card,"atk",{add:20,source:"wisespirits"});
+                addStatMod(card,"heal",{add:20,source:"wisespirits"});
+                card.coolleft = 0;
+                card.ammo += 2;
             }
-            // AVOD'S ABILITY
-        } 
-        if (turns % 6 == 2) {
-            for (let i = 0; i < 3; i++) {
-                let card = randKey(p2.inventory);
-                if (card != null) {
-                    card.hp += 20;
-                }
-            }
-            // LAPPUR'S ABILITY
         }
-        if (turns % 6 == 4) {
+        if (turns % 6 == 2) { // LAPPUR
+            for (let i = 0; i < 3; i++) {
+                let card = randKey(p2.inventory);
+                if (card) card.hp += 20;
+            }
+        }
+        if (turns % 6 == 4) { // PRASKIM
             for (let i = 0; i < 4; i++) {
                 let card = randKey(p1.inventory);
-                if (card != null) {
-                    addEffect(card,"death",{s:1,t:2});
-                    card.hp -= 10;
-                }
+                if (!card) continue;
+                addEffect(card,"death",{s:1,t:2});
+                card.hp -= 10;
             }
-            // PRASKIM'S ABILITY
-        } 
-    }
-    if (plr.name == "lordk" && turns % 4 == 0) {
-        showEventText("METEOR SLAM!!","danger")
+        }
+    },
+    lordk() {
+        if (turns % 4 != 0) return;
+        showEventText("METEOR SLAM!!","danger");
         for (let i = 0; i < 4; i++) {
             let card = randKey(p1.inventory);
-            if (card != null) {
+            if (card) {
                 addEffect(card,"stunned",{s:1,t:2});
                 card.hp -= randNum(10,30);
             } else {
@@ -2926,226 +2885,175 @@ function turnover(player) {
         }
         playAudio("sounds/bash.mp3");
         p1.health -= randNum(10,20);
-        p1.mana -= 3;
-        if (p1.mana < 0) {
-            p1.mana = 0;
+        p1.mana = Math.max(0, p1.mana - 3);
+    },
+    trafficlord() {
+        if (randNum(1,3) == 3) { // SLOW
+            let card = randKey(p1.inventory);
+            if (card) {
+                Object.hasOwn(card,"coolleft") && (card.coolleft += 2);
+                showEventText(`${card.formal} Slowed!`,"danger");
+            }
+        }
+        if (randNum(1,10) == 10 && drawableKeys(p1).length > 1) { // DISABLE
+            let card = randKey(drawableDeck(p1));
+            if (card) {
+                showEventText(`${card.formal} Disabled From Battle!`,"danger");
+                exhaustCard(p1,getKeyByValue(p1.battledeck,card));
+            }
+        }
+        if (randNum(1,6) == 6) { // MANA DRAIN
+            p1.mana = Math.max(0, p1.mana - 5);
+            p1.discards = 0;
+            showEventText("MANA DRAIN!","mana");
+        }
+    },
+};
+/** One card's turn tick: cooldown and decay, status effects, then its own per-turn ability. */
+function tickCard(card,player,plr) {
+    if (Object.hasOwn(card,"coolleft") && card.coolleft != 0) card.coolleft -= 1;
+    if (card.activating) {
+        card.activating = false;
+        card.activated = true;
+    }
+    if (player == "p1") card.hp -= (currentmode == "Custom" && customtype == "decay") ? 20 : difficultyScale("cardDecay");
+    if (card.immunity) {
+        for (let im in card.immunity) {
+            card.immunity[im] -= 1;
+            if (card.immunity[im] <= 0) delete card.immunity[im];
         }
     }
-    if (plr.name == "trafficlord" && randNum(1,3) == 3) {
-        let card = randKey(p1.inventory);
-        if (card) {
-            Object.hasOwn(card, "coolleft") && (card.coolleft += 2);
-            showEventText(`${card.formal} Slowed!`,"danger");
-        }
-        
+    tickCardEffects(card,player,plr);
+    if (indexOfCard(player,card) < 0) return; // an effect removed it (death, marked)
+    if (card.type == "Attack") {
+        let regen = (card.name == "turret" && card.level >= 2) ? 2 : 1; // MarcoTurret-500: 2 ammo per turn
+        card.ammo = Math.min(card.ammo + regen, Math.max(card.ammo, card.maxammo));
     }
-    if (plr.name == "trafficlord" && randNum(1,10) == 10 && drawableKeys(p1).length > 1) {
-        let card = randKey(drawableDeck(p1));
-        if (card) {
-            let key = getKeyByValue(p1.battledeck,card);
-            showEventText(`${card.formal} Disabled From Battle!`,"danger");
-            exhaustCard(p1,key);
-        } 
-        
-        
-    }
-    if (plr.name == "trafficlord" && randNum(1,6) == 6) {
-        p1.mana -= 5;
-        if (p1.mana < 0){
-            p1.mana = 0;
+    if (Object.hasOwn(card,"timer")) card.timer -= 1;
+    CARD_TURN_TICKS[card.name]?.(card,player,plr);
+}
+/**
+ * What a status effect does each turn, before its scale/time tick down. `attr` = {s: scale, t: turns left}.
+ * Effects not listed here only tick down (stunned, confused, phased, guarded, death, marked...).
+ */
+const EFFECT_TICKS = {
+    burning(card,attr,player) {
+        if (player == "p1" && p1.relics.flamebean) { // Flame Bean: your burning cards pass it on (doubled) instead
+            let chosenReflect = randItem(grid("p2"));
+            addEffect(chosenReflect,"burning",{s:attr.s,t:attr.t*2},true,{s:attr.s,t:attr.t*2});
+            attr.t = 0;
+        } else {
+            card.hp -= Number(attr.s)*8;
         }
-        p1.discards = 0;
-        showEventText("MANA DRAIN!","mana");
-    }
-    plr.discards = Math.floor(plr.maxdiscards); // maxdiscards can be x.5 from trash cans
-    plr.mana += plr.managain;
-    if (plr == p1 && arrHas(Object.keys(plr.relics),"gamblersdice")) {
-        plr.mana -= plr.managain;
-        plr.mana += Math.round((randNum(plr.relics.gamblersdice.attr[0], plr.relics.gamblersdice.attr[1])/100)*plr.managain);
-    }
-    //-- EFFECT ITERATOR
-    for (let i = 0; i < Object.keys(plr.inventory).length; i++) {
-        let zecard = cardAt(player,i);
-        if (Object.hasOwn(zecard,"coolleft") && zecard.coolleft != 0) {
-            zecard.coolleft -= 1;
+        if (card.cardmods.includes("infernalfoil")) card.hp += Number(attr.s)*14;
+    },
+    shock(card,attr) { card.hp -= 15*attr.s; }, // (the old ×1.2 atk buff for the victim is removed: BALANCE G3)
+    frozen(card,attr) {
+        card.hp -= Number(attr.s)*15;
+        addStatMod(card,"atk",{add:-attr.s*5,until:"effect:frozen"});
+    },
+    bleeding(card,attr) { // scale = % of hp lost, plus half the scale flat
+        card.hp = Math.round(card.hp - Math.round(card.hp*(attr.s/100)) - attr.s/2);
+        attr.s -= 2; // G2: own decay only (was -4 plus the generic -1)
+    },
+    fear(card,attr) {
+        if (Object.hasOwn(card,"coolleft")) card.coolleft += attr.s;
+        addStatMod(card,"atk",{add:-10,until:"effect:fear"});
+    },
+    strength(card,attr) { addStatMod(card,"atk",{add:attr.s,until:"effect:strength"}); },
+    regeneration(card,attr,player) { heal(card,attr.s,player); },
+    poison(card,attr) {
+        if (card.name == "rottenglob") { // poison heals Rotten Glob
+            card.hp += attr.s*2;
+            card.poison += attr.s;
         }
-        if (tryAccess(zecard,"activating")) {
-            zecard.activating = false;
-            zecard.activated = true;
-        }
-        if (player == "p1") {
-            zecard.hp -= (currentmode == "Custom" && customtype == "decay") ? 20 : difficultyScale("cardDecay");
-        }
-        if (zecard.immunity) {
-            for (let im in zecard.immunity) {
-                zecard.immunity[im] -= 1;
-                if (zecard.immunity[im] <= 0) delete zecard.immunity[im];
-            }
-        }
-        //-- EFFECTS HANDLER
-        for (let effect in zecard.effects) {
-            let data = zecard.effects[effect];
-            let attr = data.attr;
-            // s == scale; t == timeleft
-            if (effect == "burning") {
-                if (player == "p1" && Object.keys(p1.relics).includes("flamebean")) {
-                    let chosenReflect = randItem(grid(player == "p1" ? "p2" : "p1"));
-                    addEffect(chosenReflect,"burning",{s:attr.s,t:attr.t*2},true,{s:attr.s,t:attr.t*2});
-                    zecard.hp += Number(attr.s)*8; // cancels out damage done
-                    attr.t = 0;
-                }
-                zecard.hp -= Number(attr.s)*8;
-                if (zecard.cardmods.includes("infernalfoil")) {
-                    zecard.hp += Number(attr.s)*14;
-                }
-            }
-            if (effect == "shock") {
-                zecard.hp -= 15*attr.s; // (the old ×1.2 atk buff for the victim is removed: BALANCE G3)
-            }
-            if (effect == "frozen") {
-                zecard.hp -= Number(attr.s)*15;
-                addStatMod(zecard,"atk",{add:-attr.s*5,until:"effect:frozen"});
-            }
-            if (effect == "bleeding") {
-                // scale value = % of hp lost
-                zecard.hp -= Math.round(zecard.hp*(attr.s/100));
-                zecard.hp -= attr.s/2;
-                zecard.hp = Math.round(zecard.hp);
-                // added with the default 1, loses 5 scale per turn.
-                attr.s -= 2; // G2: own decay only (was -4 plus the generic -1)
-            }
-            if (effect == "fear") {
-                if (Object.hasOwn(zecard,"coolleft")) {
-                    zecard.coolleft += attr.s;
-                }
-                addStatMod(zecard,"atk",{add:-10,until:"effect:fear"});
-            }
-            if (effect == "strength") {
-                addStatMod(zecard,"atk",{add:attr.s,until:"effect:strength"});
-            }
-            if (effect == "regeneration") {
-                heal(zecard,attr.s,player);
-            }
-            if (effect == "poison") {
-                if (zecard.name == "rottenglob") {
-                    // poison heals rottenglob
-                    zecard.hp += attr.s*2;
-                    zecard.poison += attr.s;
-                }
-                zecard.hp -= attr.s;
-                // added with the default 1, loses 5 scale per turn.
-                attr.s -= 2; // G2: own decay only (was -4 plus the generic -1)
-            }
-            if (attr.s > 1 && effect != "bleeding" && effect != "poison") {
-                attr.s -= 1;
-            }
-            
-            if (attr.t <= 1 || attr.s <= 0) {
-                if (effect == "death") {
-                    removeFromGrid(player,zecard);
-                    continue;
-                }
-                if (effect == "marked") {
-                    // the marked card and the cards directly in front of and behind it are destroyed
-                    // (it used to remove the card two places in front instead of the one in front)
-                    let pos = indexOfCard(player,zecard);
-                    let blast = [cardAt(player,pos-1),zecard,cardAt(player,pos+1)].filter((c) => c != undefined);
-                    blast.forEach((c) => removeFromGrid(player,c));
-                    plr.health -= balanceRules.huntersMarkPlayerDamage; // 3.5b: 40 (was 100)
-                    continue;
-                }
-                delete zecard.effects[effect];
-                clearStatMods(zecard,(m) => m.until == "effect:"+effect);
-                if (LOCKDOWN_EFFECTS.includes(effect)) {
-                    zecard.immunity = zecard.immunity ?? {};
-                    zecard.immunity[effect] = 1; // cleared at this side's next turnover: covers the opponent's next turn
-                }
+        card.hp -= attr.s;
+        attr.s -= 2; // G2: own decay only (was -4 plus the generic -1)
+    },
+};
+/** Effects that lose their own scale in EFFECT_TICKS (the rest lose 1 scale per turn down to 1). */
+const SELF_DECAYING_EFFECTS = ["bleeding","poison"];
+/** What happens when an effect runs out. Return true if the card left the board. */
+const EFFECT_EXPIRES = {
+    death(card,player) { removeFromGrid(player,card); return true; },
+    marked(card,player,plr) { // the marked card and the cards directly in front of and behind it are destroyed
+        let pos = indexOfCard(player,card);
+        [cardAt(player,pos-1),card,cardAt(player,pos+1)].filter(Boolean).forEach((c) => removeFromGrid(player,c));
+        plr.health -= balanceRules.huntersMarkPlayerDamage; // 3.5b: 40 (was 100)
+        return true;
+    },
+};
+function tickCardEffects(card,player,plr) {
+    for (let effect in card.effects) {
+        let attr = card.effects[effect].attr;
+        EFFECT_TICKS[effect]?.(card,attr,player,plr);
+        if (attr.s > 1 && !SELF_DECAYING_EFFECTS.includes(effect)) attr.s -= 1;
+        if (attr.t <= 1 || attr.s <= 0) {
+            if (EFFECT_EXPIRES[effect]) {
+                if (EFFECT_EXPIRES[effect](card,player,plr)) return;
                 continue;
-                
             }
-            if (attr.t > 1) {
-                attr.t -= 1;
+            delete card.effects[effect];
+            clearStatMods(card,(m) => m.until == "effect:"+effect);
+            if (LOCKDOWN_EFFECTS.includes(effect)) {
+                card.immunity = card.immunity ?? {};
+                card.immunity[effect] = 1; // cleared at this side's next turnover: covers the opponent's next turn
             }
+            continue;
         }
-        if (zecard.type == "Attack") {
-            let regen = (zecard.name == "turret" && zecard.level >= 2) ? 2 : 1; // MarcoTurret-500: 2 ammo per turn
-            zecard.ammo = Math.min(zecard.ammo + regen, Math.max(zecard.ammo, zecard.maxammo));
-        }
-        if (zecard.name == "charger") {
-            // charges +stat atk per turn (capped +90) and +10 max hp per turn (capped +50); it used to ignore stat and add a flat 22
-            if ((zecard.chargeHp ?? 0) < 50) {
-                growHp(zecard,10);
-                zecard.chargeHp = (zecard.chargeHp ?? 0) + 10;
-            }
-            addStatMod(zecard,"atk",{add:zecard.stat,source:"charger",cap:90});
-        }
-        if (zecard.name == "bank") {
-            // gain bank's stat (default 2) value every turn
-            zecard.storedmana += zecard.stat;
-        }
-        if (Object.hasOwn(zecard,"timer")) {
-            zecard.timer -= 1;
-        }
-        if (zecard.name == "hotpotato" && zecard.timer == 0) {
-            plr.health -= zecard.stat ?? 50; // reads its stat now (was hard-coded 50)
-            removeFromGrid(player,zecard);
-            
-            for (let i =0; i < 1; i++) { // 3.5b: the blast destroys 1 random card (was 3)
-                let zecard2 = randKey(plr.inventory);
-                if (zecard2 != undefined) {
-                    zecard2.hp = 0; // was .health, which cards don't have, so the blast never destroyed anything
-                } else {
-                    plr.health -= 20;
-                }
-            }
-        }
-        if (zecard.name == "comet" && zecard.timer == 0) {
-            // 3.5b: atk to the player + 40 to the 2 cards next to it (it used to destroy 3 random cards)
-            plr.health -= zecard.atk;
-            let at = indexOfCard(player,zecard);
-            let neighbours = [cardAt(player,at-1),cardAt(player,at+1)].filter(Boolean);
-            removeFromGrid(player,zecard);
-            neighbours.forEach((c) => damageCard(zecard,c,balanceRules.cometSplash,player,player == "p1" ? "p2" : "p1"));
-        }
-        if (zecard.name =="phaser") {
-            // checks if phaser's stat qualifies (base chance is 30%)
-            let chance = randNum(1,100);
-            console.log("Chance is: "+chance,zecard.stat);
-            if (chance <= zecard.stat) {
-                addEffect(zecard,"phased",{s:1,t:1});
-            }
-            
-        }
+        if (attr.t > 1) attr.t -= 1;
     }
-    //-- PLAYER EFFECTS ITERATOR
+}
+/** Cards with their own per-turn ability, keyed by card name. (Ammo and timers tick in tickCard.) */
+const CARD_TURN_TICKS = {
+    charger(card) { // +stat atk per turn (capped +90) and +10 max hp per turn (capped +50)
+        if ((card.chargeHp ?? 0) < 50) {
+            growHp(card,10);
+            card.chargeHp = (card.chargeHp ?? 0) + 10;
+        }
+        addStatMod(card,"atk",{add:card.stat,source:"charger",cap:90});
+    },
+    bank(card) { card.storedmana += card.stat; }, // stores its stat (default 2) mana every turn
+    hotpotato(card,player,plr) {
+        if (card.timer != 0) return;
+        plr.health -= card.stat ?? 50;
+        removeFromGrid(player,card);
+        let victim = randKey(plr.inventory); // 3.5b: the blast destroys 1 random card (was 3)
+        if (victim) victim.hp = 0;
+        else plr.health -= 20;
+    },
+    comet(card,player,plr) { // 3.5b: atk to the player + cometSplash to the 2 cards next to it
+        if (card.timer != 0) return;
+        plr.health -= card.atk;
+        let at = indexOfCard(player,card);
+        let neighbours = [cardAt(player,at-1),cardAt(player,at+1)].filter(Boolean);
+        removeFromGrid(player,card);
+        neighbours.forEach((c) => damageCard(card,c,balanceRules.cometSplash,player,player == "p1" ? "p2" : "p1"));
+    },
+    phaser(card) { // stat% chance (base 30) to phase for a turn
+        if (randNum(1,100) <= card.stat) addEffect(card,"phased",{s:1,t:1});
+    },
+};
+/** Player-level effects (glowing, block) tick down; glowing burns every enemy card and heals you. */
+function tickPlayerEffects(plr,opp) {
     Object.keys(plr.effects).forEach((key) => {
         let effect = plr.effects[key];
-        //-- PLAYER EFFECT HANDLER
         if (effect.name == "glowing") {
             let totalglow = 0;
-            Object.keys(opp.inventory).forEach((cardkey) => {
-                let chosen = opp.inventory[cardkey];
+            Object.values(opp.inventory).forEach((chosen) => {
                 let prehp = chosen.hp;
                 chosen.hp -= effect.glow;
-                let damageDealt = prehp-Math.max(chosen.hp,0);
-                totalglow += damageDealt;
+                totalglow += prehp-Math.max(chosen.hp,0);
             });
             plr.health += Math.round(totalglow*(effect.heal/100));
         }
-
-        //-- TURNOVER HANDLER
         effect.attr.time -= 1;
         if (effect.attr.time <= 0) {
             delete plr.effects[key];
-        } else {
-            //-- DECAY HANDLER
-            if (effect.name == "block") {
-                effect.attr.block -= effect.attr.decay;
-            }
-            if (effect.name == "glowing") {
-                effect.attr.glow -= effect.attr.decay;
-            }
+            return;
         }
+        if (effect.name == "block") effect.attr.block -= effect.attr.decay;
+        if (effect.name == "glowing") effect.attr.glow -= effect.attr.decay;
     });
 }
 function unborder(id) {
@@ -3747,6 +3655,29 @@ const relicHooks = {
             if (!((card.atk ?? 0) > 0)) return;
             let target = ctx.opponent.inventory[firstOpp(ctx.stropp)];
             if (target) damageCard(card,target,Math.round(card.atk*relic.attr),ctx.stropp,ctx.strmain);
+        },
+    },
+    redstarstaff: { // every 10th turn (above 60 health): pay 20 health, every card +attr% hp/atk/heal, +1 ammo, ready; +3 mana
+        onTurnover(relic) {
+            if ((turns+1) % 10 != 0 || p1.health <= 60 || grid("p1").length == 0) return;
+            p1.health -= 20;
+            grid("p1").forEach((card) => {
+                growHp(card,Math.round(card.hp*relic.attr));
+                addStatMod(card,"atk",{mult:1+relic.attr,source:"redstarstaff"});
+                addStatMod(card,"heal",{mult:1+relic.attr,source:"redstarstaff"});
+                if (Object.hasOwn(card,"ammo")) card.ammo++;
+                card.coolleft = 0;
+            });
+            p1.mana += 3;
+        },
+    },
+    beamturret: { // every 8th turn, 1 mana: attr damage to the first enemy card (or the enemy if none)
+        onTurnover(relic) {
+            if ((turns+1) % 8 != 0 || !(p1.mana > 0)) return;
+            p1.mana -= 1;
+            let card = cardAt("p2",0);
+            if (card) card.hp -= relic.attr;
+            else p2.health -= relic.attr;
         },
     },
     soullantern: { // magic cards deal attr% extra (a second hit on the target)
