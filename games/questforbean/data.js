@@ -4845,10 +4845,14 @@ var eventTextStyles = {
 }
 var unlocks = {
     // a = new item, b = new enemy, c = new location, d = new character
+    // gates: {cards: [...], characters: [...]} stay locked until the unlock is earned.
+    // Locations can also check an unlock with a `conchange` special ({con: "<id>", ...}), like c1.
+    // No gates and no conchange = an achievement only (a2, b1 for now).
     a1: {
         name: "a1",
         formal: "Massacre",
         desc: "A bloody card has appeared in Owarp..",
+        gates: {cards: ["bloodstainedspear"]}, // left out of loot, shops and random cards until unlocked
     },
     a2: {
         name: "a2",
@@ -4864,16 +4868,20 @@ var unlocks = {
         name:"c1",
         formal: "Sparkling Heat",
         desc: "Owarp has never been this brightly lit at night!",
+        // gates the "Burn Down the Factory" choice (Burning Factory stage): locations check it with a
+        // `conchange` special, e.g. beanfactory2's {con: "c1", addspecial: {...}}
     },
     d1: {
         name: "d1",
         formal: "Charity",
         desc: "Greg is pleased.",
+        gates: {characters: ["greg"]},
     },
     d2: {
         name: "d2",
         formal: "Cheese Dino",
         desc: "Cheese Dino is now a playable character.",
+        gates: {characters: ["cheesedino"]},
     },
 }
 var unlockCounters = {

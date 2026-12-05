@@ -67,6 +67,7 @@ order. Any refactor of the parent site's `script.js`, or any change to `index.ht
 order, can silently break this "separate" game. See CODEBASE_MAP.md §0.
 
 ### R-2. The unlock/meta-progression system is a no-op
+*Resolved (Phase 6): unlocks gate content through `gates` in data.js (`isLocked`) and location `conchange` specials (c1); `handleUnlocks` removed.*
 `handleUnlocks(unlockText)` (`script.js:7819-7831`) is called from `loadUnlocks()`
 (`script.js:7801-7806`, itself wired to a real button, `script.js:7807-7810`) but both of its
 loops only `continue` or contain commented-out code — it currently changes nothing about game

@@ -2170,7 +2170,7 @@ function addToDeck(player, card, extra = []) {
     if (extra.includes("setcard")) {
         template = card;
     } else if (card == null) {
-        template = randKey(Object.fromEntries(Object.entries(shopcards).filter(([k,c]) => c.obtainable != false && canAddToDeck(player,c)))); // (randKey returns the card)
+        template = randKey(Object.fromEntries(Object.entries(shopcards).filter(([k,c]) => c.obtainable != false && !isLocked("cards",k) && canAddToDeck(player,c)))); // (randKey returns the card)
     } else {
         let [name, inlineQuery] = String(card).split("?");
         template = shopcards[name];
@@ -4039,7 +4039,7 @@ function lootPick(tableName,exclude = []) {
     let table = cardLootTables[tableName] ?? cardLootTables.standard;
     let filtered = {};
     Object.keys(table).forEach((k) => {
-        if (!ownsUnique(k) && !exclude.includes(k)) filtered[k] = table[k];
+        if (!ownsUnique(k) && !exclude.includes(k) && !isLocked("cards",k)) filtered[k] = table[k];
     });
     return lib.weight(Object.keys(filtered).length ? filtered : table);
 }
@@ -6077,10 +6077,19 @@ function storedUnlocks() {
 function saveUnlocks() {
     try { localStorage.setItem(UNLOCK_STORAGE_KEY, loadedUnlocks); } catch (e) {}
 }
-/** Characters with data-unlock="<id>" stay locked until that unlock is earned. */
+/** The unlock that gates this card / character (data.js unlocks[*].gates), or null. */
+function gatingUnlock(kind,name) {
+    return Object.keys(unlocks).find((id) => unlocks[id].gates?.[kind]?.includes(name)) ?? null;
+}
+/** True while the unlock that gates it hasn't been earned (R-2). */
+function isLocked(kind,name) {
+    let id = gatingUnlock(kind,name);
+    return id != null && !hasUnlock(id);
+}
+/** Character tiles gated by an unlock stay locked until it is earned. */
 function applyCharacterLocks() {
-    document.querySelectorAll(".startmods[data-unlock]").forEach((el) => {
-        let locked = !hasUnlock(el.getAttribute("data-unlock"));
+    document.querySelectorAll(".startmods[data-character]").forEach((el) => {
+        let locked = isLocked("characters",el.getAttribute("data-character"));
         el.classList.toggle("locked",locked);
         el.querySelector(".lock-note")?.remove();
         if (locked) el.insertAdjacentHTML("afterbegin",`<p class="lock-note">🔒 Locked</p>`);
@@ -8031,7 +8040,6 @@ function hasUnlock(unlock) {
 function loadUnlocks() {
     unlocksLoaded = true;
     loadedUnlocks = byId("unlocks-txt").value;
-    handleUnlocks(loadedUnlocks);
     currentUnlocks = loadedUnlocks;
     saveUnlocks();
     applyCharacterLocks();
@@ -8048,24 +8056,6 @@ byId("save-unlocks").addEventListener("click",() => {
     alert("Copied text!");
 });
 
-function handleUnlocks(unlockText) {
-    let unlockArr = unlockText.split(";");
-    for (let i =0; i < unlockArr.length; i++) {
-        let unlock = unlockArr[i];
-        
-        if (Object.keys(unlocks).includes(unlock) == false) {
-            continue;
-        }
-    }
-    for (let i =0; i<Object.keys(unlocks).length;i++) {
-        let unlock = Object.keys(unlocks)[i];
-        if (unlockArr.includes(unlock)) {
-            continue
-        }
-        //if (unlock == "a1") delete cardLootTables.standard.bloodstainedspear;
-        //if (unlock == "d1") document.querySelectorAll("[data-character='greg']")[0].classList.add("hide");
-    }
-}
 
 /* RESPONSIVE LAYOUT */
 function responsive() {

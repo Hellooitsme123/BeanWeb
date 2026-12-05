@@ -239,7 +239,8 @@ Do in this order and playtest after each. Decisions made since the first version
   - *Done:* data text uses `.LIVE{name}`; `liveText()` fills it from the `LIVE_TEXT` registry (`time` for Rusty Watch, `knowledge` for Jar of Knowledge). Used in relic and item tooltips and Red Star deal blurbs. The second copy was inside a commented-out old relic shop; that block is deleted. Minutes now show two digits (14:05, was 14:5); relics without `advdesc` no longer show "undefined".
 - [ ] Per-card registry for `useCard`'s ~60 branches: **extract on touch**, one card at a time, never all at once.
 - [ ] Save/load (localStorage) for runs. Include `nextUid`.
-- [ ] R-2: actually implement `handleUnlocks()`, or remove the unlock UI.
+- [x] R-2: actually implement `handleUnlocks()`, or remove the unlock UI.
+  - *Done:* unlocks in data.js carry `gates: {cards, characters}`; `gatingUnlock` / `isLocked(kind, name)` read them. a1 Massacre gates Bloodstained Spear (out of `lootPick` and random `addToDeck` until earned; explicit gifts still work). d1 Charity locks Greg (his `class="hide"` was a duplicate attribute, so he was always playable). d2 gates Cheese Dino (moved from `data-unlock` in index.html to data). c1 Sparkling Heat already worked through location data: beanfactory2's `conchange` special (`con: "c1"`) adds the Burn Down the Factory choice; now noted in data.js. a2 The Insatiable and b1 have no content yet: achievements only. `handleUnlocks` (did nothing) removed.
 - [x] Remove the unused `fs-web`/`buffer` polyfills from `index.html`. *(Done: nothing used them and there is no node_modules, so both 404'd on every load.)*
 
 ---
