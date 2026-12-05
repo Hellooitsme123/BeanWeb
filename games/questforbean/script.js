@@ -4460,6 +4460,60 @@ function idsToCard(pool,ids) {
  * @var findex - the index of the selected card
  * @returns 
  */
+// -- CARD ABILITIES (Phase 6: per-card registry, filled on touch) --
+// Everything special about one card lives in its entry; useCardNow only runs the shared flow and calls these.
+// ctx: {user, opponent, strmain, stropp, selectMain, selectOpp, selected, index,
+//       extraatk (bonus damage for this attack), differentAttack (set true when the card deals its own hits),
+//       firstTarget (uid the attack picked before any selection, or "Opp")}
+// Hooks:
+//   beforeAttack(card, ctx)        Attack cards, before damage: change ctx.extraatk, buff itself...
+//   onHit(card, target, ctx)       Attack cards hitting a card, before the main damage (effects on the target)
+//   afterHit(card, target, ctx)    Attack cards hitting a card, after the main damage
+//   use(card, ctx)                 Support / Action / Object cards: the whole action. Return false to cancel (nothing is spent).
+// Cards not listed here still use the old name checks inside useCardNow; move a card here when you change it.
+const CARD_ABILITIES = {
+    bus: { // 3.5b Evacuate: the selected (or first) other card goes back on top of your draw pile, redrawn at full health
+        use(card,ctx) {
+            let at = ctx.selectMain.length > 0 ? Number(ctx.selectMain[0].replace(/[co]/,""))-1 : 0;
+            let target = cardAt(ctx.strmain,at);
+            if (!target || target == card) return false;
+            evacuate(ctx.strmain,target);
+            spendAmmo(card);
+        },
+    },
+    factory: { // summons a Robot (3.5b: max 3); Hammer Hammer summons a second one
+        use(card,ctx) {
+            summonCapped(ctx.strmain,"robot");
+            spendAmmo(card);
+            if (ctx.user == p1 && p1.relics.hammerhammer) summonCapped(ctx.strmain,"robot");
+        },
+    },
+    ninja: {
+        beforeAttack(card,ctx) {
+            if (card.level >= 1 && Object.hasOwn(card.effects,"camouflaged")) ctx.extraatk += Math.round(card.atk*0.2); // L1: +20% while camouflaged
+        },
+        afterHit(card) {
+            addEffect(card,"camouflaged",{s:1,t:1}); // camouflaged for 1 turn (3.5b, was 2); doesn't refresh while already camouflaged
+        },
+    },
+    cleaver: {
+        beforeAttack(card,ctx) {
+            let target = ctx.firstTarget != "Opp" ? ctx.opponent.inventory[ctx.firstTarget] : null;
+            if (target && Object.hasOwn(target.effects,"bleeding")) ctx.extraatk += 2*target.effects.bleeding.attr.s; // 3.5b: 2× the target's bleed
+        },
+        onHit(card,target) {
+            addEffect(target,"bleeding",{s:card.stat,t:2},true,{s:card.stat}); // 3.5b: 2 turns (was 1); stacks
+        },
+    },
+};
+/** One use of ammo; at 0 the card goes on cooldown and reloads. */
+function spendAmmo(card) {
+    card.ammo -= 1;
+    if (card.ammo <= 0) {
+        card.coolleft = card.cool;
+        card.ammo = card.maxammo;
+    }
+}
 /** Uses a card. One board redraw at the end, however many hits the card causes. */
 function useCard(...args) {
     return batchRender(() => {
@@ -4569,6 +4623,8 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
         return false;
     } else {
         let card = cardAt(strmain,index);
+        let ability = CARD_ABILITIES[card.name] ?? {};
+        let ctx = {user, opponent, strmain, stropp, selectMain, selectOpp, selected, index, extraatk: 0, differentAttack: false, firstTarget: null};
         if (tryAccess(card.effects,"stunned") != false || tryAccess(card.effects,"frozen") != false) {
             return false;
         }
@@ -4681,6 +4737,12 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     extraatk += Math.round(card.atk*(p1.relics.quincychainsaw.attr/100));
                 }
                 // CARD POWERS THAT ARE NOT OPPONENT CARD-BASED
+                if (ability.beforeAttack) {
+                    ctx.extraatk = extraatk;
+                    ctx.firstTarget = attacked;
+                    ability.beforeAttack(card,ctx);
+                    extraatk = ctx.extraatk;
+                }
                 if (card.name == "charger") {
                     // +0.5× atk per Energy Capsule on the grid, additive, max +1.5× (it used to multiply per capsule: ×2, ×4, ×8...)
                     let capsules = countCards(user.inventory,"energycapsule",false);
@@ -4691,12 +4753,6 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                 }
                 if (card.name == "turret") {
                     addStatMod(card,"atk",{add:card.stat,source:"turret"});
-                }
-                if (card.name == "cleaver") {
-                    if (attacked != "Opp" && Object.hasOwn(opponent.inventory[attacked].effects,"bleeding")) {
-                        extraatk += 2*opponent.inventory[attacked].effects.bleeding.attr.s; // 3.5b: 2× the target's bleed
-                    }
-                    
                 }
                 if (card.name == "celestialstriker") {
                     placeCard(stropp,"comet");
@@ -4725,9 +4781,6 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                                 }
                             }
                             extraatk += add;
-                        }
-                        if (card.name == "ninja" && card.level >= 1 && Object.hasOwn(card.effects,"camouflaged")) {
-                            extraatk += Math.round(card.atk*0.2); // L1: +20% while camouflaged
                         }
                         if (card.name == "corruptedclaw" && randNum(1,100) <= card.stat) {
                             extraatk += card.atk; // stat% chance to crit for 2x
@@ -4765,6 +4818,13 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     if (user == p1) runRelicHooks("onAttack",card,zeattacked,{stropp, strmain}); // R-14: e.g. Soul Lantern
                     if (tryAccess(user.relics,"feebolumbullets") && tryAccess(card,"subtypes",[]).includes("shoot")) {
                         addEffect(zeattacked,"brittle",{s:1,t:2});
+                    }
+                    if (ability.onHit) {
+                        ctx.extraatk = extraatk;
+                        ctx.differentAttack = differentAttack;
+                        ability.onHit(card,zeattacked,ctx);
+                        extraatk = ctx.extraatk;
+                        differentAttack = ctx.differentAttack;
                     }
                     if (card.name == "deadstep") {
                         let steps = 0;
@@ -4823,9 +4883,6 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                         } else {
                             damageCard(card,zeattacked,Math.round(card.atk*0.65),stropp,strmain); // +65%, as the relic says (was 50%)
                         }
-                    }
-                    if (card.name == "cleaver") {
-                        addEffect(zeattacked,"bleeding",{s:card.stat,t:2},true,{s:card.stat}); // 3.5b: 2 turns (was 1); stacks (the old call never did)
                     }
                     if (card.name == "beanbarrage") {
                         // Phase 4.14c: atk to each of the first 3 enemy cards (non-action), each hit with Overflow; then it's spent
@@ -4945,6 +5002,10 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     
                     
                     /* UNMAIN DAMAGE */
+                    if (ability.afterHit) {
+                        ctx.extraatk = extraatk;
+                        ability.afterHit(card,zeattacked,ctx);
+                    }
                     if (card.name == "turret" && card.level >= 1 && randNum(1,4) == 1) { // 25% chance to triple shot
                         // 3.5b: the two extra shots deal 50% atk (were full)
                         window.setTimeout(damageCard,200,card,zeattacked,Math.round(card.atk*0.5),stropp,strmain);
@@ -5101,10 +5162,6 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                             showEventText("Firebomb!","critical");
                         }
                         
-                    }
-                    if (card.name == "ninja") {
-                        // camouflaged for 1 turn (3.5b, was 2); doesn't refresh while already camouflaged
-                        addEffect(card,"camouflaged",{s:1,t:1});
                     }
                     if (card.name == "juggernaut") {
                         let juggernaut = card;
@@ -5407,7 +5464,10 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     }
                 }
             }
-            if (card.type == "Support") {
+            if (ability.use) {
+                if (card.type == "Support") playAudio("sounds/item.mp3");
+                if (ability.use(card,ctx) === false) return false;
+            } else if (card.type == "Support") {
                 playAudio("sounds/item.mp3");
                 if (card.name == "supplycrate") {
                     let chosen;
@@ -5471,14 +5531,6 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     }
                     chosen.ammo += 1;
                     removeFromGrid(strmain,card);
-                }
-                if (card.name == "factory") {
-                    summonCapped(strmain,"robot"); // 3.5b: max 3 Robots
-                    card.ammo -= 1;
-                    if (card.ammo <= 0) {
-                        card.coolleft = card.cool;
-                        card.ammo = card.maxammo;
-                    }
                 }
                 if (card.name == "managenerator") {
                     user.mana += card.stat;
@@ -5556,23 +5608,6 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                         card.ammo = card.maxammo;
                     }
                 }
-                if (card.name == "bus") {
-                    let selectedindex = 0;
-                    // choose selected or first card (slot ids are 1-based; it used the id string itself as the card)
-                    if (selectMain.length > 0) {
-                        selectedindex = Number(selectMain[0].replace(/[co]/,""))-1;
-                    }
-                    let card1 = cardAt(strmain,selectedindex);
-                    if (!card1 || card1 == card) return false;
-                    // 3.5b Evacuate: the card leaves the board and goes back on top of your draw pile (redrawn at full health)
-                    evacuate(strmain,card1);
-                    
-                    card.ammo -= 1;
-                    if (card.ammo <= 0) {
-                        card.coolleft = card.cool;
-                        card.ammo = card.maxammo;
-                    }
-                }
                 
                 if (card.name == "bank") {
                     if (card.storedmana > 0) {
@@ -5585,7 +5620,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     
                 }
                 
-                if (user == p1 && ["dysonsphere","factory"].includes(card.name) && Object.hasOwn(p1.relics,"hammerhammer")) {
+                if (user == p1 && card.name == "dysonsphere" && Object.hasOwn(p1.relics,"hammerhammer")) {
                     if (card.name == "dysonsphere") {
                         summonCapped(strmain,"solarprism");
                         card.ammo -= 1;
@@ -5598,9 +5633,6 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                                 Object.hasOwn(chosen, "coolleft") && chosen.coolleft++;
                             }
                         }
-                    }
-                    if (card.name == "factory") {
-                        summonCapped(strmain,"robot");
                     }
                 }
             }
