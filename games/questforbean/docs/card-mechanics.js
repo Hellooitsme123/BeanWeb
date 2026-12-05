@@ -217,6 +217,15 @@ const M = {
   beanbouncer: [
     `**Taunt, Armor 5.** Default attack.`,
   ],
+  beansprout: [
+    `**Grows**: at the start of each of its side's turns, +6 atk and +6 max hp (healed too), up to 6 times (+36/+36). Keeps it after attacking.`,
+  ],
+  wardrum: [
+    `Your side's **next attack this turn deals ×2** (every hit of it, splash too). Doesn't stack; fades at the end of the turn if unused. Enemy AI plays it before its attacks.`,
+  ],
+  beanmartyr: [
+    `**Sacrifice** (Exhaust): it leaves the board — the cards behind step forward (Advance triggers) — and your other cards heal stat (20; overheal → block) and get +25% atk until the end of the turn.`,
+  ],
   cleaver: [
     'Default attack; deals extra damage equal to the target\'s bleeding scale. Then applies bleeding (s = stat, 1 turn).',
   ],

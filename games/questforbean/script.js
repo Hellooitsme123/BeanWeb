@@ -1519,6 +1519,9 @@ function displayCard(elem,card) {
         if (card.thorns) {
             zehtml += `<p class="tip-tag tip-thorns"><b>THORNS ${card.thorns}</b>: attackers take ${card.thorns} damage</p>`;
         }
+        if (card.grow) {
+            zehtml += `<p class="tip-tag tip-grow"><b>GROWS</b>: +${card.grow.atk} atk, +${card.grow.hp} max hp at the start of each of its turns (${card.growth ?? 0}/${card.grow.max})</p>`;
+        }
         if (card.taunt) {
             zehtml += `<p class="tip-tag tip-taunt"><b>TAUNT</b>: enemy default attacks hit it first</p>`;
         }
@@ -2992,6 +2995,7 @@ function turnover(player) {
     });
     // "turn" modifiers last until this side's next turnover
     grid(player).forEach((c) => clearStatMods(c,(m) => m.until == "turn"));
+    if (Game[player]) Game[player].warDrum = false; // Phase 4.14b: an unused War Drum fades with the turn
     if (plr == p1) {
         if (Object.hasOwn(p1.relics,"redstarstaff") && (turns+1) % 10 == 0 && p1.health > 60 && Object.keys(p1.inventory).length > 0) {
             p1.health -= 20;
@@ -3367,6 +3371,7 @@ function playerTurn() {
     if (prevturn == 2) {
         turn = 1;
         clearExposure("p1"); // your turn starts: your cards are no longer exposed
+        growCards("p1");
         dinoTurnTick();
         oppturndone = false;
         blockoppturn = true;
@@ -3490,6 +3495,8 @@ function planEnemyTurn() {
         cards.sort((a,b) => (rank[a.type] ?? 4) - (rank[b.type] ?? 4));
     }
     cards = orderForShields(cards);
+    let drums = cards.filter((c) => c.name == "wardrum");
+    if (drums.length) cards = [...drums, ...cards.filter((c) => c.name != "wardrum")]; // drum first, so an attack after it is doubled
     // keep 3 mana for a draw when the grid is nearly empty
     let reserve = (grid("p2").length < 3 && drawableKeys(p2).length > 0) ? 3 : 0;
     let plan = [];
@@ -3692,6 +3699,7 @@ function oppTurn() {
 
     turn = 2;
     clearExposure("p2"); // enemy turn starts: their cards are no longer exposed
+    growCards("p2");
     update(true);
     oppChoice(true);
     
@@ -3864,6 +3872,16 @@ function shiftBonusAtk(card,side) {
     let bonus = (card.advance ?? 0) * (card.advanceStacks ?? 0);
     if (card.rearguard) bonus += Math.round((card.atk ?? 0) * card.rearguard/100 * slotsBehindFront(card,side));
     return bonus;
+}
+// -- GROWERS (Phase 4.14b) --
+// grow: {atk, hp, max}: at the start of its side's turn the card gains atk and max hp (healed too), up to max times. Kept after attacking.
+function growCards(side) {
+    grid(side).forEach((c) => {
+        if (!c.grow || (c.growth ?? 0) >= c.grow.max) return;
+        c.growth = (c.growth ?? 0) + 1;
+        addStatMod(c,"atk",{add: c.grow.atk, source: "grow"});
+        growHp(c,c.grow.hp);
+    });
 }
 // -- REACH, TAUNT, CENTER SPLASH (Phase 4.14) --
 // reach "pierce": hits its target and the card behind it, so it can't target the last card, unless it's the only one (default: front-most valid).
@@ -4272,7 +4290,7 @@ function idsToCard(pool,ids) {
 function useCard(...args) {
     return batchRender(() => {
         let result = useCardNow(...args);
-        ["p1","p2"].forEach((side) => grid(side).forEach((c) => clearStatMods(c,(m) => m.source == "shift")));
+        ["p1","p2"].forEach((side) => grid(side).forEach((c) => clearStatMods(c,(m) => m.source == "shift" || m.source == "wardrum")));
         return result;
     });
 }
@@ -4444,6 +4462,11 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
             if (card.type == "Attack") {
                 let shift = shiftBonusAtk(card,strmain); // Phase 4.13: Advance stacks + Rearguard, for every hit of this attack
                 if (shift > 0) addStatMod(card,"atk",{add: shift, until: "turn", source: "shift"});
+                if (user.warDrum) { // Phase 4.14b: War Drum doubles this whole attack
+                    addStatMod(card,"atk",{mult: 2, until: "turn", source: "wardrum"});
+                    user.warDrum = false;
+                    if (user == p1) showEventText(`War Drum: ${card.formal} hits twice as hard!`,"critical");
+                }
                 card.advanceStacks = 0;
                 let targetUids = attackTargets(card,stropp,strmain);
                 let attacked = targetUids[0];
@@ -5228,6 +5251,19 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     }
                     chosen.ammo += gain;
                     removeFromGrid(strmain,card);
+                }
+                if (card.name == "wardrum") {
+                    user.warDrum = true; // the next attack this turn deals ×2 (doesn't stack)
+                    if (user == p1) showEventText("War Drum: your next attack this turn deals double!","critical");
+                }
+                if (card.name == "beanmartyr") {
+                    // sacrifice: it leaves the board (the cards behind step forward, so Advance triggers), the rest heal and hit harder this turn
+                    removeFromGrid(strmain,card);
+                    grid(strmain).forEach((c) => {
+                        heal(c,card.stat,strmain);
+                        if (Object.hasOwn(c,"atk")) addStatMod(c,"atk",{mult: 1 + card.atkboost/100, until: "turn", source: "beanmartyr"});
+                    });
+                    showEventText(`Bean Martyr: +${card.stat} hp and +${card.atkboost}% atk this turn!`,"critical");
                 }
                 if (card.name == "atkpotion") {
                     let chosen;

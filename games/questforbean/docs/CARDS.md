@@ -63,9 +63,9 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
 
 **Max health** gained during a battle (Robot, Drawback) is undone when the battle ends.
 
-**80 cards** — Attack: 39 · Healing: 3 · Support: 13 · Action: 13 · Object: 7 · Spawn: 2 · Sentinel: 3
+**83 cards** — Attack: 40 · Healing: 3 · Support: 15 · Action: 13 · Object: 7 · Spawn: 2 · Sentinel: 3
 
-## Attack (39)
+## Attack (40)
 
 ### Spearman `spearman`
 - **hp 30 · atk 35 · mana 1 · ammo 1 · cool 1**
@@ -83,7 +83,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
   - L3: gains strength (+10 atk per wrath card on your grid, 1 turn) when used.
   - With **Mammoth Tusk**: 3+ spearmen on the grid → an extra hit of 65% atk; fewer than 3 → the hit deals 25% less.
   - When a spearman dies and its owner has a **Bloodstained Spear**, every spearman gains +stat hp/atk.
-- Code hooks: damageCard (4135, 4137); useCardNow (4608, 4624, 4625); updateAdventureScreen (6938)
+- Code hooks: damageCard (4153, 4155); useCardNow (4631, 4647, 4648); updateAdventureScreen (6974)
 - Enemy decks: Andreas, Tavern Regulars, Janjo, Tavern Owner, Cheese Dino, Bandits, Lord K, Traffic Lord, Mining Shop Cashier
 - Loot: standard (10), filo (4)
 
@@ -101,7 +101,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
   - Default attack.
   - L1: 1/3 chance to daze 3 random enemy cards: each takes atk/2 (damageCard) and gets **harness** (s = stat, 3 turns) — when they are used, you gain mana.
   - L3 **Soul Power**: also hits 1 extra card per Soul on your grid (max 2) for 50% atk.
-- Code hooks: useCardNow (4791, 4798)
+- Code hooks: useCardNow (4814, 4821)
 - Enemy decks: Phaser Wizard, 'Helloitsme123', Fake Coins, DJ Neon, Cheese Dino, Bandits, Three Wise Spirits: Adov, Lappur, and Praskim, Lord K, Traffic Lord, Cursed Tome, Owl Librarian
 - Loot: standard (8)
 
@@ -118,7 +118,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
   - When its ammo runs out (reload): −2×stat atk. With 3 ammo that nets +stat atk per full cycle, so it ramps over a long battle.
   - L1: 1/4 chance of **Triple Shot**: two extra full-atk hits 0.2s and 0.4s later.
   - L2: regains 2 ammo per turn instead of 1.
-- Code hooks: turnover (3268); useCardNow (4495, 4753, 5085)
+- Code hooks: turnover (3272); useCardNow (4518, 4776, 5108)
 - Enemy decks: Andreas, Tavern Regulars, Bandits, Mad Mechanic, Mining Shop Cashier
 - Loot: standard (10), filo (6)
 
@@ -133,7 +133,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
   - Default attack (full atk to the target), plus a **pierce** through the next 2 enemy cards: 20% atk each (damageCard) and a 1-turn stun; with Feebolum Bullets also brittle.
   - With Phaser Shot: pierce up to 10 cards, starting at full atk and dropping by the relic value per card (only the first 2 are stunned); if it runs past the last card, the enemy player takes min(dmg/5, 50).
   - L2 **Shrapnel**: 3 random enemy cards take atk/5 (damageCard).
-- Code hooks: useCardNow (4946)
+- Code hooks: useCardNow (4969)
 - Enemy decks: Mining Shop Cashier
 - Loot: standard (10), filo (3)
 
@@ -150,7 +150,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
   - On each kill: +0.5 mana; +round(stat×2.3) max hp while hp < 75+5×stat; +stat player hp if you are 25+ below max; +round(stat×1.3) atk while atk < 55+5×stat.
   - L1: every 5th kill gains camouflaged (2 turns). While camouflaged, each attack also grows +atk/10 hp and +atk/20 atk.
   - L2: after 10 kills, every 4th kill summons a Soul. Also: using a Spirit Staff summons a Soul for each L2+ Soul Keeper you have.
-- Code hooks: damageCard (4114); useCardNow (4516, 4939, 5566)
+- Code hooks: damageCard (4132); useCardNow (4539, 4962, 5602)
 - Enemy decks: DJ Neon, Three Wise Spirits: Adov, Lappur, and Praskim
 - Loot: standard (10), filo (4)
 
@@ -164,7 +164,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
   - Default attack. Summoned by Soul Keeper / Spirit Staff.
   - After attacking, heals a Soul Keeper on your grid by stat.
   - Each soul on your grid raises an L1+ Spirit Staff's range (range = souls + 2, max 4).
-- Code hooks: update (2681); useCardNow (4793, 5565)
+- Code hooks: update (2684); useCardNow (4816, 5601)
 
 ### Juggernaut `juggernaut`
 - **hp 100 · atk 70 · mana 2 · ammo 1 · cool 4**
@@ -178,7 +178,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
   - Default attack, plus a **bash** on the first 4 enemy slots: 10 damage each (damageCard) and stuns slot 1; an empty slot hits the player for 20 (mitigated).
   - L1: 1/5 chance of **Ultra Slam**: 30 bash damage and stuns the first 2.
   - With **Divine Shield** relic: hits on your other cards are redirected to the Juggernaut / Ethereal Guardian (if it dies, the original target regains half).
-- Code hooks: damageCard (4061); useCardNow (4911)
+- Code hooks: damageCard (4079); useCardNow (4934)
 - Enemy decks: Potato, Fake Coins, Stone Guardian, The Red Star
 - Loot: standard (8), filo (5)
 
@@ -193,7 +193,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
   - Default attack + **burning** (s1, 1 turn) on the target. L2+: burning stacks instead of refreshing.
   - With the FlameTouch mod (Ember Ring): +7 direct damage.
   - L1: 1/6 chance of **Firebomb**: 4 different enemy cards take 10 and catch fire.
-- Code hooks: useCardNow (4884)
+- Code hooks: useCardNow (4907)
 - Enemy decks: Janjo, Tavern Owner, Dying Husk, Bandits, Lord K, Traffic Lord, The Red Star
 - Loot: standard (8), filo (5)
 
@@ -210,7 +210,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
   - Every turn on the grid: +stat atk (15, +5/level; capped at +90) and +10 max hp (capped at +50).
   - When used: a default attack with the stored atk, +0.5× atk per Energy Capsule on your grid (max +1.5×). Then it **discharges**: atk returns to base, it shocks the first 2 enemy cards, and has a 50% chance to stun the first; empty slots hit the player for atk/5 (mitigated).
   - L1+: 1/5 chance of **Super Charge**: 10 targets, all shocked, each takes 8 direct hp, and you steal mana from the opponent (targets/4, rounded to 0.5).
-- Code hooks: turnover (3271); useCardNow (4487, 4758)
+- Code hooks: turnover (3275); useCardNow (4510, 4781)
 - Enemy decks: Mad Mechanic, Cursed Tome
 - Loot: standard (7)
 
@@ -224,7 +224,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
   - Default attack **plus** atk damage straight to the enemy player every use (direct).
   - L1: 1/3 chance of **Solar Beam**: the player hit becomes 50, for 1.5 extra mana (only if you can pay).
   - Spawned by Dyson Sphere.
-- Code hooks: useCardNow (4691); updateAdventureScreen (7251)
+- Code hooks: useCardNow (4714); updateAdventureScreen (7287)
 - Enemy decks: Fake Coins, DJ Neon, Cheese Dino, Traffic Lord, Cursed Tome, Owl Librarian, The Red Star
 - Loot: standard (7), filo (4)
 
@@ -240,7 +240,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
   - Default attack, then saps the first enemy Attack or Healing card: it loses 2×stat atk (or heal) for the battle, and Weakener gains +stat atk.
   - If the enemy has no Attack/Healing card: 30 damage to the enemy player (mitigated).
   - L1: 1/5 chance of **Weakening Wave**: repeats on up to 5 different cards.
-- Code hooks: useCardNow (4809)
+- Code hooks: useCardNow (4832)
 - Enemy decks: Tavern Regulars, Janjo, Tavern Owner, 'Helloitsme123', DJ Neon, Three Wise Spirits: Adov, Lappur, and Praskim, Owl Librarian
 - Loot: standard (7), filo (6)
 
@@ -254,7 +254,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
   - **Armor 5.**
   - Default attack. Spawned by Factory.
   - While turns < 5: each attack gives you +1 max health and +1 health per robot on your grid.
-- Code hooks: useCardNow (5060, 5064)
+- Code hooks: useCardNow (5083, 5087)
 
 ### Ethereal Guardian `etherealguardian`
 - **hp 40 · atk 50 · mana 1 · ammo 1 · cool 1**
@@ -266,7 +266,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
   - **Shield 1** (first hit each round blocked).
   - When drawn: gives guarded (revive at 30 hp, 5 turns) to the first card on your grid that isn't guarded. L1 **Twin Ward**: the first two.
   - With **Divine Shield** relic: takes hits aimed at your other cards (see Juggernaut).
-- Code hooks: drawCard (2234); damageCard (4061)
+- Code hooks: drawCard (2237); damageCard (4079)
 - Enemy decks: Golden Slime, Janjo, Tavern Owner
 - Loot: standard (4), filo (8)
 
@@ -278,7 +278,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
   - L1 **Double Trouble** (150 coins; atk +15, hp +10): Confuses two enemy cards instead of one.
 - **What it does:**
   - Default attack + **confuses** the first enemy Attack card that isn't confused (2 turns): its attacks heal instead of hurt. L1 **Double Trouble**: two cards.
-- Code hooks: useCardNow (5043)
+- Code hooks: useCardNow (5066)
 - Enemy decks: Golden Slime
 - Loot: standard (6)
 
@@ -294,7 +294,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
   - Default attack + stat extra damage for every *other* cultist on your grid.
   - With Red Star Medallion: +0.5 mana per use, and heals you 1/8 of its bonus damage.
   - Summoned by Ritual.
-- Code hooks: useCardNow (4521, 4526, 4638, 5051)
+- Code hooks: useCardNow (4544, 4549, 4661, 5074)
 - Loot: standard (4), filo (8)
 
 ### Cultist Swarm `cultistswarm`
@@ -304,7 +304,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
 - stat = 5 (Amount of damage gained per cultist.)
 - **What it does:**
   - Hits the first 3 targetable enemy cards for atk + stat per cultist on your grid each (no normal attack).
-- Code hooks: useCardNow (4635)
+- Code hooks: useCardNow (4658)
 
 ### Reaper `reaper`
 - **hp 40 · atk 30 · mana 2 · ammo 1 · cool 1**
@@ -315,7 +315,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
 - **What it does:**
   - Default attack + puts **death** (2 turns) on the highest-hp enemy card without it — that card is destroyed when the effect expires.
   - L1: 1/10 chance to kill that card instantly (through killCard, so guarded still saves it).
-- Code hooks: useCardNow (4986)
+- Code hooks: useCardNow (5009)
 - Enemy decks: Three Wise Spirits: Adov, Lappur, and Praskim, Owl Librarian
 - Loot: collector (8)
 
@@ -328,7 +328,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
 - **What it does:**
   - Default attack + **freezes** the highest-atk enemy card that has cooldown < 2 and isn't frozen (2 turns): can't act, −15 hp and −5 atk per turn. Afterwards the card is immune to freezing for a turn.
   - With **Frosty Horn**: once per turn, using another card resets a Froster's cooldown to 0.
-- Code hooks: useCardNow (4414, 4419, 5016)
+- Code hooks: useCardNow (4432, 4437, 5039)
 - Loot: collector (8)
 
 ### Ninja `ninja`
@@ -340,7 +340,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
 - **What it does:**
   - Default attack, then becomes camouflaged for 2 turns (can't be targeted by default attacks). Using it while camouflaged doesn't refresh it.
   - L1: +20% damage while camouflaged.
-- Code hooks: useCardNow (4532, 4907)
+- Code hooks: useCardNow (4555, 4930)
 - Enemy decks: Lord K
 - Loot: standard (7), filo (7)
 
@@ -350,7 +350,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
 - **What it does:**
   - Default attack. If it is **not** in slot 1 and the hit would kill the target: cooldown −1 (min 2) and mana cost −0.5 (min 1) permanently for this copy; at 1 mana / 2 cool it shows the Enraged art.
   - Spawned by Clone Box (10% chance with no card selected).
-- Code hooks: displayCard (1361); update (2600); useCardNow (4873)
+- Code hooks: displayCard (1361); update (2603); useCardNow (4896)
 - Enemy decks: Cheese Dino, Three Wise Spirits: Adov, Lappur, and Praskim
 
 ### Mountain Bandit `bandit`
@@ -362,7 +362,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
   - L1 **Highway Robbery** (150 coins; atk +15, hp +10, stat +1): Steal extra mana.
 - **What it does:**
   - Default attack + steals 20–60% of the opponent's mana (at least 1; opponent is left with at least 2).
-- Code hooks: useCardNow (4668)
+- Code hooks: useCardNow (4691)
 - Enemy decks: Fake Coins, Bandits, Lord K, Traffic Lord
 
 ### Tesla Coil `teslacoil`
@@ -373,7 +373,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
   - L1 **Arc Surge** (150 coins; atk +10, hp +15): The follow-up zap hits 4 cards instead of 2.
 - **What it does:**
   - Default attack, plus every enemy card takes ceil(atk/7) direct damage and gets a stacking shock (s1), then the first 2 enemy cards (4 at L1 **Arc Surge**) take a 5-damage zap (damageCard).
-- Code hooks: useCardNow (4846)
+- Code hooks: useCardNow (4869)
 - Enemy decks: 'Helloitsme123'
 - Loot: standard (6), filo (4)
 
@@ -387,7 +387,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
   - **Rearguard 8.**
   - Default attack, stuns the target (2 turns), then a splash: 40% atk to the next enemy card (or selected cards). Fixed: the splash used to hit the main target again.
   - L1: 1/2 chance of **Super Cannon**: 3 splash hits at 70% atk, each stunning (2 turns).
-- Code hooks: useCardNow (4642)
+- Code hooks: useCardNow (4665)
 - Enemy decks: Fake Coins, Lord K
 - Loot: standard (8), filo (10)
 
@@ -398,7 +398,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
 - stat = 10
 - **What it does:**
   - Default attack + spawns a **Comet** on the enemy grid (a timed bomb, see Comet). Not obtainable.
-- Code hooks: useCardNow (4504)
+- Code hooks: useCardNow (4527)
 
 ### Phaser `phaser`
 - **hp 30 · atk 10 · mana 0.5 · ammo 4 · cool 1** — not obtainable
@@ -407,7 +407,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
 - stat = 20 (Percent chance of phasing in turn)
 - **What it does:**
   - Default attack. Each turn: stat% chance (default 20) to become phased (ignores the next hit). Not obtainable (enemy card).
-- Code hooks: turnover (3311)
+- Code hooks: turnover (3315)
 - Enemy decks: Phaser Wizard
 
 ### Vine `vine`
@@ -430,7 +430,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
 - **What it does:**
   - Default attack + stacking **poison** (s = card.poison, 4 turns) on the target.
   - stat% chance (10) to crit for 2× damage.
-- Code hooks: useCardNow (4535, 4682)
+- Code hooks: useCardNow (4558, 4705)
 - Enemy decks: Grass Lurker, The Fisherman, The Fisherman: FINAL FORM
 - Loot: filo (14)
 
@@ -444,7 +444,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
 - **What it does:**
   - Whenever you draw a card, every Sandstorm on your grid heals stat (capped at max hp).
   - When something attacks it, the attacker gets poisoned for its full poison value (stacking, 2 turns).
-- Code hooks: drawCard (2251); useCardNow (4687)
+- Code hooks: drawCard (2254); useCardNow (4710)
 - Enemy decks: Grass Lurker
 - Loot: filo (14)
 
@@ -460,7 +460,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
   - **Advance 10.**
   - Passive: whenever one of your spearmen dies, every spearman on your grid gains +stat max hp and +stat atk.
   - L1: each Bloodstained Spear also gains +3×stat max hp and summons a Wrath.
-- Code hooks: damageCard (4136, 4143)
+- Code hooks: damageCard (4154, 4161)
 - Loot: standard (7), filo (8)
 
 ### Radiant Fists `radiantfists`
@@ -476,7 +476,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
   - Default attack + **predicted** (s = stat, 1 turn) on the target: if that card attacks, the hit is parried (undone) and it takes stat × its own damage.
   - L2 **Radiance**: stat +0.3 (1.3× parry) and Radiant Fists heals 15 on each parry.
   - L1 "take 50% less damage next turn after a parry" has no code yet.
-- Code hooks: useCardNow (4700)
+- Code hooks: useCardNow (4723)
 
 ### Rotten Glob `rottenglob`
 - **hp 80 · atk 0 · mana 1 · ammo 1 · cool 2** — poison 5
@@ -488,7 +488,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
 - **What it does:**
   - Default attack, then poisons 2–4 random enemy cards (s = card.poison).
   - Poison heals it instead (+2×s hp, and its poison stat grows). Hits from poisoned attackers heal it 2× the damage instead of hurting it.
-- Code hooks: turnover (3227); damageCard (4058); useCardNow (4507)
+- Code hooks: turnover (3231); damageCard (4076); useCardNow (4530)
 - Enemy decks: The Fisherman, The Fisherman: FINAL FORM
 - Loot: filo (14)
 
@@ -506,7 +506,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
   - L1: instead hits range cards (range = souls on your grid + 2, max 4) for full atk each.
   - Whenever the opponent uses a card, each Spirit Staff heals a random ally on its side by stat.
   - Using it summons a Soul for each L2+ Soul Keeper on your grid.
-- Code hooks: update (2685); useCardNow (4513, 4598, 5561)
+- Code hooks: update (2688); useCardNow (4536, 4621, 5597)
 - Loot: collector (8), filo (14)
 
 ### Stop Sign `stopsign`
@@ -519,7 +519,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
 - **What it does:**
   - Default attack, then hits **every** enemy card for atk + 0–20 (damageCard), adds 0–1 cooldown and a stacking stun (2 turns) to each; the main target gets +stat cooldown.
   - L1: also brittle (s2, 2 turns) on each.
-- Code hooks: useCardNow (4710)
+- Code hooks: useCardNow (4733)
 - Enemy decks: Traffic Lord
 
 ### Lancer `lancer`
@@ -562,6 +562,16 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
 - Code hooks: none (default behavior)
 - Loot: standard (6)
 
+### Bean Sprout `beansprout`
+- **hp 25 · atk 10 · mana 1 · ammo 1 · cool 1**
+- Subtypes: plant
+- *In-game:* A tiny sprout. Give it time.
+- Details: At the start of each of your turns: +6 atk and +6 max hp, up to 6 times. It keeps what it grew.
+- **What it does:**
+  - **Grows**: at the start of each of its side's turns, +6 atk and +6 max hp (healed too), up to 6 times (+36/+36). Keeps it after attacking.
+- Code hooks: none (default behavior)
+- Loot: standard (7)
+
 ### Cleaver `cleaver`
 - **hp 20 · atk 35 · mana 1 · ammo 1 · cool 1**
 - Subtypes: cheesedino
@@ -570,7 +580,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
 - stat = 5 (Bleeding inflicted)
 - **What it does:**
   - Default attack; deals extra damage equal to the target's bleeding scale. Then applies bleeding (s = stat, 1 turn).
-- Code hooks: useCardNow (4498, 4632)
+- Code hooks: useCardNow (4521, 4655)
 - Loot: cheesedino (10)
 
 ### Deadstep `deadstep`
@@ -582,7 +592,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
 - **What it does:**
   - Moves your Cheese Dino (sentinel) back stat[0] slots. For each slot it actually moved, hits the first enemy card for full atk + bleeding (s = stat[1]), or the enemy player (mitigated) if their grid is empty.
   - Without a Cheese Dino on your grid it does nothing. Doesn't do a normal attack.
-- Code hooks: useCardNow (4574)
+- Code hooks: useCardNow (4597)
 - Loot: cheesedino (5)
 
 ## Healing (3)
@@ -595,7 +605,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
 - **What it does:**
   - Default heal (see rules).
   - L1: also gives the healed card a random good effect (bubbly / phased / strength / regeneration, s15, 2 turns).
-- Code hooks: useCardNow (5145)
+- Code hooks: useCardNow (5168)
 - Enemy decks: DJ Neon, Leafo, Three Wise Spirits: Adov, Lappur, and Praskim, Stone Guardian, Grass Lurker
 - Loot: standard (10), filo (8)
 
@@ -606,7 +616,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
   - L1 **Scrumptious Orbs** (100 coins; heal +20, hp +30): Applies bubbly 5.
 - **What it does:**
   - Default heal. L1: also gives stacking bubbly (s5, 2 turns).
-- Code hooks: useCardNow (5149)
+- Code hooks: useCardNow (5172)
 - Enemy decks: Cheese Dino, Bandits
 - Loot: standard (10)
 
@@ -621,11 +631,11 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
   - Heals your selected card (or the default heal target) + 2 random others (+1 at L1 **Bubble Burst**): first removes bad effects (burning, bleeding, poison, shock, frozen, fear, stunned, confused, brittle, harness, death, predicted), then heals (capped, overflow → block) and gives stacking bubbly (s15, 2 turns). Works on poisoned cards.
   - If you target yourself, heals you heal×3 (no cleanse, no other cards).
   - Costs 20% more in shops.
-- Code hooks: useCardNow (5129, 5138, 5139, 5153); handleSpecial (6256)
+- Code hooks: useCardNow (5152, 5161, 5162, 5176); handleSpecial (6292)
 - Enemy decks: Phaser Wizard, Cursed Tome, Owl Librarian
 - Loot: collector (8), filo (10)
 
-## Support (13)
+## Support (15)
 
 ### Supply Crate `supplycrate`
 - **hp 30 · mana 1 · cool 0**
@@ -637,7 +647,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
   - Consumed. Gives your first (or selected) Attack card round((100 − its atk)/150 × stat) ammo, minimum 3. Low-atk cards get more.
   - With **Thunder Crate** relic: instead acts like an Energy Capsule.
   - Does nothing (and isn't consumed) if you have no Attack card.
-- Code hooks: useCardNow (5209, 5278)
+- Code hooks: useCardNow (5232, 5314)
 - Loot: standard (8), filo (4)
 
 ### Attack Potion `atkpotion`
@@ -650,7 +660,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
 - **What it does:**
   - Consumed. Your first (or selected) Attack card gets atk ×(1 + stat/100) for the battle, +1 ammo, and guarded (3 turns) if not already guarded.
   - L1: +10% more per Wrath on your grid.
-- Code hooks: useCardNow (5232)
+- Code hooks: useCardNow (5268)
 - Enemy decks: Tavern Regulars, Cursed Tome, Owl Librarian
 - Loot: standard (7), filo (8)
 
@@ -662,7 +672,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
   - L1 **Assembly Line** (150 coins; manause -0.5, hp +20, stat +25): Cheaper cost + robots that deal 25% more damage.
 - **What it does:**
   - Spawns a Robot on your grid each use (uses ammo/cooldown). In the Industrial custom mode, drawing gives Factories.
-- Code hooks: useCardNow (5259, 5386)
+- Code hooks: useCardNow (5295, 5422)
 - Enemy decks: Mad Mechanic
 - Loot: standard (8), filo (6)
 
@@ -675,7 +685,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
   - L1 **Overclock** (150 coins; hp +20, stat +0.5): Generates 0.5 more mana.
 - **What it does:**
   - Each use: +stat mana (uses ammo/cooldown).
-- Code hooks: useCardNow (5267)
+- Code hooks: useCardNow (5303)
 - Enemy decks: DJ Neon, Cheese Dino, Bandits, Traffic Lord, Mad Mechanic, Cursed Tome, Owl Librarian, Mining Shop Cashier
 - Loot: standard (6), filo (6)
 
@@ -689,7 +699,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
 - **What it does:**
   - Each use: your first (or selected) Attack card resets its cooldown, gains +1 ammo, and permanently (this battle) −1 cooldown (min 1).
   - Passive: Charger deals ×(1 + stat) per capsule on your grid.
-- Code hooks: useCardNow (4489, 5278)
+- Code hooks: useCardNow (4512, 5314)
 - Loot: standard (6), filo (4)
 
 ### Dyson Sphere `dysonsphere`
@@ -701,7 +711,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
   - L1 **Stellar Array** (150 coins; manause -0.5, hp +20, stat +25): Cheaper cost + prisms deal 25% more damage.
 - **What it does:**
   - Each use: spawns a Solar Prism and gives the first enemy card fear (1 turn) and +1 cooldown, if it isn't already afraid.
-- Code hooks: useCardNow (5304, 5373)
+- Code hooks: useCardNow (5340, 5409)
 - Loot: standard (8), filo (6)
 
 ### Transportation Bus `bus`
@@ -710,7 +720,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
 - *In-game:* "WE RIDE THE BUS, WE RIDE THE BUS, WE RIDE THE BUS!"
 - **What it does:**
   - Moves your first card (or the selected one) to the back of the grid and gives it +20 hp (uses ammo/cooldown). Useful to rotate a damaged slot-1 card out.
-- Code hooks: useCardNow (5342)
+- Code hooks: useCardNow (5378)
 - Enemy decks: 'Helloitsme123'
 - Loot: standard (4), collector (10), filo (6)
 
@@ -719,7 +729,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
 - *In-game:* A simple box that clones the first card.
 - **What it does:**
   - Clones the selected card onto your grid (a full copy, including current stats). With no selection: clones your first other card, with a 10% chance of an **Oblivion** instead. Sentinels can't be cloned.
-- Code hooks: useCardNow (5321)
+- Code hooks: useCardNow (5357)
 - Enemy decks: Cursed Tome
 - Loot: collector (10)
 
@@ -732,9 +742,28 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
   - L1 **Compound Interest** (150 coins; hp +15, stat +0.5, maxmana +10): Gains more mana per turn. Max mana increased to 25.
 - **What it does:**
   - Stores +stat mana every turn on the grid. Using it cashes out all stored mana and removes the Bank.
-- Code hooks: turnover (3279); useCardNow (5361)
+- Code hooks: turnover (3283); useCardNow (5397)
 - Enemy decks: Bandits
 - Loot: standard (8)
+
+### War Drum `wardrum`
+- **hp 30 · mana 1.5 · ammo 1 · cool 2**
+- *In-game:* BOOM. BOOM. Everyone fights harder to the beat.
+- Details: Your next attack this turn deals double damage (doesn't stack).
+- **What it does:**
+  - Your side's **next attack this turn deals ×2** (every hit of it, splash too). Doesn't stack; fades at the end of the turn if unused. Enemy AI plays it before its attacks.
+- Code hooks: planEnemyTurn (3498, 3499); useCardNow (5255)
+- Loot: standard (6)
+
+### Bean Martyr `beanmartyr`
+- **hp 30 · mana 0 · cool 0** — exhaust
+- *In-game:* Gives itself up so the others can win.
+- Details: Sacrifice it: your other cards heal 20 and get +25% atk this turn. Exhaust.
+- stat = 20 (Healing given to your other cards)
+- **What it does:**
+  - **Sacrifice** (Exhaust): it leaves the board — the cards behind step forward (Advance triggers) — and your other cards heal stat (20; overheal → block) and get +25% atk until the end of the turn.
+- Code hooks: useCardNow (5259)
+- Loot: standard (5)
 
 ### Umbrellar `umbrellar`
 - **hp 50 · atk 10 · mana 1 · ammo 1 · cool 1** — not obtainable
@@ -783,7 +812,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
   - L1 **Burnt To A Crisp** (100 coins; hp +20): Ash is leveled up, applying negative effects to cards.
 - **What it does:**
   - Consumed. Shuffles 2 **Ash** cards into the *enemy's* battle deck (clogging their draws).
-- Code hooks: useCardNow (5404)
+- Code hooks: useCardNow (5440)
 - Enemy decks: Dying Husk
 
 ### Drawback `drawback`
@@ -792,14 +821,14 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
 - **What it does:**
   - Wipes **your whole grid**. For each card: +min(hp/9, 5) mana and hp/4.5 health (hp/20 for big cards). Totals capped at 30 mana and 75 health; max health +health/3. Then reshuffles your deck.
   - The enemy AI plays it sparingly (1/4 chance, never with fewer than 3 cards).
-- Code hooks: canAct (3480); useCardNow (5410)
+- Code hooks: canAct (3485); useCardNow (5446)
 
 ### Armageddon `armageddon`
 - **hp 50 · mana 4 · ammo 1 · cool 1**
 - *In-game:* The final day has come..
 - **What it does:**
   - Consumed. You +16 mana, enemy +6 mana; both players −30 health (can't drop below 1).
-- Code hooks: useCardNow (5446)
+- Code hooks: useCardNow (5482)
 - Loot: standard (4), filo (6)
 
 ### Dark Ritual `ritual`
@@ -811,7 +840,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
   - L1 **Blood Pact** (150 coins; hp +15, health_sacrifice +5, cultist_spawns +1, manause -0.5): Sacrifice 5 more health, spawn an extra cultist.
 - **What it does:**
   - Consumed. Summons cultist_spawns (3) Cultists and costs you health_sacrifice (18) health — no safety, it can kill you.
-- Code hooks: useCardNow (5392)
+- Code hooks: useCardNow (5428)
 - Loot: standard (4), filo (8)
 
 ### Hot Potato `hotpotato`
@@ -824,7 +853,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
   - L1 **Up The Ante** (100 coins; timer -2, manause +1, stat +50): Explodes faster, also dealing 2x more damage when exploding.
 - **What it does:**
   - Use it to pass it to the enemy's grid (not allowed if their grid is full). Timer 3, counting down each turn on whichever grid holds it; at 0 that player loses stat (50) health, the potato is removed, and 3 random cards on that grid are destroyed (20 player damage per missing card). Can't be discarded.
-- Code hooks: turnover (3286); useCardNow (5459)
+- Code hooks: turnover (3290); useCardNow (5495)
 - Enemy decks: Potato
 
 ### Fishing Rod `fishingrod`
@@ -833,7 +862,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
 - Details: Steals selected card from opponent inventory
 - **What it does:**
   - Steals the first enemy card (or the selected one) onto your grid, then goes on cooldown. Sentinels can't be stolen.
-- Code hooks: useCardNow (5468)
+- Code hooks: useCardNow (5504)
 - Enemy decks: The Fisherman, The Fisherman: FINAL FORM
 - Loot: collector (8), filo (10)
 
@@ -844,7 +873,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
 - stat = 30 (% damage increase.)
 - **What it does:**
   - You gain the **strength** player effect: your hits deal +stat% damage for 1 turn.
-- Code hooks: useCardNow (5527)
+- Code hooks: useCardNow (5563)
 
 ### Defensive Stance `defensivestance`
 - **hp 20 · mana 2 · ammo 1 · cool 1**
@@ -855,7 +884,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
   - L1 **Black Belt Training** (150 coins; manause -1, stat +10): Extensive training has made this technique significantly easier, using only 1 mana instead of 2 and providing +10% more defense.
 - **What it does:**
   - You gain **defense** for 2 turns: the first hit on you/your cards is blocked fully, later hits are reduced by stat%.
-- Code hooks: useCardNow (5530)
+- Code hooks: useCardNow (5566)
 
 ### Wooden Shield `shield`
 - **hp 30 · mana 1 · ammo 1 · cool 0**
@@ -866,7 +895,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
   - L1 **Reinforce** (150 coins; hp +30, stat [40, -5]): Turns into an iron shield, gaining 40 more block and losing 5 less block a turn.
 - **What it does:**
   - You gain **block** = stat[0] + stat[1] (default 65) for 3 turns, losing stat[1] per turn. Block absorbs damage to your cards and to you.
-- Code hooks: useCardNow (5533)
+- Code hooks: useCardNow (5569)
 
 ### Deafening Scream `deafeningscream`
 - **hp 10 · atk 60 · mana 5 · ammo 1 · cool 0**
@@ -877,7 +906,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
 - **What it does:**
   - Consumed. Hits the first 2 enemy cards (or selected) for atk (60); each one's neighbours (left, right, above, below) get stacking fear (s = stat[0]).
   - Cheese Dino synergy: your Cheese Dino gets bleeding (s = stat[1]) as the cost, and every cheesedino card on your grid gets ×2 atk (battle; repeat Screams add, they don't multiply) and cooldown reset; cheesedino cards in your battle deck get ×2 atk too.
-- Code hooks: useCardNow (5479)
+- Code hooks: useCardNow (5515)
 - Loot: cheesedino (8)
 
 ### Tetrafluoresce `tetrafluoresce`
@@ -896,7 +925,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
 - Details: Add a memory card to inventory. On use, that card will turn into the last drawn card.
 - **What it does:**
   - Single use: spawns a **Memory** card.
-- Code hooks: useCardNow (5511)
+- Code hooks: useCardNow (5547)
 
 ### Memory `memory`
 - **hp 20 · mana 1 · ammo 1 · cool 1** — storage {}
@@ -904,7 +933,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
 - *In-game:* Materialize the last card that was added into your inventory (after this card was drawn).
 - **What it does:**
   - While on your grid, it remembers the last card added to your grid after it. Using it re-creates that card (a copy) and consumes the Memory. "No memories found" if nothing was added.
-- Code hooks: drawCard (2241, 2243); useCardNow (5516)
+- Code hooks: drawCard (2244, 2246); useCardNow (5552)
 
 ## Object (7)
 
@@ -918,7 +947,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
 - **What it does:**
   - Wastes the draw. Can't be targeted. Each of its owner's turns it gives **Weakness I** (−25% atk, 2 turns, doesn't stack) to the cards next to it (left, right, above, below); **L1 Smoked Lungs**: to every card on its grid. Removed after 2 of its owner's turns.
   - Ash Core puts 2 in the enemy's battle deck.
-- Code hooks: drawCard (2290); targetable (2892); turnover (2985)
+- Code hooks: drawCard (2293); targetable (2895); turnover (2988)
 
 ### Gold `gold`
 - **hp 50**
@@ -929,7 +958,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
   - L1 **Golder Gold** (100 coins; stat +0.5): Earn more from discarding gold
 - **What it does:**
   - Discard it for stat × 40 coins. Golden Shovel relic: discarding any other card for 3 mana spawns a Gold, at most 3 per battle.
-- Code hooks: discard (5693, 5696)
+- Code hooks: discard (5729, 5732)
 - Enemy decks: Golden Slime, Fake Coins, Mining Shop Cashier
 - Loot: collector (10)
 
@@ -949,7 +978,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
 - stat = 15 (Bleeding inflicted)
 - **What it does:**
   - Use it to arm it (activates next turn). While armed, when an adjacent card (left/right/above/below) of yours is hit: the hit is halved, the trap counter-attacks the attacker for its atk and gives it bleeding (s = stat, 2 turns) and stun (1 turn), then the trap goes on cooldown and disarms.
-- Code hooks: damageCard (4085, 4091); useCardNow (5540)
+- Code hooks: damageCard (4103, 4109); useCardNow (5576)
 - Loot: cheesedino (7)
 
 ### Storm `storm`
@@ -987,7 +1016,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
 - **What it does:**
   - Spawned onto the *enemy* grid by Celestial Striker. When its timer hits 0: that player takes the comet's atk, it's removed, and 3 random cards on that grid are destroyed (20 player damage per missing card).
   - Fixed in overhaul: the 3-card blast never destroyed anything before.
-- Code hooks: turnover (3299)
+- Code hooks: turnover (3303)
 
 ### Wrath `wrath`
 - **hp 10**
@@ -996,7 +1025,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
 - Details: Used to increase damage of spearman-related cards.
 - **What it does:**
   - Default attack. Spawned when a spearman dies with a L1+ Bloodstained Spear. Each wrath on your grid boosts L3 Spearman (+10 strength each) and L1 Attack Potion (+10% each).
-- Code hooks: useCardNow (4618, 5249)
+- Code hooks: useCardNow (4641, 5285)
 
 ## Sentinel (3)
 
@@ -1020,7 +1049,7 @@ Every effect except bleeding and poison also loses 1 scale per turn (if above 1)
   - **Hunter's Mark**: marks the selected enemy card (or the first): after 1 turn it and its neighbours are destroyed and the enemy loses 100 health.
   - **80 hp.** When he dies he isn't lost: −2 charge, and after 4 of your turns he's shuffled back into your draw pile (no Diamond Foil loss).
   - Moved backwards by Deadstep; buffed by Deafening Scream.
-- Code hooks: useCardNow (4436, 4439, 4577, 5492, 5493, 5551)
+- Code hooks: useCardNow (4454, 4457, 4600, 5528, 5529, 5587)
 
 ### Greg `sentinel_greg`
 - **hp 120 · mana 6** — exhaust, not obtainable
