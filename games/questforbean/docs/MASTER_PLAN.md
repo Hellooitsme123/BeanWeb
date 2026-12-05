@@ -204,6 +204,16 @@ Do in this order and playtest after each. Decisions made since the first version
 - [ ] **Upgrades change behavior, not just stats:** cost −1, hits 2 targets, survives after attacking, retain, overflow damage. Cap at 1–2 levels per card.
   - *Decided (user):* upgrades stay **unique to each card** — no level cap, no shared modules. Shops sell upgrades like Uncle Rictor: pick the service, click a backpack card; price = the card's own upgrade cost **+ 30**. Card removal works the same way (click a backpack card). Next: design **upgrade paths** (branching upgrades).
   - *Done:* `addShopServices` (option cards "Upgrade a Card" / "Remove a Card" next to Open Shop, `focus-special` → `shopupgrade` / `shopremove`), `upgradeForCoins` (`shopUpgradeCost` = next level's cost + `SHOP_UPGRADE_MARKUP`, `applyNextUpgrade`), `removeFromDeckForCoins`; the in-window removal list is gone.
+  - *Done: upgrade-path engine* (no visible change until a card forks). Format for a forking card:
+    ```js
+    upgrades: {
+      sharp:   {name: "Sharper Spears", cost: 100, stats: [["atk",5]]},
+      bleed:   {name: "Bleeding Spike", cost: 200, requires: "sharp", excludes: "phalanx", stats: [...]},
+      phalanx: {name: "Phalanx",        cost: 200, requires: "sharp", excludes: "bleed",   stats: [...]},
+      hive:    {name: "Collective Thought", cost: 300, requires: "bleed", stats: [...]},
+    }
+    ```
+    `requires` / `excludes` take a key or a list. Classic numbered upgrades `{1, 2, 3}` need nothing (each number requires the one before). `card.level` = upgrades taken, `card.upgradesTaken` = which (rebuilt along the default path for older cards). `?level=N` follows the **default path** (first available upgrade in listed order, so the listed order is the main line); `?upgrades=sharp,phalanx` picks a specific branch. Card code checks a fork with `hasUpgrade(card, "phalanx")` (linear cards keep `card.level >= N`). Every upgrade place (Uncle Rictor, Jamodar, the sacrifice pedestal at cost/5, shops at cost+30) goes through `offerUpgrade(card, price, pay, onDone)`: one option buys straight away, a fork shows a chooser in the backpack message line. Magnify lists named upgrades and greys the branch you didn't take. `lib.levelUp` is no longer used.
   - *Parked idea (not chosen):* shared level-2 "modules" (Overflow, Lean −0.5 mana, Quick −1 cooldown, Plated armor 5, Warded shield 1, Thorned thorns 10, Vanguard/Rearguard) — could return as a relic or event later.
 - [ ] **R-14 (on touch):** when editing a relic, move its behavior into a relic registry (`relicHooks[name].onAttack/onKill/onBattleStart…`) instead of scattered `if (name == ...)` checks.
 

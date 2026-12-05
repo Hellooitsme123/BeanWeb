@@ -521,9 +521,13 @@ function changePropertiesByQuery(obj,query) {
                 if (Object.hasOwn(obj,"level") == false) {
                     obj.level = 0;
                 }
-                obj = lib.levelUp(obj,attributeValue);
+                obj = levelUpDefault(obj,attributeValue); // Phase 5: default path (first available upgrade each step)
                 continue;
-            } 
+            }
+            if (attributeName == "upgrades") { // Phase 5: ?upgrades=a,b picks a specific path
+                obj = takeUpgradeList(obj,attributeValue);
+                continue;
+            }
             obj[attributeName] = morphType(attributeValue);
         }
     }
@@ -680,21 +684,29 @@ function magnify(card) {
         let cardUpgradesList = card.upgrades;
         clearChildren(byId("magnify-upgrades-wrapper"));
         byId('upgrades-tablink').classList.remove("hide");
-        for (let i =0; i < Object.keys(cardUpgradesList).length; i++) {
-            let cardUpgrade = cardUpgradesList[i+1];
+        // Phase 5: works for numbered upgrades and named (forking) ones; taken = green, locked out by a choice = grey
+        let forks = upgradeKeys(card).some((k) => card.upgrades[k].requires != null || card.upgrades[k].excludes != null);
+        upgradeKeys(card).forEach((upgradeKey, i) => {
+            let cardUpgrade = cardUpgradesList[upgradeKey];
             let upgradeDiv = document.createElement("div");
             let h2 = document.createElement("h2");
             let h4 = document.createElement("h4");
             let h4a = document.createElement("h4");
             let p = document.createElement("p");
-            if (card.level > i) {
+            let taken = hasUpgrade(card,upgradeKey);
+            if (taken) {
                 h2.style.color = "limegreen";
                 h2.style.fontWeight = "bolder";
+            } else if (forks && isLockedOut(card,upgradeKey)) {
+                upgradeDiv.style.opacity = "0.45"; // locked out by a branch you picked
             }
-            h2.innerHTML = `Level ${i+1}: ${tryAccess(cardUpgrade,"name","")}`;
-            h4.innerHTML = cardUpgrade.desc;
-            h4a.innerHTML = "Cost: "+cardUpgrade.cost;
-            for (let j = 0; j <cardUpgrade.stats.length;j++) {
+            let label = Number.isInteger(Number(upgradeKey)) ? `Level ${upgradeKey}: ` : "";
+            h2.innerHTML = `${label}${tryAccess(cardUpgrade,"name","")}`;
+            h4.innerHTML = cardUpgrade.desc ?? "";
+            let reqs = cardUpgrade.requires != null ? ` · after ${asList(cardUpgrade.requires).map((r) => cardUpgradesList[r]?.name ?? r).join(" + ")}` : "";
+            let excl = cardUpgrade.excludes != null ? ` · instead of ${asList(cardUpgrade.excludes).map((r) => cardUpgradesList[r]?.name ?? r).join(" / ")}` : "";
+            h4a.innerHTML = "Cost: "+cardUpgrade.cost+reqs+excl;
+            for (let j = 0; j < (cardUpgrade.stats ?? []).length;j++) {
                 let stat = cardUpgrade.stats[j];
                 let parity;
                 if (stat[1] < 0) {
@@ -717,7 +729,7 @@ function magnify(card) {
             upgradeDiv.appendChild(h4a);
             upgradeDiv.appendChild(p);
             byId("magnify-upgrades-wrapper").appendChild(upgradeDiv);
-        }
+        });
     } else {
         byId('upgrades-tablink').classList.add("hide");
     }
@@ -4069,31 +4081,12 @@ function removeFromDeckForCoins(key) {
     updateAdventureScreen();
     return true;
 }
-/** Shop upgrade (Phase 5): the card's next upgrade at its listed cost + SHOP_UPGRADE_MARKUP. */
+/** Shop upgrade (Phase 5): the card's next upgrade (or a choice, if it forks) at its listed cost + SHOP_UPGRADE_MARKUP. */
 const SHOP_UPGRADE_MARKUP = 30;
-function shopUpgradeCost(card) {
-    let next = card?.upgrades?.[(card.level ?? 0)+1];
-    return next ? next.cost + SHOP_UPGRADE_MARKUP : null;
-}
-/** Applies a card's next upgrade (same as Uncle Rictor's): level +1 and its stat changes. */
-function applyNextUpgrade(card) {
-    let upgrade = card.upgrades[(card.level ?? 0)+1];
-    card.level = (card.level ?? 0) + 1;
-    upgrade.stats.forEach(([attr,value]) => card[attr] = lib.enhUpgrade(card[attr],value));
-    return upgrade;
-}
 function upgradeForCoins(key) {
-    let card = p1.deck[key];
-    let cost = shopUpgradeCost(card);
-    if (cost == null) { invspecial.innerHTML = card?.upgrades ? "CARD IS AT MAX LEVEL" : "THIS CARD HAS NO UPGRADES"; return false; }
-    if (!canPay(cost)) { invspecial.innerHTML = `INSUFFICIENT FUNDS, NEED ${cost}`; return false; }
-    p1.coins -= cost;
-    let upgrade = applyNextUpgrade(card);
-    invspecial.innerHTML = `${card.formal} UPGRADED: ${upgrade.name} (${cost} coins)`;
-    updateAdventureScreen();
-    return true;
+    return offerUpgrade(p1.deck[key],(node) => node.cost + SHOP_UPGRADE_MARKUP,payShop);
 }
-/** The shop's backpack services, as option cards next to "Open Shop" (click one, then click a card in your backpack). */
+/** The shop's backpack services/** The shop's backpack services, as option cards next to "Open Shop" (click one, then click a card in your backpack). */
 function addShopServices() {
     byId("shop-services")?.remove(); // never twice
     let wrap = specialEvent.createWrapper("shopservices");
@@ -4161,6 +4154,114 @@ function fillShopCardSlot(element,data,picked) {
     element.classList.remove("sold");
     element.style.border = "";
     byId(element.id+"-cardwrapper") && (byId(element.id+"-cardwrapper").style.border = "");
+}
+// -- UPGRADE PATHS (Phase 5) --
+// card.upgrades is either the classic list {1: …, 2: …} (each number requires the one before) or named upgrades with
+// optional `requires` (key or list) and `excludes` (key or list), for cards that fork. card.level = upgrades taken;
+// card.upgradesTaken = which. The default path (?level=N) is the first available upgrade in listed order at each step.
+function upgradeKeys(card) {
+    return Object.keys(card?.upgrades ?? {});
+}
+function asList(v) {
+    return v == null ? [] : [].concat(v).map(String);
+}
+function upgradeRequires(card,key) {
+    let node = card.upgrades[key];
+    if (node.requires != null) return asList(node.requires);
+    let n = Number(key);
+    return Number.isInteger(n) && n > 1 && Object.hasOwn(card.upgrades,String(n-1)) ? [String(n-1)] : [];
+}
+/** Upgrades this card has taken (older cards only stored a level: rebuilt along the default path). */
+function upgradesTaken(card) {
+    if (!card.upgradesTaken) {
+        let taken = [];
+        for (let i = 0; i < (card.level ?? 0); i++) {
+            let next = upgradeKeys(card).find((k) => !taken.includes(k) && isAvailable(card,k,taken));
+            if (!next) break;
+            taken.push(next);
+        }
+        card.upgradesTaken = taken;
+    }
+    return card.upgradesTaken;
+}
+function isAvailable(card,key,taken = upgradesTaken(card)) {
+    if (taken.includes(key)) return false;
+    let node = card.upgrades[key];
+    if (!upgradeRequires(card,key).every((r) => taken.includes(r))) return false;
+    if (asList(node.excludes).some((x) => taken.includes(x))) return false;
+    if (taken.some((t) => asList(card.upgrades[t]?.excludes).includes(key))) return false; // excluded by something you took
+    return true;
+}
+/** True if a branch you already took rules this upgrade out (for display). */
+function isLockedOut(card,key) {
+    let taken = upgradesTaken(card);
+    return asList(card.upgrades[key].excludes).some((x) => taken.includes(x)) || taken.some((t) => asList(card.upgrades[t]?.excludes).includes(key));
+}
+function availableUpgrades(card) {
+    return upgradeKeys(card).filter((k) => isAvailable(card,k));
+}
+function hasUpgrade(card,key) {
+    return upgradesTaken(card).includes(String(key));
+}
+/** Takes one upgrade: its stat changes, level +1. */
+function takeUpgrade(card,key) {
+    let node = card.upgrades[key];
+    upgradesTaken(card).push(String(key));
+    card.level = card.upgradesTaken.length;
+    (node.stats ?? []).forEach(([attr,value]) => card[attr] = lib.enhUpgrade(card[attr],value));
+    return node;
+}
+/** ?level=N: N upgrades along the default path. */
+function levelUpDefault(card,levels) {
+    if (!card.upgrades) return card;
+    upgradesTaken(card);
+    for (let i = 0; i < Number(levels); i++) {
+        let next = availableUpgrades(card)[0];
+        if (!next) break;
+        takeUpgrade(card,next);
+    }
+    return card;
+}
+/** ?upgrades=a,b: these exact upgrades, in order (skips any that aren't available). */
+function takeUpgradeList(card,list) {
+    if (!card.upgrades) return card;
+    upgradesTaken(card);
+    String(list).split(",").map((k) => k.trim()).forEach((k) => { if (card.upgrades[k] && isAvailable(card,k)) takeUpgrade(card,k); });
+    return card;
+}
+/**
+ * Upgrading from the backpack (Uncle Rictor, Jamodar, the pedestal, shops). One available upgrade: bought straight away.
+ * Several (a fork): a chooser appears in the backpack message line. price(node) -> cost; pay(cost) -> true if paid.
+ */
+function offerUpgrade(card,price,pay,onDone) {
+    if (!card?.upgrades || upgradeKeys(card).length == 0) { invspecial.innerHTML = "THIS CARD HAS NO UPGRADES"; return false; }
+    let options = availableUpgrades(card);
+    if (options.length == 0) { invspecial.innerHTML = "CARD IS AT MAX LEVEL"; return false; }
+    let buy = (key) => {
+        let node = card.upgrades[key];
+        let cost = price(node);
+        if (!pay(cost)) { invspecial.innerHTML = `INSUFFICIENT FUNDS, NEED ${cost}`; return false; }
+        takeUpgrade(card,key);
+        invspecial.innerHTML = `${card.formal} UPGRADED: ${node.name ?? "Level "+card.level}${cost ? ` (${cost} coins)` : ""}`;
+        onDone?.(node);
+        updateAdventureScreen();
+        return true;
+    };
+    if (options.length == 1) return buy(options[0]);
+    invspecial.innerHTML = `Choose an upgrade for ${card.formal}: ` + options.map((k) =>
+        `<button type="button" class="upgrade-pick" data-key="${k}" title="${(card.upgrades[k].desc ?? "").replace(/"/g,"&quot;")}">${card.upgrades[k].name ?? k} (${price(card.upgrades[k])})</button>`).join(" ");
+    invspecial.querySelectorAll(".upgrade-pick").forEach((b) => b.addEventListener("click",() => buy(b.getAttribute("data-key"))));
+    return "choosing";
+}
+function payStrict(cost) {
+    if (p1.coins < cost) return false;
+    p1.coins -= cost;
+    return true;
+}
+function payShop(cost) {
+    if (!canPay(cost)) return false; // Greg may go into debt
+    p1.coins -= cost;
+    return true;
 }
 // -- UNIQUE RELICS (Phase 5) --
 /**
@@ -7282,48 +7383,10 @@ function updateAdventureScreen() {
             if (focusedSpecial == "upgcard") {
                 if (curlocation.name == "unclerictorappear") {
                     if (speciallock < 3) {
-                        let card = p1.deck[element.getAttribute("data-card")];
-                        let upgradeStats = card.upgrades[card.level+1];
-                        if (card.upgrades[card.level+1] == undefined) {  // ensure card cannot be over upgraded
-                            invspecial.innerHTML = `CARD IS AT MAX LEVEL`;
-                            return false;
-                        }
-                        // subtract money by cost
-                        if (p1.coins < upgradeStats.cost) {
-                            invspecial.innerHTML = `INSUFFICIENT FUNDS, NEED ${upgradeStats.cost}`;
-                            return false;
-                        } else {
-                            p1.coins -= upgradeStats.cost;
-                        }
-                        // prevent card from being upgraded again
-                        if (typeof speciallock == "boolean") {
-                            speciallock = 1;
-                        } else {
-                            speciallock++;
-                        }
-                        card.level += 1;
-                        for (let i = 0; i < upgradeStats.stats.length; i++) {
-                            let upgStat = upgradeStats.stats[i];
-                            let upgAttr = upgStat[0]; // get attributes and values
-                            let upgValue = upgStat[1];
-                            card[upgAttr] = lib.enhUpgrade(card[upgAttr],upgValue); // enhanced upgrade function for array compatibility
-                        }
-
-                        /*card.hp *= 1.2;
-                        card.hp = Math.round(card.hp);
-                        if (Object.hasOwn(card,"atk")) {
-                            card.atk *= 1.2;
-                            card.atk = Math.round(card.atk);
-                        }
-                        if (Object.hasOwn(card,"heal")) {
-                            card.heal *= 1.2;
-                            card.heal = Math.round(card.heal);
-                        }
-                        if (Object.hasOwn(card,"stat")) {
-                            card.stat += card.statincrease;
-                        }*/
-                        invspecial.innerHTML = "CARD UPGRADED!";
-                        updateAdventureScreen();
+                        // Phase 5: through the upgrade-path engine (a forked card shows a chooser)
+                        offerUpgrade(p1.deck[element.getAttribute("data-card")],(node) => node.cost,payStrict,() => {
+                            speciallock = typeof speciallock == "boolean" ? 1 : speciallock + 1; // max 3 here
+                        });
                     } else {
                         invspecial.innerHTML = "MAX CARD UPGRADES REACHED";
                     }
@@ -7362,34 +7425,10 @@ function updateAdventureScreen() {
                 
                 if (curlocation.name == "jamodarcards2") {
                     if (speciallock < 3) {
-                        let card = p1.deck[element.getAttribute("data-card")];
-                        let upgradeStats = card.upgrades[card.level+1];
-                        if (card.upgrades[card.level+1] == undefined) {  // ensure card cannot be over upgraded
-                            invspecial.innerHTML = `CARD IS AT MAX LEVEL`;
-                            return false;
-                        }
-                        // subtract money by cost
-                        if (p1.coins < upgradeStats.cost) {
-                            invspecial.innerHTML = `INSUFFICIENT FUNDS, NEED ${upgradeStats.cost}`;
-                            return false;
-                        } else {
-                            p1.coins -= upgradeStats.cost;
-                        }
-                        // prevent card from being upgraded again
-                        if (typeof speciallock == "boolean") {
-                            speciallock = 1;
-                        } else {
-                            speciallock++;
-                        }
-                        card.level += 1;
-                        for (let i = 0; i < upgradeStats.stats.length; i++) {
-                            let upgStat = upgradeStats.stats[i];
-                            let upgAttr = upgStat[0]; // get attributes and values
-                            let upgValue = upgStat[1];
-                            card[upgAttr] = lib.enhUpgrade(card[upgAttr],upgValue); // enhanced upgrade function for array compatibility
-                        }
-                        invspecial.innerHTML = "CARD UPGRADED!";
-                        updateAdventureScreen();
+                        // Phase 5: through the upgrade-path engine (a forked card shows a chooser)
+                        offerUpgrade(p1.deck[element.getAttribute("data-card")],(node) => node.cost,payStrict,() => {
+                            speciallock = typeof speciallock == "boolean" ? 1 : speciallock + 1; // max 3 here
+                        });
                     } else {
                         invspecial.innerHTML = "MAX CARD UPGRADES REACHED";
                     }
@@ -7397,49 +7436,11 @@ function updateAdventureScreen() {
             }
             if (focusedSpecial == "sacrificecard") {
                 if (curlocation.sacrificedcard != undefined) {
-                    let card = p1.deck[element.getAttribute("data-card")];
-                    let upgradeStats = card.upgrades[card.level+1];
-                    if (card.upgrades[card.level+1] == undefined) {  // ensure card cannot be over upgraded
-                        invspecial.innerHTML = `CARD IS AT MAX LEVEL`;
-                        return false;
-                    }
-                    // subtract money by cost
-                    if (p1.coins < Math.round(upgradeStats.cost/5)) {
-                        invspecial.innerHTML = `INSUFFICIENT FUNDS, NEED ${Math.round(upgradeStats.cost/5)}`;
-                        return false;
-                    } else {
-                        p1.coins -= Math.round(upgradeStats.cost/5);
-                    }
-                    // prevent card from being upgraded again
-                    if (typeof speciallock == "boolean") {
-                        speciallock = 1;
-                    } else {
-                        speciallock++;
-                    }
-                    card.level += 1;
-                    for (let i = 0; i < upgradeStats.stats.length; i++) {
-                        let upgStat = upgradeStats.stats[i];
-                        let upgAttr = upgStat[0]; // get attributes and values
-                        let upgValue = upgStat[1];
-                        card[upgAttr] = lib.enhUpgrade(card[upgAttr],upgValue); // enhanced upgrade function for array compatibility
-                    }
-
-                    /*card.hp *= 1.2;
-                    card.hp = Math.round(card.hp);
-                    if (Object.hasOwn(card,"atk")) {
-                        card.atk *= 1.2;
-                        card.atk = Math.round(card.atk);
-                    }
-                    if (Object.hasOwn(card,"heal")) {
-                        card.heal *= 1.2;
-                        card.heal = Math.round(card.heal);
-                    }
-                    if (Object.hasOwn(card,"stat")) {
-                        card.stat += card.statincrease;
-                    }*/
-                    curlocation.sacrificedcard = undefined;
-                    invspecial.innerHTML = "CARD UPGRADED!";
-                    updateAdventureScreen();
+                    // Phase 5: through the upgrade-path engine, at a fifth of the price
+                    offerUpgrade(p1.deck[element.getAttribute("data-card")],(node) => Math.round(node.cost/5),payStrict,() => {
+                        speciallock = typeof speciallock == "boolean" ? 1 : speciallock + 1;
+                        curlocation.sacrificedcard = undefined;
+                    });
                 } else {
                     if (Object.keys(p1.deck).length < 2) {
                         invspecial.innerHTML = "Can't sacrifice last card!";
@@ -8607,7 +8608,7 @@ Array.from(document.getElementsByClassName("cheat-btn")).forEach(function(elemen
             p1.coins += Number(val);
         }
         if (zecheat == 4) {
-            p1.deck[val] = lib.levelUp(p1.deck[val],1);
+            p1.deck[val] = levelUpDefault(p1.deck[val],1);
         }
         if (zecheat == 5) {
             addRelic("p1",val);
