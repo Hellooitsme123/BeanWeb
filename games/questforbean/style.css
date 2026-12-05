@@ -612,6 +612,7 @@ background: #555;
 .tip-advance { color: #a40; }
 .tip-taunt { color: #842; }
 .tip-grow { color: #2a6; }
+.tip-unique { color: #a2a; }
 .tip-reach { color: #246; }
 /* Phase 4.14: enemy cards a hovered reach card (Lancer, Skirmisher) can hit */
 .card.reach-target { outline: 2px dashed rgba(220, 120, 30, 0.9); outline-offset: 2px; border-radius: 10px; }

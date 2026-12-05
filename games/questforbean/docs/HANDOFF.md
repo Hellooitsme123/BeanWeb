@@ -14,7 +14,7 @@ Read this, then `MASTER_PLAN.md` (current phase section, fresh) and `BALANCE.md`
 - Balance number changes (BALANCE.md ⚠️/🔻/🔧 items) wait for **Phase 3.5b, after Phase 4**. Decided-but-not-built 3.5b items are listed in BALANCE.md (Solar Prism/Robot max 3, Reaper one death mark, Cannoneer splash no stun, Bus "Evacuate" + Exhaust, Dark Ritual ≥50 health, Deafening Scream scaling ×2 then +25%/use, grid only).
 
 ## Next goals (in order)
-1. **Phase 4 step 14c** (Unique, Bean Barrage, Grand Feast, loot weights). 14a and 14b are done. The user picks which enemies get the new cards.
+1. **Phase 4 step 15** (player-damage rule; playtest first) — or the user's enemy-deck picks for the 9 new cards. Step 14a–c are done; step 14 stays open for adding more cards over time. The user picks which enemies get the new cards.
 2. Step 15 (player-damage rule; playtest first). Later: the Cheese Dino unlock event; boss ultimates (Lord K).
 3. Then Phase 3.5b (number tuning; also look at Bubblemancer self-target heal×3, now choosable any time), Phase 5 (economy/relics), Phase 6.
 4. Known open item: Radiant Fists L1 ("50% less damage after a parry") has no code; `data.js` and `sounds/` have user edits (Jester sound) — don't stage them.
@@ -31,12 +31,14 @@ Read this, then `MASTER_PLAN.md` (current phase section, fresh) and `BALANCE.md`
 - Shift keywords: card stats `advance` (+ `advanceStacks`), `rearguard`; `applyAdvance` (in removeFromGrid/setGridOrder/syncOrder, off during swaps via `advanceOff`), `shiftBonusAtk` (temporary atk mod `source:"shift"`, cleared in `useCard`).
 - Reach/taunt (14a): card fields `reach`, `taunt`, `centersplash`; `reachPool`, `reachTargets`, `reachDefault`, `centerSplashPct`, `showReach`.
 - Roles (14b): `grow` + `growCards`, `warDrum` flag, Bean Martyr in the Support branch.
+- Unique/loot (14c): `unique`, `ownsUnique`, `lootPick`; payoffs `beanbarrage`, `grandfeast` (`healAll`).
 - Turn flow: exposure (`card.exposed`, cleared by `clearExposure` at a side's turn start, also clears `moved`); `swapCards`; enemy turn = `planEnemyTurn()` (pure) executed by `oppChoice`; intents via `showIntent`/`describeIntent`/`attackTargets` (`ENEMY_TARGETING`, `isPriorityAction`, `HIGH_IMPACT_ACTIONS`); death mode constants `DEATH_MODE_START/EVERY/ATK`.
 - Difficulty: `DIFFICULTY` table, `difficultyScale`, `applyCardDifficulty`.
 - Docs: `docs/CARDS.md` is generated: edit `docs/card-mechanics.js`, run `node docs/gen-cards-md.js` from `games/questforbean`.
 
 ## Testing
 - `healtest.mjs` (scratchpad, 12 checks: arm, target card/player, Esc/re-click/enemy-click cancel, cooldown, turn end) drives the heal flow the same way. Use Heal Bubble, not Heal Orb (single use); place cards with `drawCard("p1",true,name,["Test"])`.
+- `payofftest.mjs` (scratchpad, 5 checks: Unique in deck/loot/shop, Barrage hits/overflow/empty grid, Grand Feast).
 - `rolestest.mjs` (scratchpad, 5 checks: Sprout growth/cap, War Drum ×2 once + fades, Martyr heal/buff/Advance, enemy drum order).
 - `reachtest.mjs` (scratchpad, 10 checks: taunt, Lancer/Skirmisher reach incl. refusals, Mortar splash, enemy Lancer, hover outline). Aim in tests with `selectedCards = ["o3"]` before `useCard`.
 - `shifttest.mjs` (scratchpad, 9 checks: Advance from deaths/pulls, not swaps, cap, spent on attack; Rearguard incl. action cards not counted, splash, enemy intents).

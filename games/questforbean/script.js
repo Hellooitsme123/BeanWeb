@@ -1519,6 +1519,9 @@ function displayCard(elem,card) {
         if (card.thorns) {
             zehtml += `<p class="tip-tag tip-thorns"><b>THORNS ${card.thorns}</b>: attackers take ${card.thorns} damage</p>`;
         }
+        if (card.unique) {
+            zehtml += `<p class="tip-tag tip-unique"><b>UNIQUE</b>: only one copy in your deck</p>`;
+        }
         if (card.grow) {
             zehtml += `<p class="tip-tag tip-grow"><b>GROWS</b>: +${card.grow.atk} atk, +${card.grow.hp} max hp at the start of each of its turns (${card.growth ?? 0}/${card.grow.max})</p>`;
         }
@@ -2122,6 +2125,8 @@ function drawCard(player,specific = false,choice = null,otherargs = ["None"]) {
     let table = "inventory"; // by default add to inventory, but add to deck if argument is given
     if (otherargs.includes("addToDeck")) {
         table = "deck";
+        let uniqueName = otherargs.includes("setcard") ? choice?.name : (typeof choice == "string" ? choice.split("?")[0] : null);
+        if (player == "p1" && uniqueName && ownsUnique(uniqueName)) return false; // Phase 4.14c: Unique = one copy per deck
         
         if (((otherargs.includes("setcard") && choice.type == "Sentinel") || (!otherargs.includes("setcard") && cards[choice].type == "Sentinel")) && getFirstWithValue(objectToArray(p1.deck),"type","Sentinel") != null) {
             return false;
@@ -3873,6 +3878,21 @@ function shiftBonusAtk(card,side) {
     if (card.rearguard) bonus += Math.round((card.atk ?? 0) * card.rearguard/100 * slotsBehindFront(card,side));
     return bonus;
 }
+// -- UNIQUE + LOOT (Phase 4.14c) --
+/** True if `name` is a Unique card and p1 already has it in their deck. */
+function ownsUnique(name) {
+    let def = cards[name];
+    return !!def?.unique && Object.values(p1.deck).some((c) => c.name == name);
+}
+/** A weighted pick from a card loot table, leaving out Unique cards you own (and any names in `exclude`). */
+function lootPick(tableName,exclude = []) {
+    let table = cardLootTables[tableName] ?? cardLootTables.standard;
+    let filtered = {};
+    Object.keys(table).forEach((k) => {
+        if (!ownsUnique(k) && !exclude.includes(k)) filtered[k] = table[k];
+    });
+    return lib.weight(Object.keys(filtered).length ? filtered : table);
+}
 // -- GROWERS (Phase 4.14b) --
 // grow: {atk, hp, max}: at the start of its side's turn the card gains atk and max hp (healed too), up to max times. Kept after attacking.
 function growCards(side) {
@@ -4568,6 +4588,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     }
                     let damage = applyMitigation(user,opponent,card.atk+extraatk);
                     opponent.health -= damage; // used to subtract the raw atk, ignoring block/defense it had just used up
+                    if (card.name == "beanbarrage") removeFromGrid(strmain,card); // spent even when it hits the player
                 } else {
                     // PRE DAMAGE EFFECTS
                     // get the attacked card
@@ -4654,6 +4675,13 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     }
                     if (card.name == "cleaver") {
                         addEffect(zeattacked,"bleeding",{s:card.stat,t:1},{s:card.stat});
+                    }
+                    if (card.name == "beanbarrage") {
+                        // Phase 4.14c: atk to each of the first 3 enemy cards (non-action), each hit with Overflow; then it's spent
+                        differentAttack = true;
+                        reachPool(stropp).slice(0,3).forEach((c) => damageCard(card,c,card.atk+extraatk,stropp,strmain,{overflow: true}));
+                        removeFromGrid(strmain,card);
+                        showEventText("BEAN BARRAGE!","critical");
                     }
                     if (card.name == "cultistswarm") {
                         // hits the first 3 enemy cards for atk + stat per other cultist on your grid
@@ -5114,7 +5142,13 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                 
                 playAudio("sounds/heal.mp3");
                 let zechosen;
-                if (selected != null) {
+                if (card.healAll) { // Phase 4.14c Grand Feast: every card of yours to full, and you +healAll
+                    grid(strmain).forEach((c) => { if (c != card) heal(c,maxHp(c)-c.hp,strmain); });
+                    let cap = user == p1 ? p1.maxhealth : (enemies[p2.name]?.health ?? Infinity);
+                    user.health = Math.min(cap, user.health + card.healAll);
+                    showEventText(`${card.formal}! Everything healed.`,"critical");
+                    zechosen = "feast";
+                } else if (selected != null) {
                     zechosen = selected;
                 } else {
                     let chosen;
@@ -5157,7 +5191,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                             user.health = user.maxhealth;
                         }
                     }
-                } else {
+                } else if (zechosen != "feast") {
                     if (!tryAccess(zechosen.effects,"poison") || card.name == "bubblemancer") { // you cannot heal poison, only bubblemancer can fix
                         if (card.name != "bubblemancer") {
                             console.log(Math.round(card.heal*healmult));
@@ -5652,7 +5686,7 @@ function useModeClick(element) {
         fireHeal(card.uid);
         return;
     }
-    if (card.type == "Healing" && canUseNow(card)) {
+    if (card.type == "Healing" && !card.healAll && canUseNow(card)) {
         pendingHeal = card.uid;
         showEventText(`${card.formal}: choose one of your cards or yourself to heal (Esc cancels).`,"block");
         update();
@@ -5988,15 +6022,15 @@ function setStartMod(mod) {
         addToDeck("p1","spearman");
     }
     if (mod == "janjo") {
-        let chosen = lib.weight(cardLootTables.standard);
+        let chosen = lootPick("standard");
         let tries = 0;
         do {
-            chosen = lib.weight(cardLootTables.standard);
+            chosen = lootPick("standard");
             tries++;
         } while (cards[chosen].type != "Attack" || tries < 100);
         addToDeck("p1",chosen);
         for (let i = 0; i < 1; i++) {
-            let chosen = lib.weight(cardLootTables.standard);
+            let chosen = lootPick("standard");
             addToDeck("p1",chosen);
         }
         let chosenRelic = lib.weight(relicLootTables.standard,6);
@@ -6139,7 +6173,7 @@ function handleSpecial(special) {
             cardQuery ="";
         }
         if (data.cardloottable) {
-            cardName = lib.weight(cardLootTables[data.cardloottable]);
+            cardName = lootPick(data.cardloottable);
         } else {
             cardName = cardQuery.split("?")[0];
         }
@@ -6173,13 +6207,15 @@ function handleSpecial(special) {
         embtn.innerHTML = "Choose Card";
         emtitle.innerHTML = "Choose Card";
         
+        let shopUniques = []; // Phase 4.14c: a Unique card shows at most once per shop
         Array.from(document.getElementsByClassName("asp-main")).forEach(function(element) {
             if (element.classList.contains("asp-card")) {
                 let tempLootTable = "standard";
                 if (tryAccess(data,"cardloottable") && Object.hasOwn(cardLootTables,tryAccess(data,"cardloottable"))) {
                     tempLootTable = data.cardloottable;
                 }
-                let card = shopcards[lib.weight(cardLootTables[tempLootTable])]; // gets card from loot table, then gets version in shopcards
+                let card = shopcards[lootPick(tempLootTable,shopUniques)]; // gets card from loot table, then gets version in shopcards
+                if (card.unique) shopUniques.push(card.name);
                 card.effects = {};
                 let chance = randNum(1,3); // 1/3 chance of increasing stats
                 if (chance > 2) {
@@ -6235,13 +6271,15 @@ function handleSpecial(special) {
         embtnWrap.style.display = "block";
         embtn.innerHTML = "Open Shop";
         emtitle.innerHTML = "Buy Card";
+        let shopUniques = []; // Phase 4.14c: a Unique card shows at most once per shop
         Array.from(document.getElementsByClassName("asp-main")).forEach(function(element) {
             if (element.classList.contains("asp-card")) {
                 let tempLootTable = "standard";
                 if (tryAccess(data,"cardloottable") && Object.hasOwn(cardLootTables,tryAccess(data,"cardloottable"))) {
                     tempLootTable = data.cardloottable;
                 }
-                let card = shopcards[lib.weight(cardLootTables[tempLootTable])]; // gets card from loot table, then gets version in shopcards
+                let card = shopcards[lootPick(tempLootTable,shopUniques)]; // gets card from loot table, then gets version in shopcards
+                if (card.unique) shopUniques.push(card.name);
                 let chance = randNum(1,10);
                 if (chance >= 6) { // 50% chance of getting stat buff
                     let chance2 = randNum(1,10);
@@ -7573,6 +7611,7 @@ function handleSpecialCard(element) {
         }
         let num = Object.keys(curspecials).includes("gaincard");
         let card = element.getAttribute("data-card");
+        if (ownsUnique(card)) return false; // Phase 4.14c
         addToDeck("p1",card);
         updateAdventureScreen();
         if (num == 1) {
@@ -7585,6 +7624,7 @@ function handleSpecialCard(element) {
     }
     if (special == "buycard" && element.hasAttribute("data-card") && element.hasAttribute("data-cost")) {
         let card = element.getAttribute("data-card");
+        if (ownsUnique(card)) return false; // Phase 4.14c: one copy only, and you don't pay for nothing
         if (p1.coins >= Number(element.getAttribute("data-cost")) || startmod == "greg") {
             p1.coins -= Number(element.getAttribute("data-cost"));
         } else {
@@ -7702,8 +7742,8 @@ function handleSpecialCard(element) {
     }
     if (special == "unclemanstatue") { // give random card at cost of 100 hp
         speciallock = true;
-        let card = lib.weight(cardLootTables.standard);
-        addToDeck("p1",card.name);
+        let card = lootPick("standard");
+        addToDeck("p1",card); // was card.name on a string, so it never gave a card
         p1.health -= 100;
         p1.coins += randNum(20,100);
         if (p1.health < 1) {
@@ -7779,9 +7819,9 @@ function handleSpecialCard(element) {
             for (let i =0; i < zecards.length; i++) {
                 delete p1.deck[zecards[i]];
             }
-            let card = lib.weight(cardLootTables.standard);
+            let card = lootPick("standard");
             addToDeck("p1",card);
-            card = lib.weight(cardLootTables.standard);
+            card = lootPick("standard");
             addToDeck("p1",card);
         }
         
@@ -7799,9 +7839,9 @@ function handleSpecialCard(element) {
     if (special=="cardtornado" && speciallock ==false) {
         speciallock = true;
         if (choice == 1) {
-            let card = lib.weight(cardLootTables.standard);
+            let card = lootPick("standard");
             addToDeck("p1",card);
-            card = lib.weight(cardLootTables.standard);
+            card = lootPick("standard");
             addToDeck("p1",card);
         } else {
             p1.health -= 80;
