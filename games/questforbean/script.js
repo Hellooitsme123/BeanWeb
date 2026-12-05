@@ -3866,7 +3866,7 @@ function shiftBonusAtk(card,side) {
     return bonus;
 }
 // -- REACH, TAUNT, CENTER SPLASH (Phase 4.14) --
-// reach "pierce": hits its target and the card behind it, so it can't target the last card (default: front-most valid).
+// reach "pierce": hits its target and the card behind it, so it can't target the last card, unless it's the only one (default: front-most valid).
 // reach "backhalf": only the back half of the line (default: the last card). Positions count non-action cards only.
 const REACH_TEXT = {pierce: "not the last card", backhalf: "back half only"};
 function reachPool(side) {
@@ -3874,7 +3874,7 @@ function reachPool(side) {
 }
 function reachTargets(card,side) {
     let line = reachPool(side);
-    if (card.reach == "pierce") return line.slice(0,-1);
+    if (card.reach == "pierce") return line.length == 1 ? line : line.slice(0,-1); // a lone card is fair game (nothing to pierce into)
     if (card.reach == "backhalf") return line.slice(Math.floor(line.length/2));
     return line;
 }

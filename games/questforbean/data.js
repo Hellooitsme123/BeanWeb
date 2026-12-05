@@ -3829,7 +3829,7 @@ var cards = {
         manause: 1.5,
         reach: "pierce",
         desc: "A long lance that runs two enemies through at once.",
-        advdesc: "Hits its target and the card behind it for full atk. Can't target the last card.",
+        advdesc: "Hits its target and the card behind it for full atk. Can't target the last card, unless it's the only one.",
         type: "Attack",
         img: "nocard.png",
         subtypes: ["basic"],
