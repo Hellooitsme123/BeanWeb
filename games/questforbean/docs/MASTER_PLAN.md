@@ -240,7 +240,7 @@ Do in this order and playtest after each. Decisions made since the first version
 - [ ] Per-card registry for `useCard`'s ~60 branches: **extract on touch**, one card at a time, never all at once.
 - [ ] Save/load (localStorage) for runs. Include `nextUid`.
 - [ ] R-2: actually implement `handleUnlocks()`, or remove the unlock UI.
-- [ ] Remove the unused `fs-web`/`buffer` polyfills from `index.html`.
+- [x] Remove the unused `fs-web`/`buffer` polyfills from `index.html`. *(Done: nothing used them and there is no node_modules, so both 404'd on every load.)*
 
 ---
 
