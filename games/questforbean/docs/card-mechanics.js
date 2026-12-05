@@ -340,7 +340,7 @@ const M = {
   ],
   sentinel_cheesedino: [
     `**Only the Cheese Dino character has him** (unlockable character, unlock \`d2\` saved in localStorage; not obtainable, not in loot or rewards). Starts every battle on your board and is out of the draw pool while there.`,
-    `Gains 1 charge whenever you use a **cheesedino** card (Cleaver, Deadstep, himself); the deck card holds the charge between battles. Ability costs 8 charge and 4 mana.`,
+    `Gains 1 charge whenever you use a **cheesedino** card (Cleaver, Deadstep, himself), **capped at 8** (it can't be banked); the deck card holds the charge between battles. Ability costs 8 charge and 4 mana.`,
     `**Hunter's Mark**: marks the selected enemy card (or the first): after 1 turn it and its neighbours are destroyed and the enemy loses 100 health.`,
     `**80 hp.** When he dies he isn't lost: −2 charge, and after 4 of your turns he's shuffled back into your draw pile (no Diamond Foil loss).`,
     `Moved backwards by Deadstep; buffed by Deafening Scream.`,

@@ -674,7 +674,6 @@ background: #555;
     box-sizing: border-box;
 }
 .ult-pip.full { background: #ffc83c; }
-.ult-extra { color: #ffc83c; font-weight: bold; }
 .ult-status { flex: 1; opacity: 0.85; overflow: hidden; text-overflow: ellipsis; }
 #ultimate-btn { flex: none; font-weight: bold; padding: 1px 8px; border-radius: 6px; cursor: pointer; }
 #ultimate-btn:disabled { opacity: 0.45; cursor: not-allowed; }

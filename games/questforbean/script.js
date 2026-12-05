@@ -4318,11 +4318,11 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
             }
             if (card.subtypes?.includes("cheesedino")) {
                 if (Object.keys(user.deck).includes("sentinel_cheesedino")) {
-                    user.deck.sentinel_cheesedino.charge += 1;
+                    addCharge(user.deck.sentinel_cheesedino,1);
                 }
                 let gridDino = grid(strmain).find((c) => c.name == "sentinel_cheesedino");
                 if (gridDino) {
-                    gridDino.charge += 1;
+                    addCharge(gridDino,1);
                 }
             }
             if (card.type == "Attack") {
@@ -5624,11 +5624,22 @@ function ultimateStatus() {
     if (p1.mana < (def.manause ?? 0)) return {ready: false, reason: `Needs ${def.manause} mana`};
     return {ready: true, reason: "Ready"};
 }
+/** Charge caps at what the ability needs: it can't be banked past one use. */
+function addUltimateCharge(n) {
+    let def = ultimateDef();
+    if (!def?.chargeuse) return;
+    p1.ultimate.charge = Math.min(def.chargeuse, p1.ultimate.charge + n);
+}
+/** Same cap for a card's own charged ability (Cheese Dino's Hunter's Mark). */
+function addCharge(card,n) {
+    if (!card) return;
+    card.charge = Math.min(card.ability?.chargeuse ?? Infinity, (card.charge ?? 0) + n);
+}
 function ultimateBattleStart() {
     p1.battlesFought = (p1.battlesFought ?? 0) + 1;
     p1.tempRelics = [];
     let def = ultimateDef();
-    if (def?.chargeper == "battle") p1.ultimate.charge += 1;
+    if (def?.chargeper == "battle") addUltimateCharge(1);
 }
 function ultimateBattleEnd() {
     (p1.tempRelics ?? []).forEach((r) => delete p1.relics[r]); // Bean Addiction's bean lasts one battle
@@ -5746,8 +5757,7 @@ function ultimatePipsHTML(def) {
     if (def.chargeuse) {
         let pips = "";
         for (let i = 0; i < def.chargeuse; i++) pips += `<span class="ult-pip${i < u.charge ? " full" : ""}"></span>`;
-        let extra = u.charge > def.chargeuse ? ` <span class="ult-extra">+${u.charge - def.chargeuse}</span>` : "";
-        return pips + extra;
+        return pips;
     }
     return "";
 }
@@ -6463,7 +6473,7 @@ function enterAdventureScreen() {
         shopmod = null;
         if (curlocation.ultimatecharge && textfinished == true && p1.ultimate && p1.ultimateClaimedAt != curlocationindex) {
             p1.ultimateClaimedAt = curlocationindex; // once per visit
-            p1.ultimate.charge += curlocation.ultimatecharge;
+            addUltimateCharge(curlocation.ultimatecharge);
             byId("aftertext").innerHTML += `<p>Your ultimate (${ultimateDef()?.formal}) gained ${curlocation.ultimatecharge} charge.</p>`;
         }
         curspecials = structuredClone(curlocation.special);
