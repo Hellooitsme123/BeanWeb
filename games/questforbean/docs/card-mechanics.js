@@ -12,7 +12,7 @@ const RULES = `## How cards work (engine rules)
 
 **damageCard** (every proper hit): plays the card's sound, applies **predicted**, Divine Shield redirect, then *mitigation* (attacker's player **strength** ×(100+m)%, defender's player **block** absorbs, defender's **defense** blocks the first hit fully then reduces by m%), then adjacent **beartrap** halves it and counters. Kill effects run once, on the killing hit. Dead cards go through \`killCard\` (guarded revive to 30 hp; Diamond Foil 1/4 chance to lose the card from your deck).
 
-**Overflow.** Cards with \`overflow\` (Charger, Juggernaut; enemy copies too): when the **main hit** kills, the damage left over (after block/defense) carries to the next targetable non-action card behind the victim, as a normal hit (block/defense apply again, kills count, no on-hit effects). Carries **once**; never reaches the player; nothing carries if the victim is revived (guarded). Ability hits (bash, splash, discharge) don't overflow. Tooltip shows OVERFLOW.\n\n**Defensive keywords** (card stats, either side; they act on every hit from a card — main, splash, bash, pierce, overflow — and direct hp damage ignores them): **Shield N** — the first N hits each round are blocked completely (checked before your player block; refills when its side's turn starts; a parry doesn't trigger on a shielded hit). **Armor N** — each hit loses N after block/defense/brittle, down to 0 (on-hit effects still land). **Thorns N** — the attacking card takes N direct damage, even when the hit was blocked. Enemy AI: sends its weakest attacker into a shield first, skips plain damage-only attackers whose hit would be wasted (shield or armor ≥ atk), won't attack into thorns that would kill its card without killing the target, and assassin/sniper targeters pick a card their hit gets through.\n\n**Direct hp damage.** Some abilities subtract hp directly instead of using damageCard (noted per card). Those skip block/defense/strength, sounds, and on-kill effects.
+**Overflow.** Cards with \`overflow\` (Charger, Juggernaut; enemy copies too): when the **main hit** kills, the damage left over (after block/defense) carries to the next targetable non-action card behind the victim, as a normal hit (block/defense apply again, kills count, no on-hit effects). Carries **once**; never reaches the player; nothing carries if the victim is revived (guarded). Ability hits (bash, splash, discharge) don't overflow. Tooltip shows OVERFLOW.\n\n**Shift keywords** (card stats, either side): **Advance N** — +N atk per slot the card is moved forward by something other than you (a card in front dies or leaves, or an effect pulls/moves it), max 3 stacks, spent on its next attack; **swapping never counts**. **Rearguard N** — +N% atk per non-action card in front of it (max 4). Both apply to every hit of that attack (splash too) and show in enemy intents.\n\n**Defensive keywords** (card stats, either side; they act on every hit from a card — main, splash, bash, pierce, overflow — and direct hp damage ignores them): **Shield N** — the first N hits each round are blocked completely (checked before your player block; refills when its side's turn starts; a parry doesn't trigger on a shielded hit). **Armor N** — each hit loses N after block/defense/brittle, down to 0 (on-hit effects still land). **Thorns N** — the attacking card takes N direct damage, even when the hit was blocked. Enemy AI: sends its weakest attacker into a shield first, skips plain damage-only attackers whose hit would be wasted (shield or armor ≥ atk), won't attack into thorns that would kill its card without killing the target, and assassin/sniper targeters pick a card their hit gets through.\n\n**Direct hp damage.** Some abilities subtract hp directly instead of using damageCard (noted per card). Those skip block/defense/strength, sounds, and on-kill effects.
 
 **Default Healing.** You choose the target: click the heal card (it glows green), then click one of your cards or your player bar (click the heal card again, an enemy card, or press Esc to cancel). Enemy heal cards (and old select-mode use) heal the selected card; else the first Attack card; else the lowest-hp card; else the player (capped at max health). Card heals cap at the card's max hp; overflow becomes block for you (lasts until your next turn ends). Poisoned cards can't be healed (the heal is wasted). Pink Lily item: +10% / +50% heal.
 
@@ -58,6 +58,7 @@ const M = {
     `When a spearman dies and its owner has a **Bloodstained Spear**, every spearman gains +stat hp/atk.`,
   ],
   wizard: [
+    `**Rearguard 10.**`,
     `Default attack.`,
     `L1: 1/3 chance to daze 3 random enemy cards: each takes atk/2 (damageCard) and gets **harness** (s = stat, 3 turns) — when they are used, you gain mana.`,
     `L3 **Soul Power**: also hits 1 extra card per Soul on your grid (max 2) for 50% atk.`,
@@ -80,6 +81,7 @@ const M = {
     'L2: after 10 kills, every 4th kill summons a Soul. Also: using a Spirit Staff summons a Soul for each L2+ Soul Keeper you have.',
   ],
   soul: [
+    `**Advance 5.**`,
     `Default attack. Summoned by Soul Keeper / Spirit Staff.`,
     `After attacking, heals a Soul Keeper on your grid by stat.`,
     `Each soul on your grid raises an L1+ Spirit Staff's range (range = souls + 2, max 4).`,
@@ -126,6 +128,7 @@ const M = {
     `Default attack + **confuses** the first enemy Attack card that isn't confused (2 turns): its attacks heal instead of hurt. L1 **Double Trouble**: two cards.`,
   ],
   cultist: [
+    `**Advance 8.**`,
     'Default attack + stat extra damage for every *other* cultist on your grid.',
     'With Red Star Medallion: +0.5 mana per use, and heals you 1/8 of its bonus damage.',
     'Summoned by Ritual.',
@@ -156,7 +159,8 @@ const M = {
     `Default attack, plus every enemy card takes ceil(atk/7) direct damage and gets a stacking shock (s1), then the first 2 enemy cards (4 at L1 **Arc Surge**) take a 5-damage zap (damageCard).`,
   ],
   cannoneer: [
-    'Default attack, stuns the target (2 turns), then a splash: 40% atk to the next enemy card (or selected cards).',
+    `**Rearguard 8.**`,
+    'Default attack, stuns the target (2 turns), then a splash: 40% atk to the next enemy card (or selected cards). Fixed: the splash used to hit the main target again.',
     'L1: 1/2 chance of **Super Cannon**: 3 splash hits at 70% atk, each stunning (2 turns).',
   ],
   celestialstriker: [
@@ -177,6 +181,7 @@ const M = {
     `When something attacks it, the attacker gets poisoned for its full poison value (stacking, 2 turns).`,
   ],
   bloodstainedspear: [
+    `**Advance 10.**`,
     'Passive: whenever one of your spearmen dies, every spearman on your grid gains +stat max hp and +stat atk.',
     'L1: each Bloodstained Spear also gains +3×stat max hp and summons a Wrath.',
   ],
@@ -190,6 +195,7 @@ const M = {
     'Poison heals it instead (+2×s hp, and its poison stat grows). Hits from poisoned attackers heal it 2× the damage instead of hurting it.',
   ],
   spiritstaff: [
+    `**Rearguard 8.**`,
     `Default attack + shock (s = shock, default 5) on the target.`,
     `L1: instead hits range cards (range = souls on your grid + 2, max 4) for full atk each.`,
     `Whenever the opponent uses a card, each Spirit Staff heals a random ally on its side by stat.`,

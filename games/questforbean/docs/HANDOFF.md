@@ -4,7 +4,7 @@ Read this, then `MASTER_PLAN.md` (current phase section, fresh) and `BALANCE.md`
 
 ## Where things stand
 - Branch `dev`, **not pushed**. Latest commit: phase 4.8 (targeted healing). Old pre-rewrite history is in branch `backup/before-attribution-rewrite` (user may delete it).
-- Done: Phases 0, 1, 2, 3, 3.5a, and Phase 4 steps 1–8 (order array, exposure, swapping, enemy intents, targeting variety, anti-stall death mode, action-card targeting, targeted healing), 9 (playtest decision: no placement changes) 10 (overflow on Charger/Juggernaut) and 11 (armor/shield/thorns keywords + enemy AI reactions) and 12 (character ultimates + HUD panel; Cheese Dino unlockable character). Details are under each ticked item in MASTER_PLAN.md.
+- Done: Phases 0, 1, 2, 3, 3.5a, and Phase 4 steps 1–8 (order array, exposure, swapping, enemy intents, targeting variety, anti-stall death mode, action-card targeting, targeted healing), 9 (playtest decision: no placement changes) 10 (overflow on Charger/Juggernaut) and 11 (armor/shield/thorns keywords + enemy AI reactions) 12 (character ultimates + HUD panel; Cheese Dino unlockable character; charge caps) and 13 (Advance/Rearguard). Details are under each ticked item in MASTER_PLAN.md.
 - **Styles go in `style.css`** (no CSS injected from JS, no inline style strings for new UI). The user is fine with committing `style.css` together with their own edits in it. Still never stage `index.html`, `.mcp.json`, `.vscode/mcp.json`, or the user's `data.js`/sound edits (stage only your lines with `git hash-object -w` + `git update-index --cacheinfo`).
 
 ## Rules the user set
@@ -14,8 +14,8 @@ Read this, then `MASTER_PLAN.md` (current phase section, fresh) and `BALANCE.md`
 - Balance number changes (BALANCE.md ⚠️/🔻/🔧 items) wait for **Phase 3.5b, after Phase 4**. Decided-but-not-built 3.5b items are listed in BALANCE.md (Solar Prism/Robot max 3, Reaper one death mark, Cannoneer splash no stun, Bus "Evacuate" + Exhaust, Dark Ritual ≥50 health, Deafening Scream scaling ×2 then +25%/use, grid only).
 
 ## Next goals (in order)
-1. **Phase 4 step 13: shift keywords** (optional per plan: Advance, Rearguard). Step 12 is done (ultimates, panel, Cheese Dino character). Ask the user whether to do 13 or skip to 14.
-2. Steps 14–15 per the plan (new card roles incl. positional targeting, player-damage rule). Later: the Cheese Dino unlock event; boss ultimates (Lord K).
+1. **Phase 4 step 14: new card roles** (protector/taunt, capped grower, setup/payoff, reactive, sacrifice, big 6–10 mana payoffs, more positional-targeting cards). Propose first. Step 13 is done.
+2. Step 15 (player-damage rule; playtest first). Later: the Cheese Dino unlock event; boss ultimates (Lord K).
 3. Then Phase 3.5b (number tuning; also look at Bubblemancer self-target heal×3, now choosable any time), Phase 5 (economy/relics), Phase 6.
 4. Known open item: Radiant Fists L1 ("50% less damage after a parry") has no code; `data.js` and `sounds/` have user edits (Jester sound) — don't stage them.
 
@@ -28,12 +28,14 @@ Read this, then `MASTER_PLAN.md` (current phase section, fresh) and `BALANCE.md`
 - Defensive keywords: card stats `armor`, `shield` (+ `shieldLeft`, refilled in `clearExposure`), `thorns`; `shieldLeft`, `hitAfterKeywords`, `applyThorns`; AI in `planEnemyTurn`/`orderForShields`/`PLAIN_ATTACKERS`.
 - Ultimates: data.js `ultimates` (per character); `p1.ultimate`, `ultimateStatus`, `useUltimate`, `ultimateBattleStart/End`, `renderUltimatePanel` (called in `update()`), `ultimateSummaryHTML` (backpack).
 - Cheese Dino: `DINO`, `dinoBattleStart`, `dinoLeavesPool` (in `insertIntoGrid`), `dinoDied` (in `killCard`), `dinoTurnTick` (in `playerTurn`). Unlocks: `storedUnlocks`/`saveUnlocks`/`applyCharacterLocks`, key `questforbean.unlocks`; to test, `addUnlock("d2")`.
+- Shift keywords: card stats `advance` (+ `advanceStacks`), `rearguard`; `applyAdvance` (in removeFromGrid/setGridOrder/syncOrder, off during swaps via `advanceOff`), `shiftBonusAtk` (temporary atk mod `source:"shift"`, cleared in `useCard`).
 - Turn flow: exposure (`card.exposed`, cleared by `clearExposure` at a side's turn start, also clears `moved`); `swapCards`; enemy turn = `planEnemyTurn()` (pure) executed by `oppChoice`; intents via `showIntent`/`describeIntent`/`attackTargets` (`ENEMY_TARGETING`, `isPriorityAction`, `HIGH_IMPACT_ACTIONS`); death mode constants `DEATH_MODE_START/EVERY/ATK`.
 - Difficulty: `DIFFICULTY` table, `difficultyScale`, `applyCardDifficulty`.
 - Docs: `docs/CARDS.md` is generated: edit `docs/card-mechanics.js`, run `node docs/gen-cards-md.js` from `games/questforbean`.
 
 ## Testing
 - `healtest.mjs` (scratchpad, 12 checks: arm, target card/player, Esc/re-click/enemy-click cancel, cooldown, turn end) drives the heal flow the same way. Use Heal Bubble, not Heal Orb (single use); place cards with `drawCard("p1",true,name,["Test"])`.
+- `shifttest.mjs` (scratchpad, 9 checks: Advance from deaths/pulls, not swaps, cap, spent on attack; Rearguard incl. action cards not counted, splash, enemy intents).
 - `dinotest.mjs` (scratchpad, 11 checks: lock/unlock/reload, run start, board, death, respawn, redraw, Hunter's Mark charge, not obtainable). It clears localStorage before and after.
 - `ultimatetest.mjs` (scratchpad, 8 checks: all 3 ultimates + UI). Test pages skip the run setup, so the first drawn cards show as blank `NaN` cards and intents say `undefined`: that's the harness, not a bug.
 - `keywordtest.mjs` (scratchpad, 13 checks: armor/shield/thorns + AI). Ethereal Guardian gives guarded to the first card when drawn: delete it in tests that need a kill.

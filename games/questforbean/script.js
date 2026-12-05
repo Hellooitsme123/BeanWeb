@@ -1456,6 +1456,9 @@ function displayCard(elem,card) {
         if (Object.hasOwn(card,"atk")) {
             cardText.innerHTML += `<img src='https://cdn-icons-png.flaticon.com/512/9774/9774388.png' style='display:inline-block;width:10px;height:10px;transform:translateY(1px)'> ${card.atk ?? 0} &ensp;`;
         }
+        if (card.advance && card.advanceStacks) {
+            cardText.innerHTML += `<span class="card-advance">▲+${card.advance*card.advanceStacks}</span> `;
+        }
         if (card.ability?.chargeuse) {
             let ready = (card.charge ?? 0) >= card.ability.chargeuse;
             cardText.innerHTML += `<span class="card-charge${ready ? " ready" : ""}">⚡${card.charge ?? 0}/${card.ability.chargeuse}</span>`;
@@ -1515,6 +1518,14 @@ function displayCard(elem,card) {
         }
         if (card.thorns) {
             zehtml += `<p class="tip-tag tip-thorns"><b>THORNS ${card.thorns}</b>: attackers take ${card.thorns} damage</p>`;
+        }
+        if (card.advance) {
+            zehtml += `<p class="tip-tag tip-advance"><b>ADVANCE ${card.advance}</b>: +${card.advance} atk per slot pushed forward (not swaps), max ${ADVANCE_MAX_STACKS}${card.advanceStacks ? ` — stored +${card.advance*card.advanceStacks} (${card.advanceStacks}/${ADVANCE_MAX_STACKS})` : ""}</p>`;
+        }
+        if (card.rearguard) {
+            let side = grid("p1").includes(card) ? "p1" : "p2";
+            let slots = slotsBehindFront(card,side);
+            zehtml += `<p class="tip-tag tip-rearguard"><b>REARGUARD ${card.rearguard}</b>: +${card.rearguard}% atk per card in front (max ${REARGUARD_MAX_SLOTS})${grid(side).includes(card) ? ` — now +${card.rearguard*slots}%` : ""}</p>`;
         }
         if (card.overflow) {
             zehtml += `<p class="tip-tag tip-overflow"><b>OVERFLOW</b>: a kill carries extra damage to the next card</p>`;
@@ -3475,7 +3486,8 @@ function planEnemyTurn() {
         if (target) {
             // Phase 4.11: react to defensive keywords
             let left = shields[target.uid] ?? shieldLeft(target);
-            let dmg = left > 0 ? 0 : Math.max(0, card.atk - (target.armor ?? 0));
+            let atk = card.atk + shiftBonusAtk(card,"p2");
+            let dmg = left > 0 ? 0 : Math.max(0, atk - (target.armor ?? 0));
             let helpsLater = left > 0 && cards.slice(i+1).some((c) => mainTarget(c) == target && c.atk > (target.armor ?? 0));
             if (dmg == 0 && PLAIN_ATTACKERS.includes(card.name) && !helpsLater) return; // the hit would do nothing
             if ((target.thorns ?? 0) >= card.hp && dmg < target.hp) return; // thorns would kill it without killing the target
@@ -3574,7 +3586,7 @@ function describeIntent(card) {
         }).join(" + ");
         let rule = ENEMY_TARGETING[card.name];
         let tag = rule ? ` (${TARGETING_LABEL[rule]})` : "";
-        return {kind: "attack", text: `${card.atk}${tag} → ${names}`};
+        return {kind: "attack", text: `${card.atk + shiftBonusAtk(card,"p2")}${tag} → ${names}`};
     }
     if (card.type == "Healing") return {kind: "heal", text: `heal ${card.heal ?? ""}`.trim()};
     return {kind: "ability", text: "ability"};
@@ -3716,11 +3728,13 @@ function indexOfCard(player,card) {
 /** Makes `order` match the inventory: drops cards that are gone, appends any added without the helpers. */
 function syncOrder(player) {
     let plr = Game[player];
+    let before = (plr.order ?? []).slice();
     plr.order = (plr.order ?? []).filter((uid) => Object.hasOwn(plr.inventory,uid));
     Object.keys(plr.inventory).forEach((uid) => {
         if (!plr.order.includes(uid)) plr.order.push(uid);
     });
     rebuildInventory(player);
+    applyAdvance(player,before);
 }
 /** Re-creates the inventory object in `order`, so its key order matches the line. */
 function rebuildInventory(player) {
@@ -3732,15 +3746,19 @@ function rebuildInventory(player) {
 /** Sets the line to these cards, in this order (cards not on the grid are ignored). */
 function setGridOrder(player,cards) {
     let plr = Game[player];
+    let before = (plr.order ?? []).slice();
     plr.order = cards.map((c) => c.uid).filter((uid) => Object.hasOwn(plr.inventory,uid));
     rebuildInventory(player);
+    applyAdvance(player,before); // pulls and moves (Bus, Deadstep, ...); swapCards turns this off
 }
 /** Takes a card off the grid (later cards shift forward). Not a death: use killCard for that. */
 function removeFromGrid(player,card) {
     let plr = Game[player];
     if (!card || !Object.hasOwn(plr.inventory,card.uid) || plr.inventory[card.uid] != card) return false;
+    let before = plr.order.slice();
     delete plr.inventory[card.uid];
     plr.order = plr.order.filter((uid) => uid != card.uid);
+    applyAdvance(player,before); // the cards behind it step forward
     return true;
 }
 /** Puts a card on the grid at position index (default: the back). */
@@ -3794,6 +3812,37 @@ function clearExposure(player) {
         if (c.shield) c.shieldLeft = c.shield; // Phase 4.11: shields refill when their side's turn starts
     });
 }
+// -- SHIFT KEYWORDS (Phase 4.13) --
+// advance N: +N atk per slot this card is moved forward by something other than you (a card in front dies/leaves, or an effect
+// pulls it), max ADVANCE_MAX_STACKS, spent on its next attack. Swaps don't count. rearguard N: +N% atk per non-action card in
+// front of it, max REARGUARD_MAX_SLOTS.
+const ADVANCE_MAX_STACKS = 3;
+const REARGUARD_MAX_SLOTS = 4;
+var advanceOff = false;
+/** Gives Advance stacks to every card that ended up further forward than in `before` (a list of uids). */
+function applyAdvance(player,before) {
+    if (advanceOff) return;
+    let order = Game[player].order ?? [];
+    before.forEach((uid,i) => {
+        let j = order.indexOf(uid);
+        let card = Game[player].inventory[uid];
+        if (j < 0 || j >= i || !card?.advance) return;
+        card.advanceStacks = Math.min(ADVANCE_MAX_STACKS, (card.advanceStacks ?? 0) + (i - j));
+    });
+}
+/** Non-action cards in front of this one (for Rearguard). */
+function slotsBehindFront(card,side) {
+    let cards = grid(side);
+    let i = cards.indexOf(card);
+    if (i < 0) return 0;
+    return Math.min(REARGUARD_MAX_SLOTS, cards.slice(0,i).filter((c) => c.type != "Action").length);
+}
+/** Flat atk this card adds on its next attack from Advance and Rearguard. */
+function shiftBonusAtk(card,side) {
+    let bonus = (card.advance ?? 0) * (card.advanceStacks ?? 0);
+    if (card.rearguard) bonus += Math.round((card.atk ?? 0) * card.rearguard/100 * slotsBehindFront(card,side));
+    return bonus;
+}
 // -- DEFENSIVE KEYWORDS (Phase 4.11) --
 // Card stats, on either side. They act in damageCard, so every hit from a card counts (main, splash, bash, pierce, overflow);
 // direct hp damage (burn, poison, bleed, Tesla's zap) ignores them.
@@ -3829,7 +3878,9 @@ function swapCards(player,a,b) {
     if (ia < 0 || ib < 0) return false;
     cards[ia] = b;
     cards[ib] = a;
+    advanceOff = true; // swapping never triggers Advance (it would be farmable with mana)
     setGridOrder(player,cards);
+    advanceOff = false;
     plr.mana -= SWAP_COST;
     a.moved = true;
     b.moved = true;
@@ -4167,7 +4218,11 @@ function idsToCard(pool,ids) {
  */
 /** Uses a card. One board redraw at the end, however many hits the card causes. */
 function useCard(...args) {
-    return batchRender(() => useCardNow(...args));
+    return batchRender(() => {
+        let result = useCardNow(...args);
+        ["p1","p2"].forEach((side) => grid(side).forEach((c) => clearStatMods(c,(m) => m.source == "shift")));
+        return result;
+    });
 }
 function useCardNow(element = null,opp = null,index = null,select = null,selectp) {
     let id;
@@ -4326,6 +4381,9 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                 }
             }
             if (card.type == "Attack") {
+                let shift = shiftBonusAtk(card,strmain); // Phase 4.13: Advance stacks + Rearguard, for every hit of this attack
+                if (shift > 0) addStatMod(card,"atk",{add: shift, until: "turn", source: "shift"});
+                card.advanceStacks = 0;
                 let targetUids = attackTargets(card,stropp,strmain);
                 let attacked = targetUids[0];
                 let extraatk = 0;
@@ -4531,7 +4589,8 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                             attackMult = 0.7;
                             showEventText("Super Cannon Shot!","critical");
                         } 
-                        let attackPool = grid(stropp).filter((c) => c.type != "Action"); // splash isn't deliberate, so it skips action cards
+                        // splash isn't deliberate, so it skips action cards; and it never hits the main target again (it used to: the pool started with it)
+                        let attackPool = grid(stropp).filter((c) => c.type != "Action" && c != zeattacked);
                         if (selectOpp.length > 0) {
                             attackPool = getFirstCards(opponent.inventory,selectOpp,attackAmount,true);
                         }

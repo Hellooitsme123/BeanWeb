@@ -609,6 +609,8 @@ background: #555;
 .tip-shield { color: #36a; }
 .tip-thorns { color: #373; }
 .tip-overflow { color: #b60; }
+.tip-advance { color: #a40; }
+.tip-rearguard { color: #458; }
 /* Phase 4.8: targeted healing (heal card armed, valid targets) */
 .card.heal-pending {
     box-shadow: 0 0 0 3px rgba(60, 200, 90, 0.95), 0 0 14px rgba(60, 200, 90, 0.8);
@@ -684,6 +686,8 @@ background: #555;
 .lock-note { font-weight: bold; margin: 0; }
 /* Phase 4.12c: charge readout on cards with a charged ability (Cheese Dino) */
 .card-charge { color: #3d2f00; }
+/* Phase 4.13: stored Advance atk */
+.card-advance { color: #7a1f00; }
 .card-charge.ready { color: #ffd24a; text-shadow: 0 0 2px #000, 0 0 5px rgba(255, 200, 60, 0.9); }
 .tooltipholder:hover > .tooltip, .tooltipholder:hover > .card-tooltip {
     visibility: visible;

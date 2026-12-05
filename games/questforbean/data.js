@@ -2340,6 +2340,7 @@ var cards = {
     },
     wizard: {
         name: "wizard",
+        rearguard: 10, // Phase 4.13 shift keyword
         formal: "Wizard",
         atk: 50,
         hp: 20,
@@ -2479,6 +2480,7 @@ var cards = {
     },
     soul: {
         name: "soul",
+        advance: 5, // Phase 4.13 shift keyword
         formal: "Soul",
         atk: 20, // these stats are actually going to be 1/4th of the keeper's stats
         hp: 20,
@@ -2957,6 +2959,7 @@ var cards = {
     },
     cultist: {
         name: "cultist",
+        advance: 8, // Phase 4.13 shift keyword
         formal: "Cultist",
         atk: 45,
         hp: 30,
@@ -3261,6 +3264,7 @@ var cards = {
     },
     cannoneer: {
         name: "cannoneer",
+        rearguard: 8, // Phase 4.13 shift keyword
         formal: "Cannoneer",
         atk: 40,
         hp: 40,
@@ -3507,6 +3511,7 @@ var cards = {
     },
     bloodstainedspear: {
         name: "bloodstainedspear",
+        advance: 10, // Phase 4.13 shift keyword
         formal: "Bloodstained Spear",
         hp: 30,
         atk: 35,
@@ -3628,6 +3633,7 @@ var cards = {
     },
     spiritstaff: {
         name: "spiritstaff",
+        rearguard: 8, // Phase 4.13 shift keyword
         formal: "Spirit Staff",
         hp: 50,
         atk: 40,
