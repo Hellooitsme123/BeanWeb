@@ -602,17 +602,23 @@ function closeModal(e, clickedOutside) {
     }
     byId(target.getAttribute("id").replace("-overlay","-wrapper")).style.top = "1000px";
 }
+/** Shows or hides an element with the .is-hidden class (style.css); how it displays when shown comes from the stylesheet. */
+function setShown(el,shown) {
+    if (!el) return;
+    el.classList.toggle("is-hidden",!shown);
+    el.style.display = "";
+}
 function openTab(evt, tabName) {
     var i, tabcontent, tablinks;
     tabcontent = document.getElementsByClassName("tabcontent");
     for (i = 0; i < tabcontent.length; i++) {
-      tabcontent[i].style.display = "none";
+      tabcontent[i].classList.remove("open");
     }
     tablinks = document.getElementsByClassName("tablinks");
     for (i = 0; i < tablinks.length; i++) {
       tablinks[i].className = tablinks[i].className.replace(" active", "");
     }
-    document.getElementById(tabName).style.display = "block";
+    document.getElementById(tabName).classList.add("open");
     if (typeof evt == "string") {
         byId(evt).className += " active";
     } else {
@@ -624,13 +630,13 @@ function openMiniTab(evt, tabName) {
     var i, tabcontent, tablinks;
     tabcontent = document.getElementsByClassName("minitabcontent");
     for (i = 0; i < tabcontent.length; i++) {
-      tabcontent[i].style.display = "none";
+      tabcontent[i].classList.remove("open");
     }
     tablinks = document.getElementsByClassName("tablinks-mini");
     for (i = 0; i < tablinks.length; i++) {
       tablinks[i].className = tablinks[i].className.replace(" active", "");
     }
-    document.getElementById(tabName).style.display = "block";
+    document.getElementById(tabName).classList.add("open");
     evt.currentTarget.className += " active";
 }
 for (let i =0; i < openBtn.length; i++) {
@@ -638,15 +644,11 @@ for (let i =0; i < openBtn.length; i++) {
     elem.addEventListener("click", function(e) {
         if (elem.id == "magnify" && !magnify_on) {
             magnify_on = true;
-            elem.style.border = "2px solid black";
-            elem.style.background = "orange";
-            elem.style.boxShadow = "0px 0px 5px 2px orange";
+            elem.classList.add("active");
             return;
         } else if (elem.id == "magnify" && magnify_on) {
             magnify_on = false;
-            elem.style.border = "none";
-            elem.style.background = "slateblue";
-            elem.style.boxShadow = "0px 0px 5px 2px rgb(112, 106, 162)"
+            elem.classList.remove("active");
         }
         byId(e.target.getAttribute("data-target")).classList.remove("hide");
         
@@ -655,9 +657,7 @@ for (let i =0; i < openBtn.length; i++) {
 }
 function magnify(card) {
     magnify_on = false;
-    byId("magnify").style.border = "none";
-    byId("magnify").style.background = "slateblue";
-    byId("magnify").style.boxShadow = "0px 0px 5px 2px rgb(112, 106, 162)"
+    byId("magnify").classList.remove("active");
     byId(byId("magnify").getAttribute("data-target")).classList.remove("hide");   
     openTab("overview-tablink","overviewtab") 
     byId("magnify-overlay").style.background = "rgba(0,0,0,0.7)";
@@ -696,10 +696,9 @@ function magnify(card) {
             let p = document.createElement("p");
             let taken = hasUpgrade(card,upgradeKey);
             if (taken) {
-                h2.style.color = "limegreen";
-                h2.style.fontWeight = "bolder";
+                h2.classList.add("upgrade-taken");
             } else if (forks && isLockedOut(card,upgradeKey)) {
-                upgradeDiv.style.opacity = "0.45"; // locked out by a branch you picked
+                upgradeDiv.classList.add("upgrade-locked"); // locked out by a branch you picked
             }
             let label = Number.isInteger(Number(upgradeKey)) ? `Level ${upgradeKey}: ` : "";
             h2.innerHTML = `${label}${tryAccess(cardUpgrade,"name","")}`;
@@ -1156,7 +1155,7 @@ function buildDataTabs() {
         para.innerHTML = "<h3>"+locations[Object.keys(locations)[i]].formal+":</h3><p>"+locations[Object.keys(locations)[i]].desc+"</p><h4>Attributes</h4>";
         Object.keys(locations[Object.keys(locations)[i]]).forEach(function (key) {
             let val = locations[Object.keys(locations)[i]][key];
-            para.innerHTML += key+": "+val+"<hr style='opacity:0.1;margin:4px;'>";
+            para.innerHTML += key+": "+val+"<hr class='data-sep'>";
             // use val
         });
     
@@ -1168,7 +1167,7 @@ function buildDataTabs() {
         para.innerHTML = "<h3>"+relics[Object.keys(relics)[i]].formal+":</h3><p>"+relics[Object.keys(relics)[i]].desc+"</p><h4>Attributes</h4>";
         Object.keys(relics[Object.keys(relics)[i]]).forEach(function (key) {
             let val = relics[Object.keys(relics)[i]][key];
-            para.innerHTML += key+": "+val+"<hr style='opacity:0.1;margin:4px;'>";
+            para.innerHTML += key+": "+val+"<hr class='data-sep'>";
             // use val
         });
     
@@ -1186,7 +1185,7 @@ function buildDataTabs() {
             if (Object.prototype.toString.call(val) == '[object Object]') {
                 val = "{object}";
             }
-            para.innerHTML += key+": "+val+"<hr style='opacity:0.1;margin:4px;'>";
+            para.innerHTML += key+": "+val+"<hr class='data-sep'>";
             // use val
         });
     
@@ -1243,20 +1242,7 @@ function indicators(pos,text,type="default") {
     }
     pos = [pos[0]+70,pos[1]];
     let elem = document.createElement("div");
-    elem.className = "indicator";
-    elem.style.fontWeight = "bold";
-    if (type == "damage") {
-        elem.style.color = "red";
-        elem.style.webkitTextStroke = "0.3px maroon";
-    }
-    if (type == "heal") {
-        elem.style.color = "limegreen";
-        elem.style.webkitTextStroke = "0.3px green";
-    }
-    if (type == "mana") {
-        elem.style.color = "cyan";
-        elem.style.webkitTextStroke = "0.3px blue";
-    }
+    elem.className = "indicator ind-"+type; // colours: style.css
     elem.innerHTML = text;
     elem.style.setProperty("--x",`${pos[0]}px`);
     elem.style.setProperty("--y",`${pos[1]}px`);
@@ -1264,21 +1250,9 @@ function indicators(pos,text,type="default") {
     elem.addEventListener("animationend", () => elem.remove(), { once: true });
 }
 function displayCard(elem,card) {
-    // ! deprecated - elem.classList.add("tooltipholder");
-    elem.style.width = "140px";
-    elem.style.height = "160px";
-    if (window.matchMedia("(max-width:950px)").matches) {
-        elem.style.width = "126px";
-        elem.style.height = "144px";
-    }
-    if (elem.classList.contains("card")) {
-        elem.style.width = "126px";
-        elem.style.height = "144px";
-        if (window.matchMedia("(max-with:950px)").matches) {
-            elem.style.width = "119px";
-            elem.style.height = "136px";
-        }
-    }
+    // size, position, border and art layout: .card-tile in style.css (board cards are .card.card-tile)
+    elem.classList.remove("relic-tile","consumable-tile");
+    elem.classList.add("card-tile");
     let id = elem.getAttribute("id");
     if (card != null && card != undefined) {
         
@@ -1293,35 +1267,18 @@ function displayCard(elem,card) {
         }
         // -- CARD IMAGES //
         
-        elem.style.position = "relative";
         byId(elem.id+"-imgwrapper")?.remove(); // delete if image existed before
         byId(elem.id+"-timer")?.remove();
         let imgwrapper = document.createElement("img");
         imgwrapper.id = elem.id+"-imgwrapper"; // IMPORTANT FOR IMG REMOVAL
+        imgwrapper.className = "card-art";
         elem.appendChild(imgwrapper);
-        imgwrapper.addEventListener("error",() => {
-            imgwrapper.style.display = 'none';
-        });
-        imgwrapper.style.position = "absolute";
-        imgwrapper.style.top = "0";
-        imgwrapper.style.left = "0";
-        imgwrapper.style.width = elem.style.width;
-        imgwrapper.style.height = elem.style.height;
-        imgwrapper.style.zIndex = "-100";
-        imgwrapper.style.opacity = "1";
+        imgwrapper.addEventListener("error",() => imgwrapper.classList.add("is-hidden"));
         imgwrapper.alt = "";
         imgwrapper.src = `img/cards/${tryAccess(card,"img",card.name+".png")}`;
         let tempimg = "url()";
-        if (card.img != "") {
-            
-            elem.style.backgroundSize = "140px 160px";
-            if (window.matchMedia("(max-width:950px)").matches) {
-                elem.style.backgroundSize = "126px 144px";
-            }
-            if (card.name == "oblivion" && card.manause == 1 && card.cool == 2) {
-                imgwrapper.src="img/cards/enragedoblivion.png";
-            }
-            
+        if (card.img != "" && card.name == "oblivion" && card.manause == 1 && card.cool == 2) {
+            imgwrapper.src="img/cards/enragedoblivion.png";
         }
         for (let effect in card.effects) {
             let data = card.effects[effect];
@@ -1331,19 +1288,10 @@ function displayCard(elem,card) {
         }
         if (tempimg.length >= 5) {
             let extraimg = document.createElement("div");
-            extraimg.style.position = "absolute";
-            extraimg.style.top = "0";
-            extraimg.style.left = "0";
-            extraimg.style.width = elem.style.width;
-            extraimg.style.height = elem.style.height;
-            extraimg.style.zIndex = "-30";
-            extraimg.style.opacity = "0.6";
-            extraimg.style.backgroundImage = tempimg;
-            extraimg.style.backgroundSize = "126px 140px";
+            extraimg.className = "card-foils";
+            extraimg.style.backgroundImage = tempimg; // the effects' foil art (data)
             elem.appendChild(extraimg);
         }
-        
-        elem.style.backgroundSize = "140px 160px";
         if (Object.hasOwn(card,"maskeffect")) {
             elem.style.mask = "url(#"+card.maskeffect+")";
         }
@@ -1353,26 +1301,18 @@ function displayCard(elem,card) {
         let cardWrapper = document.createElement("div");
         cardWrapper.id = elem.id+"-cardwrapper"; // identify for removal later
         cardWrapper.className = "card-wrap";
-        elem.appendChild(cardWrapper);
-        cardWrapper.style.position = "absolute";
-        cardWrapper.style.top = "-5px";
-        cardWrapper.style.left = "-5px";
-        cardWrapper.style.width = Number(elem.style.width.replace("px",""))+10+"px"; // (126 -> 136)
-        cardWrapper.style.height = Number(elem.style.height.replace("px",""))+20+"px"; // (144 -> 164, 3 top 17 bottom)
+        elem.appendChild(cardWrapper); // (position and size: .card-tile > .card-wrap)
         let cardText = document.createElement("span");
         cardText.className = "card-wrap-text";
         cardWrapper.appendChild(cardText);
-        cardText.style.position = "absolute";
-        cardText.style.bottom = "0";
-        cardText.style.left = "6px";
         if (Object.hasOwn(card,"manause")) {
-            cardText.innerHTML += `<span class='mana-display' style='display:inline-block;width:10px;height:10px;transform:translateY(4px);'></span> ${card.manause} &ensp;`;
+            cardText.innerHTML += `<span class='mana-display stat-mana'></span> ${card.manause} &ensp;`;
         }
         if (Object.hasOwn(card,"hp")) {
-            cardText.innerHTML += `<img src='https://upload.wikimedia.org/wikipedia/commons/thumb/f/f1/Heart_coraz%C3%B3n.svg/250px-Heart_coraz%C3%B3n.svg.png' style='display:inline-block;width:10px;height:10px;transform:translateY(1px);'> ${card.hp} &ensp;`;
+            cardText.innerHTML += `<img class='stat-icon' src='https://upload.wikimedia.org/wikipedia/commons/thumb/f/f1/Heart_coraz%C3%B3n.svg/250px-Heart_coraz%C3%B3n.svg.png'> ${card.hp} &ensp;`;
         }
         if (Object.hasOwn(card,"atk")) {
-            cardText.innerHTML += `<img src='https://cdn-icons-png.flaticon.com/512/9774/9774388.png' style='display:inline-block;width:10px;height:10px;transform:translateY(1px)'> ${card.atk ?? 0} &ensp;`;
+            cardText.innerHTML += `<img class='stat-icon' src='https://cdn-icons-png.flaticon.com/512/9774/9774388.png'> ${card.atk ?? 0} &ensp;`;
         }
         if (card.advance && card.advanceStacks) {
             cardText.innerHTML += `<span class="card-advance">▲+${card.advance*card.advanceStacks}</span> `;
@@ -1381,28 +1321,19 @@ function displayCard(elem,card) {
             let ready = (card.charge ?? 0) >= card.ability.chargeuse;
             cardText.innerHTML += `<span class="card-charge${ready ? " ready" : ""}">⚡${card.charge ?? 0}/${card.ability.chargeuse}</span>`;
         }
+        elem.classList.toggle("cooling",tryAccess(card,"coolleft") > 0); // the art fades and blurs while on cooldown
         if (tryAccess(card,"coolleft") > 0) {
             let cooldownText = document.createElement("span");
+            cooldownText.className = "card-badge badge-cooldown";
             elem.append(cooldownText);
-            cooldownText.style.position = "absolute";
-            cooldownText.style.top = "-20px";
-            cooldownText.style.right = "0";
-            cooldownText.style.fontSize = "24px";
-            cooldownText.style.fontWeight = "900";
-            cooldownText.innerHTML += `<img src='img/other/cooldown.png' style='display:inline-block;width:20px;height:30px;transform:translateY(6px);'> ${card.coolleft}`;
-            imgwrapper.style.opacity = "0.5"; // make less visible if card is on cooldown
-            imgwrapper.style.filter = "blur(1px)";
+            cooldownText.innerHTML += `<img src='img/other/cooldown.png'> ${card.coolleft}`;
         } else {
             if (tryAccess(card,"timer") > 0) {
                 let timerText = document.createElement("span");
                 timerText.id = elem.id+"-timer";
+                timerText.className = "card-badge badge-timer";
                 elem.append(timerText);
-                timerText.style.position = "absolute";
-                timerText.style.top = "-20px";
-                timerText.style.right = "0";
-                timerText.style.fontSize = "24px";
-                timerText.style.fontWeight = "900";
-                timerText.innerHTML += `<img src='img/other/timer.png' style='display:inline-block;width:25px;height:25px;transform:translateY(8px);'> ${card.timer}`;
+                timerText.innerHTML += `<img src='img/other/timer.png'> ${card.timer}`;
             }
         }
 
@@ -1421,7 +1352,7 @@ function displayCard(elem,card) {
         // TODO: remove the two lines below as they are not necessary.
         tooltip.className = "card-tooltip";
         tooltip.id = elem.id+"-tooltip";
-        let zehtml = `<h3 style="font-size:22px;margin:0;">${card.formal} [${card.level}]</h3>`;
+        let zehtml = `<h3 class="tip-title">${card.formal} [${card.level}]</h3>`;
         // stats handler
         if (card.exposed) {
             zehtml += `<p class="tip-tag tip-exposed"><b>EXPOSED</b>: targeted first until its side's next turn</p>`;
@@ -1464,7 +1395,7 @@ function displayCard(elem,card) {
         if (card.moved) {
             zehtml += `<p class="tip-tag tip-moved"><b>MOVED</b>: can't act until your next turn</p>`;
         }
-        zehtml += `<p style="font-size:14px;">HP: ${card.hp}${card.maxhp != undefined ? "/"+card.maxhp : ""}`;
+        zehtml += `<p class="tip-body">HP: ${card.hp}${card.maxhp != undefined ? "/"+card.maxhp : ""}`;
         if (Object.hasOwn(card,"atk")) {
             zehtml += `&ensp; ATK: ${card.atk}`;
         }
@@ -1496,7 +1427,7 @@ function displayCard(elem,card) {
             zehtml += `<br> SCRAPS: ${card.scraps}`;
         }
         // info handler
-        zehtml += `<p style="font-size:14px;">${card.desc}<br>`;
+        zehtml += `<p class="tip-body">${card.desc}<br>`;
         if (Object.hasOwn(card,"advdesc")) {
             zehtml += `${card.advdesc}<br>`;
         }
@@ -1559,14 +1490,12 @@ function displayCard(elem,card) {
             
             byId("global-tooltips").appendChild(tooltip);
         }
-        
-        elem.style.border = "none";
     } else {
         elem.innerHTML = "NO CARD";
         elem.style.backgroundImage = null;  
     }
     if (selectedCards.includes(elem.id)) {
-        byId(elem.id+"-cardwrapper").style.border = "3px solid blue";
+        byId(elem.id+"-cardwrapper").classList.add("selected");
     } else {
         unborder(elem.id);
     }
@@ -1583,21 +1512,12 @@ function liveText(text) {
     return String(text ?? "").replace(/\.LIVE\{(\w+)\}/g,(match,key) => LIVE_TEXT[key]?.() ?? "");
 }
 function displayRelic(elem,relic) {
-    elem.style.width = "120px";
-    elem.style.height = "120px";
+    elem.classList.remove("card-tile","consumable-tile");
+    elem.classList.add("relic-tile"); // 120×120 (style.css)
     
     elem.innerHTML = "<span class='title'>"+relic.formal+":</span><br>"+relic.rarity+" RARITY | ";
     elem.innerHTML += "<br><hr><span class='desc'>"+relic.desc+"</span>";
-    let tempimg;
-    if (relic.img != "") {
-        tempimg = "url(img/relics/"+relic.name+".png)";  
-        elem.style.backgroundSize = "120px 120px";
-    } else {
-        tempimg = "url()";
-        elem.style.backgroundSize = "120px 120px";
-    }
-    elem.style.backgroundSize = "120px 120px";
-    elem.style.backgroundImage = tempimg;
+    elem.style.backgroundImage = relic.img != "" ? "url(img/relics/"+relic.name+".png)" : "url()";
     elem.classList.add("tooltipholder");
     let relictooltip = document.createElement("span");
     relictooltip.className = "tooltip";
@@ -1605,50 +1525,31 @@ function displayRelic(elem,relic) {
     if (tryAccess(p1.relics,"knowledgejar",false) != false) {
         secretdesc = `<br><i>${tryAccess(relic,"secretdesc",'')}</i>`;
     }
-    relictooltip.innerHTML = `<h3 style="font-size:22px;margin:0;">${relic.formal}</h3><p style="font-size:14px;">${relic.desc}<br><br>${liveText(relic.advdesc)}<br><br>Current relic stats: ${relic.attr.toString()}${secretdesc}</p>`;
+    relictooltip.innerHTML = `<h3 class="tip-title">${relic.formal}</h3><p class="tip-body">${relic.desc}<br><br>${liveText(relic.advdesc)}<br><br>Current relic stats: ${relic.attr.toString()}${secretdesc}</p>`;
     elem.appendChild(relictooltip);
 }
 function displayItem(elem,item) {
-    elem.style.width = "120px";
-    elem.style.height = "120px";
+    elem.classList.remove("card-tile","consumable-tile");
+    elem.classList.add("relic-tile"); // 120×120 (style.css)
     elem.innerHTML = "<span class='title'>"+item.formal+":</span>";
     elem.innerHTML += "<br><hr><span class='desc'>"+item.desc+"</span>";
-    let tempimg;
-    if (item.img != "") {
-        tempimg = "url(img/items/"+item.name+".png)";
-        elem.style.backgroundSize = "120px 120px";
-    } else {
-        tempimg = "url()";
-        elem.style.backgroundSize = "120px 120px";
-    }
-    elem.style.backgroundSize = "120px 120px";
-    elem.style.backgroundImage = tempimg;
+    elem.style.backgroundImage = item.img != "" ? "url(img/items/"+item.name+".png)" : "url()";
     elem.classList.add("tooltipholder");
     let itemtooltip = document.createElement("span");
     itemtooltip.className = "tooltip";
-    let zehtml = `<h3 style="font-size:22px;margin:0;">${item.formal}</h3><p style="font-size:14px;">${item.desc}<br><br>${liveText(item.advdesc)}<br><br>${item.attrname}: ${item.attr.toString()}</p>`;
+    let zehtml = `<h3 class="tip-title">${item.formal}</h3><p class="tip-body">${item.desc}<br><br>${liveText(item.advdesc)}<br><br>${item.attrname}: ${item.attr.toString()}</p>`;
     itemtooltip.innerHTML = zehtml;
     elem.appendChild(itemtooltip);
 }
 function displayConsumable(elem,item) {
-    // ! Consumables are items that are able to be used in battle.
-    elem.style.width = "50px";
-    elem.style.height = "50px";
-    // ! all consumables should have images
-    let tempimg;
-    if (item.img != "") {
-        tempimg = "url(img/items/"+item.name+".png)";
-        elem.style.backgroundSize = "50px 50px";
-    } else {
-        tempimg = "url()";
-        elem.style.backgroundSize = "50px 50px";
-    }
-    elem.style.backgroundSize = "50px 50px";
-    elem.style.backgroundImage = tempimg;
+    // ! Consumables are items that are able to be used in battle. All consumables should have images.
+    elem.classList.remove("card-tile","relic-tile");
+    elem.classList.add("consumable-tile"); // 50×50 (style.css)
+    elem.style.backgroundImage = item.img != "" ? "url(img/items/"+item.name+".png)" : "url()";
     elem.classList.add("tooltipholder");
     let itemtooltip = document.createElement("span");
     itemtooltip.className = "tooltip";
-    let zehtml = `<h3 style="font-size:22px;margin:0;">${item.formal}</h3><p style="font-size:14px;">${item.desc}<br><br>${liveText(item.advdesc)}<br><br>${item.attrname}: ${item.attr.toString()}</p>`;
+    let zehtml = `<h3 class="tip-title">${item.formal}</h3><p class="tip-body">${item.desc}<br><br>${liveText(item.advdesc)}<br><br>${item.attrname}: ${item.attr.toString()}</p>`;
     itemtooltip.innerHTML = zehtml;
     elem.appendChild(itemtooltip);
 }
@@ -1693,7 +1594,7 @@ function phaseText(elem,show) {
 function showEventText(text,style) {
     let elem = document.createElement("p");
     elem.innerHTML = text;
-    elem.style = eventTextStyles[style].style;
+    elem.className = "event-text ev-"+style; // colours: style.css
     byId("battle-events").appendChild(elem);
     phaseText(elem,true);
     window.setTimeout(phaseText,3000,elem,false);
@@ -1712,9 +1613,7 @@ function checkDead() {
         gametitle.innerHTML = "You Lose..";
         setMenuAction("restart");
         clearSavedRun(); // the run is over
-        openBtn.forEach((btn) => {
-            btn.style.display = "none"; // for...in also hit NodeList props like "length" and threw
-        });
+        openBtn.forEach((btn) => setShown(btn,false));
         
     }
 }
@@ -2274,7 +2173,7 @@ function renderBoardCard(slot, card, side, intentUids) {
     slot.classList.toggle("heal-pending",pendingHeal != null && card.uid == pendingHeal);
     slot.classList.toggle("heal-target",pendingHeal != null && side == "p1" && card.uid != pendingHeal);
     if (side == "p2") showIntent(slot,card,intentUids.includes(card.uid));
-    if (selectedCards.includes(slot.id)) byId(slot.id+"-cardwrapper").style.border = "3px solid blue";
+    if (selectedCards.includes(slot.id)) byId(slot.id+"-cardwrapper").classList.add("selected");
     else unborder(slot.id);
 }
 function bindBoardCard(slot, card, side) {
@@ -2404,7 +2303,7 @@ function endBattle(outcome) {
         sob = 2;
         gametitle.innerHTML = "Victory!";
         setMenuAction("continue");
-        byId("changelog-btn").style.display = "none";
+        setShown(byId("changelog-btn"),false);
         let enemy = enemies[p2.name];
         // Phase 5: ×BATTLE_COIN_MULT so a typical shop affords about 1.5 wanted items at rarity prices
         p1.coins += Math.round((randNum(7,15)/10)*(enemy.health/10)*BATTLE_COIN_MULT);
@@ -2427,7 +2326,7 @@ function endBattle(outcome) {
         gametitle.innerHTML = "You Lose..";
         clearSavedRun(); // the run is over
         setMenuAction("restart"); // (the button used to be hidden here, so a lost battle had no way to restart)
-        byId("changelog-btn").style.display = "none";
+        setShown(byId("changelog-btn"),false);
     }
     // ITEMS
     for (let i = 0; i < Object.keys(p1.items).length; i++) {
@@ -2814,9 +2713,7 @@ function tickPlayerEffects(plr,opp) {
     });
 }
 function unborder(id) {
-    if (byId(id+"-cardwrapper") != null) {
-        byId(id+"-cardwrapper").style.border = "none";
-    }
+    byId(id+"-cardwrapper")?.classList.remove("selected","used","chosen");
      // ? not sure if to change back to 1px solid black, dont see a reason to
     // ! deprecated because idk why its there first place
 }
@@ -3525,9 +3422,8 @@ function buyShopRelic(element) {
     return true;
 }
 function fillShopRelicSlot(element,data,picked) {
-    element.classList.remove("hide","sold");
+    element.classList.remove("hide","sold","chosen");
     element.removeAttribute("data-sold");
-    element.style.border = "";
     let tempLootTable = "standard";
     if (tryAccess(data,"relicloottable") && Object.hasOwn(relicLootTables,tryAccess(data,"relicloottable"))) {
         tempLootTable = data.relicloottable;
@@ -3545,8 +3441,7 @@ function fillShopRelicSlot(element,data,picked) {
 // -- BOSS RELIC CHOICE (Phase 5) --
 /** A free relic slot: `include` (a boss's signature relic) if given and not owned, otherwise a pick from the table. */
 function fillChoiceRelicSlot(element,data,picked,include = null) {
-    element.classList.remove("hide","sold");
-    element.style.border = "";
+    element.classList.remove("hide","sold","chosen");
     let name = include && !Object.hasOwn(p1.relics,include) && !picked.includes(include) ? include : relicPick(tryAccess(data,"relicloottable","boss"),false,picked);
     if (!name) { element.classList.add("hide"); element.removeAttribute("data-relic"); return; }
     picked.push(name);
@@ -3562,7 +3457,7 @@ function takeChoiceRelic(element) {
     addRelic("p1",name);
     relicChosenAt = curlocationindex;
     document.querySelectorAll(".asp-main.asp-relic").forEach((el) => {
-        if (el == element) { byId(el.id.replace("-main","-tag")).innerHTML = "Taken"; el.style.border = "7px solid black"; }
+        if (el == element) { byId(el.id.replace("-main","-tag")).innerHTML = "Taken"; el.classList.add("chosen"); }
         else el.classList.add("sold");
     });
     updateAdventureScreen();
@@ -3571,7 +3466,7 @@ function takeChoiceRelic(element) {
 function showShopReroll() {
     let btn = byId("reroll");
     btn.innerHTML = `Reroll shop (${SHOP_REROLL_COST} coda coins)`;
-    btn.style.display = shopRerollAt == curlocationindex ? "none" : "block";
+    setShown(btn,shopRerollAt != curlocationindex);
 }
 /** One reroll per shop: new cards/relics in the slots you didn't buy. */
 function rerollShop() {
@@ -3684,9 +3579,9 @@ function fillShopCardSlot(element,data,picked) {
     displayCard(element,card);
     shopOffers[element.id] = card;
     element.removeAttribute("data-sold");
-    element.classList.remove("sold");
-    element.style.border = "";
-    byId(element.id+"-cardwrapper") && (byId(element.id+"-cardwrapper").style.border = "");
+    element.classList.remove("sold","chosen");
+    element.classList.add("tile-bordered"); // shop card slots keep their 1px border
+    byId(element.id+"-cardwrapper")?.classList.remove("selected","used","chosen");
 }
 // -- UPGRADE PATHS (Phase 5) --
 // card.upgrades is either the classic list {1: …, 2: …} (each number requires the one before) or named upgrades with
@@ -4399,7 +4294,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
             if (element != null) {
                 // add border effect to card
                 let wrapper = byId(element.id+"-cardwrapper");
-                if (wrapper) wrapper.style.border = "3px solid maroon";
+                if (wrapper) wrapper.classList.add("used");
                 window.setTimeout(unborder,500,id);
             }
             if (user == p1 && Object.hasOwn(p1.relics,"frostyhorn") && card.name != "froster" && p1.frostyHornTurn != turns) {
@@ -5592,7 +5487,7 @@ function selectCard(element) {
     if (!uid) return;
     if (!selectedUids.includes(uid)) {
         selectedUids.push(uid);
-        byId(element.id+"-cardwrapper").style.border = "3px solid blue";
+        byId(element.id+"-cardwrapper").classList.add("selected");
     } else {
         selectedUids = selectedUids.filter((u) => u != uid);
         unborder(element.id);
@@ -6467,7 +6362,7 @@ function handleSpecial(special) {
     }
     if (SPECIAL_EVENTS[special]) showSpecialEvent(special,data); // one-off events (Phase 6 registry)
     if (special == "chooserelic") { // Phase 5 boss reward: pick 1 of 3 relics, free
-        embtnWrap.style.display = "block";
+        setShown(embtnWrap,true);
         embtn.innerHTML = "Choose a Relic";
         emtitle.innerHTML = "Choose a Relic";
         let picked = [];
@@ -6566,7 +6461,7 @@ function handleSpecial(special) {
     if (special == "gaincard" && textfinished == true) {
         byId("reroll").innerHTML = "Reroll (15 coda coins)";
         // New Way
-        offerwrapper.style.display = "flex";
+        setShown(offerwrapper,true);
         cardoffer.classList.remove("hide");
         let cardName = "";
         let cardQuery = data.cardgain;
@@ -6581,26 +6476,18 @@ function handleSpecial(special) {
 
         offeredCard = changePropertiesByQuery(structuredClone(cards[cardName]),cardQuery);
         displayCard(cardoffer,offeredCard);
-        if (rerolls <= 0) {
-            byId("reroll").style.display = "none";
-        } else {
-            byId("reroll").style.display = "block";
-        }
+        setShown(byId("reroll"),rerolls > 0);
     }
     if (special == "gainrelic" && textfinished == true) {
-        offerwrapper.style.display = "flex";
+        setShown(offerwrapper,true);
         relicoffer.classList.remove("hide");
         offeredRelic = data.relicgain;
         displayRelic(relicoffer,relics[offeredRelic]);
-        if (rerolls <= 0) {
-            byId("reroll").style.display = "none";
-        } else {
-            byId("reroll").style.display = "block";
-        }
+        setShown(byId("reroll"),rerolls > 0);
         // (it used to also addRelic here, on top of the click, so every offered relic was given twice)
     }
     if (special == "choosecard") {
-        embtnWrap.style.display = "block";
+        setShown(embtnWrap,true);
         embtn.innerHTML = "Choose Card";
         emtitle.innerHTML = "Choose Card";
         
@@ -6654,21 +6541,15 @@ function handleSpecial(special) {
                         }
                     }
                 }
-                element.style.width = "140px";
-                element.style.height = "160px";
                 displayCard(element,card);
                 element.setAttribute("data-card",card.name);
                 byId(element.getAttribute("id").replace("-main","-tag")).innerHTML = "";
             }
         });
-        if (rerolls <= 0) {
-            byId("reroll").style.display = "none";
-        } else {
-            byId("reroll").style.display = "block";
-        }
+        setShown(byId("reroll"),rerolls > 0);
     }
     if (special == "buycard") {
-        embtnWrap.style.display = "block";
+        setShown(embtnWrap,true);
         embtn.innerHTML = "Open Shop";
         emtitle.innerHTML = "Buy Card";
         setShopCardSlots(tryAccess(data,"slots",SHOP_CARD_SLOTS));
@@ -6684,11 +6565,7 @@ function handleSpecial(special) {
         if (!Object.hasOwn(curspecials,"buycard")) addShopServices();
         shopData = data;
         showShopReroll();
-        if (rerolls <= 0) {
-            byId("reroll").style.display = "none";
-        } else {
-            byId("reroll").style.display = "block";
-        }
+        setShown(byId("reroll"),rerolls > 0);
     }
     if (Object.hasOwn(data,"showopt")) {
         let specialdiv = specialEvent.createWrapper(special);
@@ -6730,13 +6607,13 @@ function showLocationText() {
 }
 /** Clears everything the previous location's specials put on screen. */
 function resetLocationUI() {
-    offerwrapper.style.display = "none";
-    byId("shop-cards-container").style.display = "none";
-    byId("shop-relics-container").style.display = "none";
+    setShown(offerwrapper,false);
+    setShown(byId("shop-cards-container"),false);
+    setShown(byId("shop-relics-container"),false);
     byId("aftertext").innerHTML = "";
-    embtnWrap.style.display = "none";
+    setShown(embtnWrap,false);
     clearChildren(byId("special-wrapper"));
-    byId("reroll").style.display = "none";
+    setShown(byId("reroll"),false);
     focusedSpecial = null;
 }
 /**
@@ -6809,8 +6686,8 @@ function runLocationSpecials() {
     curspecials = structuredClone(curlocation.special);
     if (typeof curspecials != "object" || !textfinished) return;
     for (let special in curspecials) {
-        if (["buycard","choosecard"].includes(special)) byId("shop-cards-container").style.display = "block";
-        if (["buyrelic","chooserelic"].includes(special)) byId("shop-relics-container").style.display = "block";
+        if (["buycard","choosecard"].includes(special)) setShown(byId("shop-cards-container"),true);
+        if (["buyrelic","chooserelic"].includes(special)) setShown(byId("shop-relics-container"),true);
         handleSpecial(special);
     }
 }
@@ -6820,15 +6697,15 @@ function setTravelButtons() {
     if (curlocation.loretext.includes("||") && !textfinished) {
         setTravelAction("next");
         setAltTravelAction("skipdialogue");
-        alttravelbtn.style.display = "block";
-        for (let el of [proceedtxt, proceeddesc, byId("reroll"), embtnWrap]) el.style.display = "none";
+        setShown(alttravelbtn,true);
+        for (let el of [proceedtxt, proceeddesc, byId("reroll"), embtnWrap]) setShown(el,false);
         return;
     }
     setAltTravelAction("skip");
-    alttravelbtn.style.display = Object.hasOwn(curlocation,"skipallowed") ? "block" : "none";
-    travelbtn.style.display = (Object.hasOwn(curlocation,"forceaction") && speciallock == false) ? "none" : "block";
-    proceedtxt.style.display = "block";
-    proceeddesc.style.display = "block";
+    setShown(alttravelbtn,Object.hasOwn(curlocation,"skipallowed"));
+    setShown(travelbtn,!(Object.hasOwn(curlocation,"forceaction") && speciallock == false));
+    setShown(proceedtxt,true);
+    setShown(proceeddesc,true);
 }
 /** Backpack hint for specials that work by clicking a deck card. Colours: style.css [data-hint]. */
 const INVENTORY_HINTS = {
@@ -6862,13 +6739,9 @@ function updateAdventureScreen() {
         td.addEventListener("click",() => onBackpackCardClick(key));
     });
     renderTileTable(relicdiv,"relicstable",Object.keys(p1.relics),rowlen,(td,key) => {
-        td.style.width = "120px";
-        td.style.height = "120px";
         displayRelic(td,p1.relics[key]);
     });
     renderTileTable(itemdiv,"itemstable",Object.keys(p1.items),rowlen,(td,key) => {
-        td.style.width = "120px";
-        td.style.height = "120px";
         displayItem(td,p1.items[key]);
     });
     playerpower = deckPower(p1.deck);
@@ -6977,7 +6850,7 @@ const backpackActions = {
         }
         if (curlocation.name == "cosmeticshop") {
             if (speciallock2 >= 2) {
-                embtnWrap.style.display = "none";
+                setShown(embtnWrap,false);
                 invspecial.innerHTML = "MAX CARD UPGRADES REACHED";
                 return;
             }
@@ -7145,7 +7018,7 @@ const MENU_LABELS = {newrun: "PLAY", continue: "CONTINUE", restart: "RESTART"};
 function setMenuAction(action) {
     menuAction = action;
     playbtn.innerHTML = MENU_LABELS[action];
-    playbtn.style.display = "";
+    setShown(playbtn,true);
 }
 /** A fresh run: new player, new map, then mode and character select (first PLAY and RESTART both come here). */
 function startNewRun() {
@@ -7156,8 +7029,8 @@ function startNewRun() {
     rerolls = 0;
     selectedUids = [];
     gametitle.innerHTML = "QUEST FOR BEAN";
-    byId("changelog-btn").style.display = "";
-    openBtn.forEach((btn) => btn.style.display = "");
+    setShown(byId("changelog-btn"),true);
+    openBtn.forEach((btn) => setShown(btn,true));
     byId("continue-run")?.classList.add("hide");
     createLocations();
     sob = 2;
@@ -7219,7 +7092,7 @@ Array.from(document.getElementsByClassName("reroll")).forEach(function(element) 
             }
             
             if (rerolls <= 0) {
-                byId("reroll").style.display = "none";
+                setShown(byId("reroll"),false);
             }
             enterAdventureScreen();
         }
@@ -7351,7 +7224,7 @@ function handleSpecialCard(element) {
             speciallock2 = true;
         }
         
-        element.style.border = "7px solid black";
+        element.classList.add("chosen");
     }
     if (special == "buycard" && element.hasAttribute("data-card") && element.hasAttribute("data-cost")) {
         buyShopCard(element);
@@ -7360,7 +7233,7 @@ function handleSpecialCard(element) {
         buyShopRelic(element);
     }
     if (SPECIAL_EVENTS[special]?.choose(choice,data,element) === false) con2 = false; // one-off events (Phase 6 registry); false = not finished
-    element.style.border = "7px solid black";
+    element.classList.add("chosen");
     
     if (Object.hasOwn(data,"choices") && Object.hasOwn(data.choices[choice],"actiontext")) {
         byId("aftertext").innerHTML += data.choices[choice].actiontext;
@@ -7375,7 +7248,7 @@ function handleSpecialCard(element) {
         annotateText(byId("aftertext"));
     }
     if (con2) {
-        travelbtn.style.display = "block";
+        setShown(travelbtn,true);
     }
     updateAdventureScreen();
 }
@@ -7401,7 +7274,7 @@ function onShopSlotClick(element) {
                 speciallock2 = true;
             }
             // do this to impact the card wrapper
-            byId(element.id+"-cardwrapper").style.border = "7px solid black";
+            byId(element.id+"-cardwrapper").classList.add("chosen");
         }
         if (Object.keys(curspecials).includes("buycard") == true && element.hasAttribute("data-card") && element.hasAttribute("data-cost")) {
             buyShopCard(element);
@@ -7434,7 +7307,7 @@ function resetStoryText() {
     currenttextnum = 0;
 }
 function clearSpecialBorders() {
-    document.querySelectorAll(".specialcard, .asp-main").forEach((el) => el.style.border = "2px solid black");
+    document.querySelectorAll(".specialcard, .asp-main").forEach((el) => el.classList.remove("chosen"));
 }
 /**
  * Main travel button: travel to the next location, begin this location's fight, or show the next story page.
@@ -7464,7 +7337,7 @@ function travelToNextLocation() {
     // reset offers
     cardoffer.setAttribute("data-taken","no");
     relicoffer.setAttribute("data-taken","no");
-    offerwrapper.style.display = "none";
+    setShown(offerwrapper,false);
     offeredCard = {};
     offeredRelic = "";
     cardoffer.classList.add("hide");
@@ -7477,7 +7350,7 @@ function reachCoda() {
     sob = 2;
     gametitle.innerHTML = "Coda At Last!";
     setMenuAction("continue");
-    byId("changelog-btn").style.display = "none";
+    setShown(byId("changelog-btn"),false);
     nextLoc();
     resetStoryText();
     rerolled = false;
@@ -7539,11 +7412,10 @@ relicoffer.addEventListener("click",function() {
 byId("togglevolume").addEventListener("click",function() {
     if (curvolume == 0.4) {
         curvolume = 0;
-        byId("togglevolume").style.backgroundColor = `rgba(130,130,170,0.7)`;
     } else {
         curvolume = 0.4;
-        byId("togglevolume").style.backgroundColor = `rgba(210, 210, 250, 0.7)`;
     }
+    byId("togglevolume").classList.toggle("muted",curvolume == 0);
 });
 /* CHANGELOG ANNOTATIONS */
 var changelogtab = byId("changelogtab");
@@ -7613,15 +7485,8 @@ byId("backpack-toggle").addEventListener("click",function(e) {
     backpackToggle();
 });
 function backpackToggle() {
-    if (backpackactive == true) {
-        backpackactive = false;
-        byId("a1").style.width = "100%";
-        byId("a2").style.width = "0px";
-    } else {
-        backpackactive =true;
-        byId("a1").style.width = "50%";
-        byId("a2").style.width = "50%";
-    }
+    backpackactive = !backpackactive;
+    adventurescreen.classList.toggle("backpack-closed",!backpackactive); // widths: style.css
 }
 byId("card-test-display-submit").addEventListener("click",function() {
     if (cards[byId("card-test-display-input").value.split(";")[0]] != undefined) {
@@ -7769,7 +7634,6 @@ function addUnlock(unlock) {
         
         byId("unlock-notif").classList.remove("hide");
         byId("unlock-notif").style.top = "50%";
-        byId("unlock-notif").style.background = "ghostwhite";
         byId("unlock-title").innerHTML = unlocks[unlock].formal;
         byId("unlock-desc").innerHTML = unlocks[unlock].desc;
         loadedUnlocks = currentUnlocks;

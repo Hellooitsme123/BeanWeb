@@ -1288,3 +1288,65 @@ button:hover {
     cursor: pointer;
     box-shadow: 0px 0px 5px 2px rgb(112, 106, 162);
 }
+
+/* ---- Phase 6: styles that script.js used to set inline ----
+   Rules marked !important replace inline styles, so they keep the priority those had. */
+
+/* Show / hide: setShown(el, shown) toggles .is-hidden; the shown display comes from these rules */
+.is-hidden { display: none !important; }
+#reroll, #travel, #alttravel { display: block; }
+.tabcontent.open, .minitabcontent.open { display: block; }
+
+/* Card tiles (displayCard). Board cards are .card.card-tile (126×144; the smaller board size never applied: its media query had a typo) */
+.card-tile { --tile-w: 140px; --tile-h: 160px; width: var(--tile-w) !important; height: var(--tile-h) !important; position: relative !important; border: none !important; background-size: 140px 160px !important; }
+@media (max-width: 950px) { .card-tile { --tile-w: 126px; --tile-h: 144px; } }
+.card.card-tile { --tile-w: 126px; --tile-h: 144px; }
+.card-tile.tile-bordered { border: 1px solid black !important; } /* shop card slots */
+.card-tile.chosen, .asp-main.chosen, .specialcard.chosen { border: 7px solid black !important; }
+.card-tile > .card-art { position: absolute !important; top: 0 !important; left: 0 !important; width: var(--tile-w) !important; height: var(--tile-h) !important; z-index: -100 !important; opacity: 1 !important; }
+.card-tile.cooling > .card-art { opacity: 0.5 !important; filter: blur(1px) !important; }
+.card-tile > .card-foils { position: absolute !important; top: 0 !important; left: 0 !important; width: var(--tile-w) !important; height: var(--tile-h) !important; z-index: -30 !important; opacity: 0.6 !important; background-size: 126px 140px !important; }
+.card-tile > .card-wrap { position: absolute !important; top: -5px !important; left: -5px !important; width: calc(var(--tile-w) + 10px) !important; height: calc(var(--tile-h) + 20px) !important; }
+.card-wrap.selected { border: 3px solid blue !important; }
+.card-wrap.used { border: 3px solid maroon !important; }
+.card-wrap.chosen { border: 7px solid black !important; }
+.card-wrap > .card-wrap-text { position: absolute !important; bottom: 0 !important; left: 6px !important; }
+.card-wrap-text .stat-mana { display: inline-block !important; width: 10px !important; height: 10px !important; transform: translateY(4px) !important; }
+.card-wrap-text .stat-icon { display: inline-block !important; width: 10px !important; height: 10px !important; transform: translateY(1px) !important; }
+.card-badge { position: absolute !important; top: -20px !important; right: 0 !important; font-size: 24px !important; font-weight: 900 !important; }
+.badge-cooldown img { display: inline-block !important; width: 20px !important; height: 30px !important; transform: translateY(6px) !important; }
+.badge-timer img { display: inline-block !important; width: 25px !important; height: 25px !important; transform: translateY(8px) !important; }
+
+/* Relic, item and consumable tiles */
+.relic-tile { width: 120px !important; height: 120px !important; background-size: 120px 120px !important; }
+.consumable-tile { width: 50px !important; height: 50px !important; background-size: 50px 50px !important; }
+
+/* Tooltip text (cards, relics, items) and the info window's data tabs */
+.tip-title { font-size: 22px !important; margin: 0 !important; }
+.tip-body { font-size: 14px !important; }
+hr.data-sep { opacity: 0.1; margin: 4px; }
+
+/* Floating numbers (indicators) */
+.indicator { font-weight: bold !important; }
+.indicator.ind-damage { color: red !important; -webkit-text-stroke: 0.3px maroon !important; }
+.indicator.ind-heal { color: limegreen !important; -webkit-text-stroke: 0.3px green !important; }
+.indicator.ind-mana { color: cyan !important; -webkit-text-stroke: 0.3px blue !important; }
+
+/* Battle event text (showEventText) */
+.event-text.ev-deathmode { color: maroon !important; font-weight: bold !important; }
+.event-text.ev-stun { color: khaki !important; font-weight: bold !important; -webkit-text-stroke: 1px black !important; }
+.event-text.ev-danger { color: red !important; font-weight: bold !important; -webkit-text-stroke: 0.5px maroon !important; }
+.event-text.ev-mana { color: indigo !important; font-weight: bold !important; -webkit-text-stroke: 0.5px darkturquoise !important; }
+.event-text.ev-frost { color: cornflowerblue !important; -webkit-text-stroke: 0.5px darkblue !important; }
+.event-text.ev-critical { color: rgb(60,20,0) !important; font-weight: bold !important; -webkit-text-stroke: 0.2px black !important; }
+.event-text.ev-phaser { color: deeppink !important; font-weight: bold !important; }
+.event-text.ev-block { color: yellow !important; -webkit-text-stroke: 1px black !important; }
+.event-text.ev-void { color: rgb(39, 39, 39) !important; font-weight: bold !important; -webkit-text-stroke: 0.2px rgb(69, 21, 92) !important; }
+
+/* Buttons and panels with an on/off state */
+#magnify.active { border: 2px solid black !important; background: orange !important; box-shadow: 0px 0px 5px 2px orange !important; }
+#togglevolume.muted { background-color: rgba(130,130,170,0.7) !important; }
+#adventure.backpack-closed #a1 { width: 100% !important; }
+#adventure.backpack-closed #a2 { width: 0px !important; }
+.upgrade-taken { color: limegreen !important; font-weight: bolder !important; }
+.upgrade-locked { opacity: 0.45 !important; }

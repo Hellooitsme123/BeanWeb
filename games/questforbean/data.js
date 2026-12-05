@@ -4814,35 +4814,7 @@ var cardLootTables = {
         beartrap: 7,
     },
 }
-var eventTextStyles = {
-    "deathmode": {
-        style: "color:maroon;font-weight:bold;"
-    },
-    "stun": {
-        style: "color:khaki;font-weight:bold;-webkit-text-stroke:1px black;"
-    },
-    "danger": {
-        style: "color:red;font-weight:bold;-webkit-text-stroke:0.5px maroon;"
-    },
-    "mana": {
-        style: "color:indigo;font-weight:bold;-webkit-text-stroke:0.5px darkturquoise;"
-    },
-    "frost": {
-        style: "color:cornflowerblue;-webkit-text-stroke:0.5px darkblue;"
-    },
-    "critical": {
-        style: "color:rgb(60,20,0);font-weight:bold;-webkit-text-stroke:0.2px black;"
-    },
-    "phaser": {
-        style: "color:deeppink;font-weight:bold;"
-    },
-    "block": {
-        style: "color:yellow;-webkit-text-stroke:1px black;",
-    },
-    "void": {
-        style: "color:rgb(39, 39, 39);font-weight:bold;-webkit-text-stroke:0.2px rgb(69, 21, 92);"
-    },
-}
+// Event text colours (deathmode, stun, danger, mana, frost, critical, phaser, block, void) are in style.css: .event-text.ev-<name>
 var unlocks = {
     // a = new item, b = new enemy, c = new location, d = new character
     // gates: {cards: [...], characters: [...]} stay locked until the unlock is earned.
