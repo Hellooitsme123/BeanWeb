@@ -1829,30 +1829,15 @@ function checkDead() {
  */
 function addRelic(player,relic,changes=null) {
     let plr = Game[player];
+    if (!relics[relic]) return false;
     if (Object.hasOwn(plr.relics,relic)) {
-        if (plr.relics[relic].attrtype == "arrup") {
-            for (let i = 0; i < plr.relics[relic].attr.length; i++) {
-                plr.relics[relic].attr[i] += relics[relic].attrincrease[i];
-            }
+        // Phase 5: relics are unique (no more attrincrease stacking). A fixed reward you already own pays half its price instead.
+        if (player == "p1") {
+            let refund = Math.round((relicCosts[relic] ?? 50)/2);
+            plr.coins += refund;
+            if (typeof invspecial != "undefined" && invspecial) invspecial.innerHTML = `You already have ${relics[relic].formal}: +${refund} Coda Coins instead.`;
         }
-        if (plr.relics[relic].attrtype == "int") {
-            plr.relics[relic].attr += relics[relic].attrincrease;
-            if (relic == "lifecapsule") {
-                plr.maxhealth += 20;
-                plr.health += 20;
-            }
-            if (relic == "trashcan") {
-                plr.maxdiscards += 0.5; // every 2 extra trash cans = 1 more discard
-                plr.discards = Math.floor(plr.maxdiscards);
-            }
-            if (relic == "sireeshelmet" && Object.hasOwn(plr.relics,"sireshelmet")) {
-                plr.startingmana += 1;
-            }
-        }
-        let list = ["thundercrate","frostyhorn","hammerhammer"]
-        if (list.includes(relic)) {
-            plr.coins += Number(element.getAttribute("data-cost"));
-        }
+        return false;
     }else {
         Game[player].relics[relic] = structuredClone(relics[relic]);
         if (relic == "lifecapsule") {
@@ -3877,6 +3862,17 @@ function shiftBonusAtk(card,side) {
     let bonus = (card.advance ?? 0) * (card.advanceStacks ?? 0);
     if (card.rearguard) bonus += Math.round((card.atk ?? 0) * card.rearguard/100 * slotsBehindFront(card,side));
     return bonus;
+}
+// -- UNIQUE RELICS (Phase 5) --
+/** A weighted relic pick that leaves out relics you own (and names in `exclude`). null if nothing is left. */
+function relicPick(tableName,inverse = false,exclude = []) {
+    let table = relicLootTables[tableName] ?? relicLootTables.standard;
+    let filtered = {};
+    Object.keys(table).forEach((k) => {
+        if (!Object.hasOwn(p1.relics,k) && !exclude.includes(k) && relics[k]) filtered[k] = table[k];
+    });
+    if (Object.keys(filtered).length == 0) return null;
+    return lib.weight(filtered,inverse);
 }
 // -- UNIQUE + LOOT (Phase 4.14c) --
 /** True if `name` is a Unique card and p1 already has it in their deck. */
@@ -6033,7 +6029,7 @@ function setStartMod(mod) {
             let chosen = lootPick("standard");
             addToDeck("p1",chosen);
         }
-        let chosenRelic = lib.weight(relicLootTables.standard,6);
+        let chosenRelic = relicPick("standard",6);
         addRelic("p1",chosenRelic);
         p1.maxhealth = 100;
         p1.health = 100;
@@ -6199,7 +6195,7 @@ function handleSpecial(special) {
         } else {
             byId("reroll").style.display = "block";
         }
-        addRelic("p1",offeredRelic);
+        // (it used to also addRelic here, on top of the click, so every offered relic was given twice)
     }
     if (special == "choosecard") {
         console.log("hi");
@@ -6350,13 +6346,17 @@ function handleSpecial(special) {
         }
     }
     if (special == "buyrelic") {
+        let shopRelics = []; // Phase 5: no relic twice in one shop
         Array.from(document.getElementsByClassName("asp-main")).forEach(function(element) {
             if (element.classList.contains("asp-relic")) {
                 let tempLootTable = "standard";
                 if (tryAccess(data,"relicloottable") && Object.hasOwn(relicLootTables,tryAccess(data,"relicloottable"))) {
                     tempLootTable = data.relicloottable;
                 }
-                let relic = structuredClone(relics[lib.weight(relicLootTables[tempLootTable])]);
+                let relicName = relicPick(tempLootTable,false,shopRelics);
+                if (!relicName) { element.classList.add("hide"); return; } // you own everything in this pool
+                shopRelics.push(relicName);
+                let relic = structuredClone(relics[relicName]);
                 element.setAttribute('data-relic',relic.name);
                 let cost = relicCosts[relic.name];
                 element.setAttribute("data-cost",cost);
@@ -7637,6 +7637,7 @@ function handleSpecialCard(element) {
     console.log(element.getAttribute('data-relic'),element.getAttribute('data-cost'),element.style.border,p1.coins,element.getAttribute('data-cost'))
     if (special == "buyrelic" && element.hasAttribute("data-relic") && element.hasAttribute("data-cost")) {
         let relic = element.getAttribute("data-relic");
+        if (Object.hasOwn(p1.relics,relic)) return false; // Phase 5: already yours, nothing charged
         if (p1.coins >= Number(element.getAttribute("data-cost")) || startmod == "greg") {
             p1.coins -= Number(element.getAttribute("data-cost"));
         } else {
@@ -7989,6 +7990,7 @@ Array.from(document.getElementsByClassName("asp-main")).forEach(function(element
         }
         if (Object.keys(curspecials).includes("buyrelic") == true && element.hasAttribute("data-relic") && element.hasAttribute("data-cost")) {
             let relic = element.getAttribute("data-relic");
+            if (Object.hasOwn(p1.relics,relic)) return false; // Phase 5: already yours, nothing charged
             if (p1.coins >= Number(element.getAttribute("data-cost")) || startmod=="greg") {
                 p1.coins -= Number(element.getAttribute("data-cost"));
             } else {

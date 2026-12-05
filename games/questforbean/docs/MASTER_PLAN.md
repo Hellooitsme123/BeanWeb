@@ -174,11 +174,12 @@ Do in this order and playtest after each. Decisions made since the first version
    - **14c. [x]** Unique; Bean Barrage (8 mana, Unique, Exhaust: 70 to each of the first 3 enemy cards with Overflow), Grand Feast (Healing, 6 mana, Unique, Exhaust: all your cards to full hp, +40 you); loot weights. Art: `nocard.png` placeholder until the user draws it.
    - *14c done:* `unique` flag; `ownsUnique`, `lootPick(table, exclude)` replace every `lib.weight(cardLootTables…)` (shops pass `shopUniques`); buy/gain refuse before charging; `drawCard` refuses a second copy. Bean Barrage (Attack, `differentAttack`, removes itself), Grand Feast (Healing with `healAll`, `uses: 1`, skips targeted-heal arming). Pool: beanbarrage 3, grandfeast 3. Also fixed: Uncle Man Statue passed `card.name` on a string, so it never gave a card.
    - Step 14 stays open ("add over time"): more cards can be added later; the user picks which enemies get the new ones.
-15. [ ] Reconsider "player only takes damage when the grid is empty" (alternative: enemies can hit the player unless a protector is in front). Playtest first.
+15. [-] *(Skipped by the user, 2026-12-05.)* Reconsider "player only takes damage when the grid is empty" (alternative: enemies can hit the player unless a protector is in front). Playtest first.
 
 ## Phase 5 — Economy, relics, upgrades
 
-- [ ] **Relics are unique:** remove a relic from the pool once owned. Remove or repurpose `attrincrease` stacking. If relics should grow, use a rare event that *changes how the relic works*.
+- [x] **Relics are unique:** remove a relic from the pool once owned. Remove or repurpose `attrincrease` stacking. If relics should grow, use a rare event that *changes how the relic works*.
+  - *Done:* `relicPick(table, inverse, exclude)` replaces the relic `lib.weight` picks and skips owned relics (and relics already shown in that shop; a shop slot hides if you own the whole pool). `addRelic` never stacks: a relic you already own (fixed event rewards) pays half its `relicCosts` price instead. Buying an owned relic is refused before paying. Fixed: the gain-relic offer called `addRelic` on display *and* on click, so every offered relic was given twice; the stacking branch read an undefined `element`. Life Capsule / Trash Can descriptions no longer promise stacking. Rusty Watch's secret ("on 3rd buy…") can't happen anymore: needs a new idea (user).
 - [ ] **Shop limits:** ~5 cards, 2–3 relics, card-removal service. No duplicates.
 - [ ] **Prices by rarity tier, not stats** (e.g. common 50, uncommon 75, rare 150, epic/legendary higher), ±10% variance. Tune income so a typical shop affords about 1.5 wanted items.
 - [ ] **Money sinks with rising prices:** card removal (75 → 100 → 125…), shop rerolls, paid upgrades.

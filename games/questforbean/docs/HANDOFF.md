@@ -14,10 +14,10 @@ Read this, then `MASTER_PLAN.md` (current phase section, fresh) and `BALANCE.md`
 - Balance number changes (BALANCE.md ⚠️/🔻/🔧 items) wait for **Phase 3.5b, after Phase 4**. Decided-but-not-built 3.5b items are listed in BALANCE.md (Solar Prism/Robot max 3, Reaper one death mark, Cannoneer splash no stun, Bus "Evacuate" + Exhaust, Dark Ritual ≥50 health, Deafening Scream scaling ×2 then +25%/use, grid only).
 
 ## Next goals (in order)
-1. **Phase 4 step 15** (player-damage rule; playtest first) — or the user's enemy-deck picks for the 9 new cards. Step 14a–c are done; step 14 stays open for adding more cards over time. The user picks which enemies get the new cards.
-2. Step 15 (player-damage rule; playtest first). Later: the Cheese Dino unlock event; boss ultimates (Lord K).
-3. Then Phase 3.5b (number tuning; also look at Bubblemancer self-target heal×3, now choosable any time), Phase 5 (economy/relics), Phase 6.
-4. Known open item: Radiant Fists L1 ("50% less damage after a parry") has no code; `data.js` and `sounds/` have user edits (Jester sound) — don't stage them.
+1. **Phase 5**, one item per commit, in plan order. Done: relics are unique. Next: shop limits (~5 cards, 2–3 relics, card removal, no duplicates), then prices by rarity, money sinks, flat-stat relic reworks, Red Star Shrine, boss relic choice, rest stop, behavior upgrades, R-14 on touch.
+2. Step 15 was skipped by the user. Phase 3.5b (number tuning) is still pending; the user went straight to Phase 5.
+3. Open: the user picks enemy decks for the 9 new step-14 cards; the Cheese Dino unlock event; boss ultimates (Lord K); Rusty Watch's secret needs a new idea; Radiant Fists L1 has no code.
+4. User edits not to stage: `data.js` Jester sound line, `sounds/`, `index.html` (stage only your own hunks), `.mcp.json`, `.vscode/mcp.json`.
 
 ## Code map (new systems, all in script.js)
 - Grid: `Game[player].order = [uid…]` is the source of truth; `inventory` is uid → card. Use `grid`, `cardAt`, `indexOfCard`, `insertIntoGrid`, `removeFromGrid`, `moveCard`, `setGridOrder`, `clearGrid`, `syncOrder`. Deaths only via `killCard(card, owner)`.
@@ -32,12 +32,14 @@ Read this, then `MASTER_PLAN.md` (current phase section, fresh) and `BALANCE.md`
 - Reach/taunt (14a): card fields `reach`, `taunt`, `centersplash`; `reachPool`, `reachTargets`, `reachDefault`, `centerSplashPct`, `showReach`.
 - Roles (14b): `grow` + `growCards`, `warDrum` flag, Bean Martyr in the Support branch.
 - Unique/loot (14c): `unique`, `ownsUnique`, `lootPick`; payoffs `beanbarrage`, `grandfeast` (`healAll`).
+- Relics (Phase 5): `relicPick` (skips owned/shown), `addRelic` refunds half price for an owned relic (no stacking).
 - Turn flow: exposure (`card.exposed`, cleared by `clearExposure` at a side's turn start, also clears `moved`); `swapCards`; enemy turn = `planEnemyTurn()` (pure) executed by `oppChoice`; intents via `showIntent`/`describeIntent`/`attackTargets` (`ENEMY_TARGETING`, `isPriorityAction`, `HIGH_IMPACT_ACTIONS`); death mode constants `DEATH_MODE_START/EVERY/ATK`.
 - Difficulty: `DIFFICULTY` table, `difficultyScale`, `applyCardDifficulty`.
 - Docs: `docs/CARDS.md` is generated: edit `docs/card-mechanics.js`, run `node docs/gen-cards-md.js` from `games/questforbean`.
 
 ## Testing
 - `healtest.mjs` (scratchpad, 12 checks: arm, target card/player, Esc/re-click/enemy-click cancel, cooldown, turn end) drives the heal flow the same way. Use Heal Bubble, not Heal Orb (single use); place cards with `drawCard("p1",true,name,["Test"])`.
+- `relictest.mjs` (scratchpad, 3 checks: no stacking + refund, pools skip owned/shown, no double grant).
 - `payofftest.mjs` (scratchpad, 5 checks: Unique in deck/loot/shop, Barrage hits/overflow/empty grid, Grand Feast).
 - `rolestest.mjs` (scratchpad, 5 checks: Sprout growth/cap, War Drum ×2 once + fades, Martyr heal/buff/Advance, enemy drum order).
 - `reachtest.mjs` (scratchpad, 10 checks: taunt, Lancer/Skirmisher reach incl. refusals, Mortar splash, enemy Lancer, hover outline). Aim in tests with `selectedCards = ["o3"]` before `useCard`.
