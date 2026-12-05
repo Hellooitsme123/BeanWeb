@@ -2543,6 +2543,7 @@ var cards = {
     },
     juggernaut: {
         name: "juggernaut",
+        armor: 8, // Phase 4.11 defensive keyword
         overflow: true, // Phase 4.10: a kill carries extra damage to the next card
         formal: "Juggernaut",
         atk: 70,
@@ -2801,6 +2802,7 @@ var cards = {
     },
     robot: {
         name: "robot",
+        armor: 5, // Phase 4.11 defensive keyword
         formal: "Robot",
         atk: 60,
         hp: 60,
@@ -2903,6 +2905,7 @@ var cards = {
     },
     etherealguardian: {
         name: "etherealguardian",
+        shield: 1, // Phase 4.11 defensive keyword
         formal: "Ethereal Guardian",
         atk: 50,
         hp: 40,
@@ -3434,6 +3437,7 @@ var cards = {
     },
     stonewall: {
         name: "stonewall",
+        armor: 15, // Phase 4.11 defensive keyword
         formal: "Stone Wall",
         hp: 200,
         desc:"Serves as an obstacle.",
@@ -3952,6 +3956,7 @@ var cards = {
     umbrellar: {
         obtainable: false, // unfinished: no code yet
         name: "umbrellar",
+        shield: 1, // Phase 4.11 defensive keyword
         formal: "Umbrellar",
         hp: 50,
         atk: 10,

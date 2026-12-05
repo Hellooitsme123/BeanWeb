@@ -1503,6 +1503,15 @@ function displayCard(elem,card) {
         if (card.exposed) {
             zehtml += `<p style="font-size:13px;color:#c22;margin:0;"><b>EXPOSED</b>: targeted first until its side's next turn</p>`;
         }
+        if (card.armor) {
+            zehtml += `<p style="font-size:13px;color:#567;margin:0;"><b>ARMOR ${card.armor}</b>: each hit deals ${card.armor} less</p>`;
+        }
+        if (card.shield) {
+            zehtml += `<p style="font-size:13px;color:#36a;margin:0;"><b>SHIELD ${shieldLeft(card)}/${card.shield}</b>: blocks the first ${card.shield} hit${card.shield > 1 ? "s" : ""} each round</p>`;
+        }
+        if (card.thorns) {
+            zehtml += `<p style="font-size:13px;color:#373;margin:0;"><b>THORNS ${card.thorns}</b>: attackers take ${card.thorns} damage</p>`;
+        }
         if (card.overflow) {
             zehtml += `<p style="font-size:13px;color:#b60;margin:0;"><b>OVERFLOW</b>: a kill carries extra damage to the next card</p>`;
         }
@@ -3446,17 +3455,46 @@ function planEnemyTurn() {
         const rank = {Healing: 0, Support: 1, Action: 2, Attack: 3, Spawn: 3};
         cards.sort((a,b) => (rank[a.type] ?? 4) - (rank[b.type] ?? 4));
     }
+    cards = orderForShields(cards);
     // keep 3 mana for a draw when the grid is nearly empty
     let reserve = (grid("p2").length < 3 && drawableKeys(p2).length > 0) ? 3 : 0;
     let plan = [];
-    cards.forEach((card) => {
+    let shields = {}; // simulated shield hits left on your cards this turn
+    let mainTarget = (card) => (card.type == "Attack" && Object.hasOwn(card,"atk")) ? p1.inventory[attackTargets(card,"p1","p2")[0]] : null;
+    cards.forEach((card, i) => {
         let cost = card.manause ?? 0;
-        if (mana - cost >= reserve) {
-            plan.push({card});
-            mana -= cost;
+        if (mana - cost < reserve) return;
+        let target = mainTarget(card);
+        if (target) {
+            // Phase 4.11: react to defensive keywords
+            let left = shields[target.uid] ?? shieldLeft(target);
+            let dmg = left > 0 ? 0 : Math.max(0, card.atk - (target.armor ?? 0));
+            let helpsLater = left > 0 && cards.slice(i+1).some((c) => mainTarget(c) == target && c.atk > (target.armor ?? 0));
+            if (dmg == 0 && PLAIN_ATTACKERS.includes(card.name) && !helpsLater) return; // the hit would do nothing
+            if ((target.thorns ?? 0) >= card.hp && dmg < target.hp) return; // thorns would kill it without killing the target
+            if (left > 0) shields[target.uid] = left - 1;
         }
+        plan.push({card});
+        mana -= cost;
     });
     return plan;
+}
+// Attack cards whose hit is only damage: the enemy skips them when armor or a shield would waste the hit
+const PLAIN_ATTACKERS = ["spearman","wizard","soul","robot","oblivion","phaser","vine","cultist","soulkeeper","etherealguardian","bloodstainedspear","sandstorm"];
+/** Weakest attacker first into a shielded card, so the shield eats the small hit. Other cards keep their place. */
+function orderForShields(cards) {
+    let byTarget = {};
+    cards.forEach((c, i) => {
+        if (c.type != "Attack" || !Object.hasOwn(c,"atk")) return;
+        let t = p1.inventory[attackTargets(c,"p1","p2")[0]];
+        if (t && shieldLeft(t) > 0) (byTarget[t.uid] ??= []).push(i);
+    });
+    let out = cards.slice();
+    Object.values(byTarget).forEach((idxs) => {
+        let sorted = idxs.map((i) => cards[i]).sort((a,b) => a.atk - b.atk);
+        idxs.forEach((i, k) => { out[i] = sorted[k]; });
+    });
+    return out;
 }
 /** Draws (or clears) the intent badge on an enemy card element. */
 function showIntent(element,card,acting) {
@@ -3503,6 +3541,11 @@ function attackTargets(card,targetSide,userSide) {
     }
     if (!rule || pool.length == 0) {
         return [firstOpp(targetSide)];
+    }
+    if (rule == "assassin" || rule == "sniper") {
+        // deliberate targeters avoid cards their hit can't get through (shield up, or armor ≥ atk)
+        let open = pool.filter((c) => hitAfterKeywords(c,card.atk ?? 0) > 0);
+        if (open.length) pool = open;
     }
     if (rule == "assassin") return [pool[pool.length-1].uid];
     if (rule == "brute") return pool.slice(0,2).map((c) => c.uid);
@@ -3740,7 +3783,27 @@ function clearExposure(player) {
     grid(player).forEach((c) => {
         delete c.exposed;
         delete c.moved;
+        if (c.shield) c.shieldLeft = c.shield; // Phase 4.11: shields refill when their side's turn starts
     });
+}
+// -- DEFENSIVE KEYWORDS (Phase 4.11) --
+// Card stats, on either side. They act in damageCard, so every hit from a card counts (main, splash, bash, pierce, overflow);
+// direct hp damage (burn, poison, bleed, Tesla's zap) ignores them.
+// armor N: each hit loses N (can reach 0). shield N: the first N hits each round are blocked. thorns N: an attacker takes N.
+function shieldLeft(card) {
+    return card.shieldLeft ?? card.shield ?? 0;
+}
+/** Damage a hit of `damage` would do to `card` after its armor and shield (for the enemy AI). */
+function hitAfterKeywords(card,damage) {
+    if (shieldLeft(card) > 0) return 0;
+    return Math.max(0, damage - (card.armor ?? 0));
+}
+/** Thorns: the attacking card takes the target's thorns as direct damage. */
+function applyThorns(attacker,attacked,attackerSide) {
+    if (!attacked.thorns || !grid(attackerSide).includes(attacker)) return;
+    attacker.hp -= attacked.thorns;
+    let el = byId((attackerSide == "p1" ? "c" : "o")+(grid(attackerSide).indexOf(attacker)+1));
+    if (el) indicators(getPosition(el),`-${attacked.thorns}`,"damage");
 }
 // -- SWAPPING (Phase 4.3) --
 const SWAP_COST = 1;
@@ -3862,6 +3925,13 @@ function damageCard(card,attacked,damage,stropp,strmain,opts = {}) {
     } else {
         playAudio("sounds/sword.mp3");
     }
+    if (shieldLeft(attacked) > 0 && damage > 0) {
+        attacked.shieldLeft = shieldLeft(attacked) - 1;
+        showEventText(`${attacked.formal}'s shield blocked the hit!`,"block");
+        applyThorns(card,attacked,strmain);
+        update();
+        return 0;
+    }
     if (Object.hasOwn(card.effects,"predicted")) {
         // parried: the hit is undone and the attacker takes s × damage (used to crash: arrFirst on an object)
         let pattr = card.effects.predicted.attr;
@@ -3896,6 +3966,9 @@ function damageCard(card,attacked,damage,stropp,strmain,opts = {}) {
     if (tryAccess(attacked.effects,"brittle")) {
         damage = Math.round(damage*(1+0.25*attacked.effects.brittle.attr.s));
     }
+    if (attacked.armor && damage > 0) {
+        damage = Math.max(0, damage - attacked.armor);
+    }
     // CARD INTERVENTIONS
     if (grid(stropp).some((c) => c.name == "beartrap")) {
         let positions = [-1,1,-4,4]; // behind, front, up, down
@@ -3918,6 +3991,7 @@ function damageCard(card,attacked,damage,stropp,strmain,opts = {}) {
     }
     let hpBeforeHit = attacked.hp;
     attacked.hp -= damage;
+    applyThorns(card,attacked,strmain);
     let index = grid(stropp).indexOf(attacked)+1;
     let starter = stropp == "p1" ? "c" : "o";
     indicators(getPosition(byId(starter+index)),`-${damage}`,"damage");
@@ -4481,10 +4555,6 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                         // card's stat is the poison given
                     }
                     
-                    if (zeattacked.name == "vine") {
-                        // lose health according to the vine's stat (rebound damage)
-                        card.hp -= zeattacked.thorns ?? 0; // thorns (code used stat, which vine doesn't have)
-                    }
                     if (zeattacked.name == "sandstorm") {
                         addEffect(card,"poison",{s:zeattacked.poison,t:2},true,{s:zeattacked.poison,t:2}); // full poison value (was poison/5)
                         // worsen opponent's poison
