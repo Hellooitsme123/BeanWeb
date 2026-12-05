@@ -558,7 +558,7 @@ for (let k =0; k < Object.keys(enemies).length; k++) {
             }
         }*/
         
-        drawCard(zeopp,true,tempCard,["setcard","oppAddToDeck","specialp"]);
+        addToEnemyDeck(zeopp,tempCard);
         zeopp.battledeck = structuredClone(zeopp.deck);
     }
     zeopp.relics = {};
@@ -1970,16 +1970,6 @@ function distinctName(names,name) {
         return name;
     }
 }
-/**
- * Draws a card for a specific player using a variety of arguments
- * @param {"p1"|"p2"} player Player that draws the card 
- * @param {Boolean} specific If the card is specific or not
- * @param {String|Card} choice The chosen card to draw, use Card only if otherargs has setcard
- * @param {Array|String} otherargs Extra options
- * @returns 
- * @example drawCard("p1",true,"flamethrower",["query?cool=0"]) // Draws a flamethrower to inventory with cooldown 0
- * @example drawCard("p2",true,cards.bubblemancer,["setcard","query?manause=2","addToDeck"]) // Adds a bubblemancer with manause 2 to p2's deck. 
- */
 // -- DIFFICULTY --
 // Every difficulty number lives here. A mode missing a key uses DIFFICULTY_DEFAULTS.
 // card rules: hp always applies; atk only to Attack cards; heal only to Healing cards.
@@ -2035,262 +2025,210 @@ function applyCardDifficulty(key) {
         if (r.min != undefined && key[stat] < r.min) key[stat] = r.min;
     }
 }
-/** Put a card on the grid for this battle. No card = normal draw from the draw order. */
-function dealCard(player, card = null) {
-    if (card == null) {
-        drawCard(player);
-    } else {
-        drawCard(player,true,card);
-    }
+// -- CARDS ENTERING PLAY (Phase 6: drawCard split into one function per job) --
+/** A free key in a deck-like table: name, name1, name2, ... */
+function freeDeckKey(table,name) {
+    if (!Object.hasOwn(table,name)) return name;
+    let i = 1;
+    while (Object.hasOwn(table,name+i)) i++;
+    return name+i;
 }
-/** Permanently add a card to the player's deck. card is a name, a "name?query" string or a card object (pass "setcard" in extra for objects). */
-function addToDeck(player, card, extra = []) {
-    drawCard(player,true,card,["addToDeck",...extra]);
+/** Stores a card in a deck-like table (deck, battledeck) under a free key; the key becomes its `source`. */
+function storeInDeckTable(table,card) {
+    let key = freeDeckKey(table,card.name);
+    card.source = key;
+    table[key] = card;
+    return key;
 }
-function drawCard(player,specific = false,choice = null,otherargs = ["None"]) {
-    // SPECIAL HANDLING
-    let chosenkey = cards[choice];
-    let key = {};
-    if (otherargs.includes("specialp")) {
-        if (!otherargs.includes("setcard")) {
-            Object.assign(key,chosenkey);
-            key.effects = {};
-            key["cardmods"] = [];
-        }
+/** Hp/atk/heal are whole numbers. */
+function roundCardStats(card) {
+    card.hp = Math.round(card.hp);
+    if (Object.hasOwn(card,"atk")) card.atk = Math.round(card.atk);
+    if (Object.hasOwn(card,"heal")) card.heal = Math.round(card.heal);
+}
+/** A deck copy of a card: permanent stats only (battle-only fields stay on board copies). */
+function deckCopy(card) {
+    let copy = structuredClone(card);
+    copy.effects = {};
+    delete copy.deckUid;
+    delete copy.base;
+    delete copy.statMods;
+    delete copy.maxhp;
+    copy.uid = newUid();
+    return copy;
+}
+/**
+ * Puts a card on the board. `card` is a name or "name?query" (your deck's version if you own one by that key, else the
+ * template) or a card object (copied: a clone of a board card keeps its stats, base and modifiers, not its effects).
+ * opts: {source, query, freshMods (summons: no foils), difficulty (normal draws: applyCardDifficulty)}
+ */
+function placeCard(player,card,opts = {}) {
+    let plr = Game[player];
+    if (typeof card == "string" && card.includes("?")) { // "name?query"
+        let [name, inline] = card.split("?");
+        return placeCard(player,name,{...opts,query:"?"+inline+(opts.query ? ";"+opts.query.replace("?","") : "")});
     }
-    if (otherargs.includes("setcard")) {// set card allows SPECIFIC card to be chosen, with custom attributes. below changes like reloading do not factor in
-        key = structuredClone(choice); // copy, so cloning a card on the grid doesn't put the same object in two slots
-    }
-    
-    if (otherargs.includes("oppAddToDeck")) {
-        let table = "deck";
-        if (!otherargs.includes("specialp")) {
-            player = Game[player];
-        }
-        key.uid = newUid();
-        if (Object.hasOwn(player[table],key.name)) {
-            let i2 = 0;
-            do {
-                i2++;
-            } while (i2 <1000 && Object.hasOwn(player[table],key.name+i2));
-            
-            if (Object.hasOwn(player[table],key.name+i2) == false) {
-                player[table][key.name+i2] = key;
-                player[table][key.name+i2].source = key.name+i2;
-            }
-        } else {
-            player[table][key.name] = key;
-            player[table][key.name].source = key.name;
-        }
-        return false;
-    } else if (otherargs.includes("oppAddToDeck")) {
-        let table = "inventory";
-        if (!otherargs.includes("specialp")) {
-            player = Game[player];
-        }
-        if (Object.hasOwn(player[table],key.name)) {
-            let i2 = 0;
-            do {
-                i2++;
-            } while (i2 <1000 && Object.hasOwn(player[table],key.name+i2));
-            
-            if (Object.hasOwn(player[table],key.name+i2) == false) {
-                player[table][key.name+i2] = key;
-            }
-        } else {
-            player[table][key.name] = key;
-        }
-    }
-    // MAIN ARGUMENTS
-    if (otherargs[0] == "None" && player == "p1" && reloading == true) {
-        return false;
-    }
-    let table = "inventory"; // by default add to inventory, but add to deck if argument is given
-    if (otherargs.includes("addToDeck")) {
-        table = "deck";
-        let uniqueName = otherargs.includes("setcard") ? choice?.name : (typeof choice == "string" ? choice.split("?")[0] : null);
-        if (player == "p1" && uniqueName && ownsUnique(uniqueName)) return false; // Phase 4.14c: Unique = one copy per deck
-        
-        if (((otherargs.includes("setcard") && choice.type == "Sentinel") || (!otherargs.includes("setcard") && cards[choice].type == "Sentinel")) && getFirstWithValue(objectToArray(p1.deck),"type","Sentinel") != null) {
-            return false;
-        }
-    } 
-    if (otherargs.includes("addToBattleDeck")) {
-        table = "battledeck";
-    } 
-    /*if (Object.keys(Game[player][table]).length >= 10) { // prevent overflow of cards (no more than 10)
-        return "Too many cards!";
-    }*/
-    if (otherargs[0] == "None" && specific == false && drawableKeys(Game[player]).length < 1) {
-        return;
-    }
-    chosenkey = randKey(drawableDeck(Game[player])); // gets random key from player's deck andadds it to the deck
-    
-    if (otherargs[0] == "None" && player == "p1") {
-        chosenkey = p1.deck[p1.drawarr[p1.drawarrindex]];
-        chosenkey.source = p1.drawarr[p1.drawarrindex]; // original card name
-        p1.drawarrindex++;
-        console.log(p1.drawarrindex);
-        if (p1.drawarrindex == p1.drawarr.length) {
-            reload();
-        } else {
-            reloading = false;
-            battletext.innerHTML = "Next Card: "+p1.drawarr[p1.drawarrindex];
-        }
-    }
-    if (otherargs.includes("addToDeck")) { // if addToDeck is true, chooses a random one from the shop
-        chosenkey = randKey(Object.fromEntries(Object.entries(shopcards).filter(([k,c]) => c.obtainable != false))); // never unfinished/enemy-only cards
-    }
-    if (specific == true) { // if specific is true, adds the given card
-        chosenkey = cards[choice];
-        if (otherargs.includes("addToDeck")) {
-            chosenkey = shopcards[choice];
-        }
-        if (Object.keys(Game[player].deck).includes(choice) && otherargs.includes("addToDeck") == false) {
-            chosenkey = Game[player].deck[choice];
-        }
-    }
-    Object.assign(key,chosenkey); // assign the values
+    let template = typeof card == "string" ? (plr.deck?.[card] ?? cards[card]) : card;
+    if (!template) return null;
+    let key = structuredClone(template);
+    if (opts.source) key.source = opts.source;
     key.effects = {};
-    // identity: a grid card remembers which deck card it came from; every new object gets its own uid
-    if (table == "inventory") {
-        key.deckUid = key.deckUid ?? key.uid ?? null; // a clone of a grid card keeps the original's deck link
-    } else {
-        // deck cards only hold permanent stats; battle-only fields stay on the grid copy
-        delete key.deckUid;
-        delete key.base;
-        delete key.statMods;
-        delete key.maxhp;
-    }
+    key.deckUid = key.deckUid ?? key.uid ?? null; // a clone of a board card keeps the original's deck link
     key.uid = newUid();
-    if (otherargs.includes("addToDeck")) { 
-        // add special masks with 1/100 chance
-        let masks = ["mask-1","mask-2"];
-        if (randNum(1,100) == 100) {
-            key.maskeffect = randItem(masks);
-        }
-    }
-
-    if (key.obtainable == false && specific == false && otherargs == null) {
-        drawCard(player);
-        return false;
-    }
-    
-    if (Object.hasOwn(Game[player][table],key.name)) {
-        let i2 = 0;
-        do {
-            i2++;
-        } while (i2 <1000 && Object.hasOwn(Game[player][table],key.name+i2));
-        
-        if (Object.hasOwn(Game[player][table],key.name+i2) == false) {
-            if (table == "inventory") {
-                insertIntoGrid(player,key);
-            } else {
-                Game[player][table][key.name+i2] = key;
-                Game[player][table][key.name+i2].source = key.name+i2;
-            }
-        }
-    } else {
-        if (table == "inventory") {
-            insertIntoGrid(player,key);
-        } else {
-            Game[player][table][key.name] = key;
-            Game[player][table][key.name].source = key.name;
-        }
-    }
-    if (otherargs.includes("addToDeck") || otherargs.includes("ignoreReload")) {
-        key["cardmods"] = [];
-    }
-    if (Array.isArray(otherargs) && otherargs.length > 0) {
-        if (arrHas(otherargs,"query")) {
-            key = changePropertiesByQuery(key,arrFirst(otherargs,"query"));
-        }   
-    }
-    
+    insertIntoGrid(player,key);
+    if (opts.freshMods) key.cardmods = [];
+    if (opts.query) changePropertiesByQuery(key,opts.query);
     playAudio("sounds/draw-card.mp3");
-    if (otherargs[0] == "None") {
-        if (player == "p1") {
-            
-            applyCardDifficulty(key);
-            key.hp = Math.round(key.hp);
-            if (tryAccess(key,"atk")) { key.atk = Math.round(key.atk);}
-            if (tryAccess(key,"heal")) {key.heal = Math.round(key.heal);}
-            
-        }
+    if (opts.difficulty) {
+        applyCardDifficulty(key);
+        roundCardStats(key);
     }
-    if (otherargs.includes("addToDeck") == false) {
-        if (player == "p1" && Object.hasOwn(p1.relics,"hammerhammer") && ["factory","dysonsphere"].includes(key.name)) {
-            key.manause += 1;
-        }
-        if (key.name == "etherealguardian") {
-            // guards the first unguarded card on the grid; L1 Twin Ward guards the first two
-            let guards = key.level >= 1 ? 2 : 1;
-            grid(player).filter((c) => c != key && tryAccess(c.effects,"guarded") == false).slice(0,guards).forEach((c) => {
-                addEffect(c,"guarded",{s:1,t:5});
-            });
-        }
-        if (grid(player).some((c) => c.name == "memory") && key.name != "memory") { // sets memory storage on all cards but memory
-            grid(player).forEach((chosen) => {
-                if (chosen.name == "memory") {
-                    chosen.storage = structuredClone(key);
-                }
-            });
-        }
-        // sandstorms gain stat health
-        for (let i = 0; i < Object.keys(Game[player].inventory).length; i++) {
-            let chosen = cardAt(player,i); // chosen card 
-            if (chosen.name == "sandstorm") {
-                heal(chosen,chosen.stat,player); // heals stat whenever you draw (it used to lose hp when drawn)
-            }
-        }
-
-        
-        let quickUse = modValue(player,"QuickUse");
-        if (quickUse != null) {
-            if (tryAccess(key,"coolleft") && key.coolleft != 0) {
-                key.coolleft -= quickUse;
-                if (key.coolleft < 0) {
-                    key.coolleft = 0;
-                    key.hp += 15;
-                }
-            }
-        }
-        applyModBonus(player,key,"Tank","hp");
-        applyModBonus(player,key,"Strength","atk");
-        applyModBonus(player,key,"Healing","heal");
-    }
-    if (otherargs.includes("doubleStats")) {
-        key.hp *= 2;
-        if (Object.hasOwn(key,"atk")) {
-            key.atk *= 2;
-        }
-        if (Object.hasOwn(key,"heal")) {
-            key.heal *= 2;
-        }
-    }
-    key.hp = Math.round(key.hp);
-    if (Object.hasOwn(key,"atk")) {
-        key.atk = Math.round(key.atk);
-    }
-    if (Object.hasOwn(key,"heal")) {
-        key.heal = Math.round(key.heal);
-    }
-    if (table == "inventory" && player == "p2" && deathModeLevel > 0 && !(key.statMods ?? []).some((m) => m.source == "deathmode")) {
+    onCardEntersBoard(player,key);
+    roundCardStats(key);
+    if (player == "p2" && deathModeLevel > 0 && !(key.statMods ?? []).some((m) => m.source == "deathmode")) {
         addStatMod(key,"atk",{mult:1+DEATH_MODE_ATK*deathModeLevel,source:"deathmode"}); // cards drawn late get the current bonus
     }
-    if (table == "inventory" && key.name == "ash") {
-        applyAshWeakness(player,key);
-    }
-    if (table == "inventory") {
-        key.maxhp = Math.max(key.maxhp ?? 0, key.hp); // a clone keeps the original's max
-        if (!key.base) { // a clone keeps the original's base and modifiers
-            delete key.statMods;
-            ensureBase(key);
-        }
+    if (key.name == "ash") applyAshWeakness(player,key);
+    key.maxhp = Math.max(key.maxhp ?? 0, key.hp); // a clone keeps the original's max
+    if (!key.base) { // a clone keeps the original's base and modifiers
+        delete key.statMods;
+        ensureBase(key);
     }
     update();
-    return Object.keys(Game[player][table])[Object.keys(Game[player][table]).length-1];
-} 
+    return key;
+}
+/** Board-entry effects: relics, cards already on the board reacting to the newcomer, run mods. */
+function onCardEntersBoard(player,key) {
+    if (player == "p1" && p1.relics.hammerhammer && ["factory","dysonsphere"].includes(key.name)) {
+        key.manause += 1;
+    }
+    if (key.name == "etherealguardian") {
+        // guards the first unguarded card on the grid; L1 Twin Ward guards the first two
+        let guards = key.level >= 1 ? 2 : 1;
+        grid(player).filter((c) => c != key && tryAccess(c.effects,"guarded") == false).slice(0,guards).forEach((c) => {
+            addEffect(c,"guarded",{s:1,t:5});
+        });
+    }
+    if (key.name != "memory") { // Memory stores the last card drawn
+        grid(player).filter((c) => c.name == "memory").forEach((m) => m.storage = structuredClone(key));
+    }
+    grid(player).filter((c) => c.name == "sandstorm").forEach((s) => heal(s,s.stat,player)); // sandstorms heal stat whenever you draw
+    let quickUse = modValue(player,"QuickUse");
+    if (quickUse != null && tryAccess(key,"coolleft") && key.coolleft != 0) {
+        key.coolleft -= quickUse;
+        if (key.coolleft < 0) {
+            key.coolleft = 0;
+            key.hp += 15;
+        }
+    }
+    applyModBonus(player,key,"Tank","hp");
+    applyModBonus(player,key,"Strength","atk");
+    applyModBonus(player,key,"Healing","heal");
+}
+/**
+ * A normal draw. You: the next card of your draw order (nothing while reloading). Enemy: a random drawable
+ * card of its battle deck. The card comes from your deck, or from the battle deck for cards that only exist
+ * in this battle (Ash) or left the deck mid-battle (a Diamond Foil card that was destroyed).
+ */
+function drawNextCard(player) {
+    let plr = Game[player];
+    if (player == "p1" && reloading) return null;
+    if (drawableKeys(plr).length < 1) return null;
+    if (player != "p1") return placeCard(player,randKey(drawableDeck(plr)));
+    let deckKey = p1.drawarr[p1.drawarrindex];
+    let template = p1.deck[deckKey] ?? p1.battledeck[deckKey];
+    p1.drawarrindex++;
+    if (p1.drawarrindex == p1.drawarr.length) {
+        reload();
+    } else {
+        reloading = false;
+        battletext.innerHTML = "Next Card: "+p1.drawarr[p1.drawarrindex];
+    }
+    if (!template) return null;
+    return placeCard("p1",template,{source:deckKey,difficulty:true});
+}
+/** Starting hand: a random drawable card of the battle deck (doesn't use the draw order). */
+function drawStartingCard(player) {
+    let plr = Game[player];
+    if (drawableKeys(plr).length < 1) return null;
+    return placeCard(player,randKey(drawableDeck(plr)));
+}
+/** Put a card on the grid for this battle. No card = normal draw from the draw order. */
+function dealCard(player, card = null) {
+    return card == null ? drawNextCard(player) : placeCard(player,card);
+}
+/**
+ * Permanently adds a card to a player's deck.
+ * @param {"p1"|"p2"} player
+ * @param {String|Card|null} card a name, a "name?query" string, a card object (with "setcard" in extra), or null for a random shop card
+ * @param {Array} extra "setcard" (copy this exact card, foils included), "doubleStats", "query?stat=value;..."
+ * @returns {String|false} the deck key, or false if the card isn't allowed (Unique / one Sentinel)
+ */
+function addToDeck(player, card, extra = []) {
+    let query = arrFirst(extra,"query");
+    let template;
+    if (extra.includes("setcard")) {
+        template = card;
+    } else if (card == null) {
+        template = randKey(Object.fromEntries(Object.entries(shopcards).filter(([k,c]) => c.obtainable != false && canAddToDeck(player,c)))); // (randKey returns the card)
+    } else {
+        let [name, inlineQuery] = String(card).split("?");
+        template = shopcards[name];
+        if (inlineQuery) query = "?"+inlineQuery;
+    }
+    if (!template || !canAddToDeck(player,template)) return false;
+    let key = deckCopy(template);
+    if (!extra.includes("setcard")) key.cardmods = [];
+    if (randNum(1,100) == 100) key.maskeffect = randItem(["mask-1","mask-2"]); // rare special masks
+    let deckKey = storeInDeckTable(Game[player].deck,key);
+    if (query) changePropertiesByQuery(key,query);
+    playAudio("sounds/draw-card.mp3");
+    if (extra.includes("doubleStats")) {
+        key.hp *= 2;
+        if (Object.hasOwn(key,"atk")) key.atk *= 2;
+        if (Object.hasOwn(key,"heal")) key.heal *= 2;
+    }
+    roundCardStats(key);
+    update();
+    return deckKey;
+}
+/** Your deck holds one copy of a Unique card (Phase 4.14c) and one Sentinel. */
+function canAddToDeck(player,card) {
+    if (player != "p1") return true;
+    if (ownsUnique(card.name)) return false;
+    if (card.type == "Sentinel" && Object.values(p1.deck).some((c) => c.type == "Sentinel")) return false;
+    return true;
+}
+/** Adds a card to this battle's deck only (e.g. Ash Core's Ash): it joins the draw order at the next reshuffle. */
+function addToBattleDeck(player,name) {
+    let template = typeof name == "string" ? (Game[player].deck?.[name] ?? cards[name]) : name;
+    if (!template) return false;
+    let key = deckCopy(template);
+    roundCardStats(key);
+    let deckKey = storeInDeckTable(Game[player].battledeck,key);
+    playAudio("sounds/draw-card.mp3");
+    update();
+    return deckKey;
+}
+/** Building an enemy's deck from its data (`enemy` is the enemy object, not "p2"). */
+function addToEnemyDeck(enemy,card) {
+    let key = structuredClone(card);
+    key.uid = newUid();
+    return storeInDeckTable(enemy.deck,key);
+}
+/**
+ * Old all-in-one entry point, kept so older calls and test scripts still work. New code should call
+ * drawNextCard, drawStartingCard, placeCard, addToDeck, addToBattleDeck or addToEnemyDeck directly.
+ * @example drawCard("p1",true,"flamethrower",["query?cool=0"]) // = placeCard("p1","flamethrower",{query:"?cool=0"})
+ */
+function drawCard(player,specific = false,choice = null,otherargs = ["None"]) {
+    let args = Array.isArray(otherargs) ? otherargs : [otherargs];
+    if (args.includes("oppAddToDeck")) return addToEnemyDeck(player,choice);
+    if (args.includes("addToDeck")) return addToDeck(player,specific ? choice : null,args);
+    if (args.includes("addToBattleDeck")) return addToBattleDeck(player,choice);
+    if (!specific) return args[0] == "None" ? drawNextCard(player) : drawStartingCard(player);
+    return placeCard(player,choice,{query:arrFirst(args,"query"),freshMods:args.includes("ignoreReload")});
+}
 
 Array.from(document.getElementsByClassName("card")).forEach(function(element) {
     element.innerHTML = "loading...";
@@ -2541,10 +2479,10 @@ function startBattle(enemy) {
 
     dinoBattleStart();
     for (let i = 0; i < 3; i++) {
-        drawCard("p1",false,null,"Start");
+        drawStartingCard("p1");
     }
     for (let j = 0; j < 3; j++) {
-        drawCard("p2",false,null,"Start");
+        drawStartingCard("p2");
     }
     p2.health *= difficultyScale("enemyHealth");
     p2.health = Math.round(p2.health);
@@ -3150,7 +3088,7 @@ function oppAttack() {
 }
 function oppDraw() {
     if (Object.keys(p2.inventory).length < 10 && drawableKeys(p2).length > 0) {
-        drawCard("p2");
+        drawNextCard("p2");
         if (tryAccess(p2,"aitype") == "super-buff" && cardAt("p2",Object.keys(p2.inventory).length - 1).type == "Healing" && randNum(1,3) == 1) {
             update();
             window.setTimeout(useCard(null,true,getFirstWithValue(p2.inventory,"type","Healing")),300)
@@ -3358,7 +3296,7 @@ function oppChoice(start) {
         && (grid("p2").length < 4 || p2.mana >= 6);
     if (wantDraw && enemyTurnDrawn.size < 3) {
         let before = new Set(grid("p2"));
-        drawCard("p2");
+        drawNextCard("p2");
         p2.mana -= 3;
         grid("p2").filter((c) => !before.has(c)).forEach((c) => enemyTurnDrawn.add(c.uid));
         window.setTimeout(oppChoice,350,false);
@@ -3591,10 +3529,10 @@ function takeDeal(option,deal) {
 }
 // -- 3.5b balance helpers (the numbers live in data.js `balanceRules`) --
 /** Spawns a card unless that side already has balanceRules.summonCaps[name] of it on the grid. */
-function summonCapped(side,name,args = ["ignoreReload"]) {
+function summonCapped(side,name,opts = {}) {
     let cap = balanceRules.summonCaps[name];
     if (cap != null && grid(side).filter((c) => c.name == name).length >= cap) return false;
-    drawCard(side,true,name,args);
+    placeCard(side,name,{freshMods:true,...opts});
     return true;
 }
 /** Bus "Evacuate": the card leaves the board and goes on top of the draw pile (a fresh, full-health copy is drawn next). */
@@ -4380,7 +4318,7 @@ function damageCard(card,attacked,damage,stropp,strmain,opts = {}) {
 
             }
             if (card.level >= 2 && card.killcount > 10 && (card.killcount-10) % 4 == 0) {
-                summonCapped(strmain,"soul",["ignoreReload","query?keeper="]);
+                summonCapped(strmain,"soul",{query:"?keeper="});
             }
         }
         if (attacked.name == "spearman") {
@@ -4393,7 +4331,7 @@ function damageCard(card,attacked,damage,stropp,strmain,opts = {}) {
                 if (getFirstWithValue(grid(stropp),"name","bloodstainedspear",true).level >= 1) {
                     countCards(opponent.inventory,"bloodstainedspear",true).forEach((x) => {
                         growHp(x,x.stat*3);
-                    drawCard(stropp,true,"wrath",["ignoreReload"]);
+                    placeCard(stropp,"wrath",{freshMods:true});
                     });
                 }
                 
@@ -4758,7 +4696,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     
                 }
                 if (card.name == "celestialstriker") {
-                    drawCard(stropp,true,"comet",["summon"]);
+                    placeCard(stropp,"comet");
                 }
                 if (card.name == "rottenglob") {
                     for (let i =0; i < randNum(2,4); i++) {
@@ -4770,7 +4708,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     for (let tempCard in user.inventory) {
                         let cardInfo = user.inventory[tempCard];
                         if (cardInfo.name == "soulkeeper" && cardInfo.level >= 2) {
-                            summonCapped(strmain,"soul",["ignoreReload"]);
+                            summonCapped(strmain,"soul");
                         }
                     }
                 }
@@ -5532,7 +5470,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     removeFromGrid(strmain,card);
                 }
                 if (card.name == "factory") {
-                    summonCapped(strmain,"robot",["ignoreReload"]); // 3.5b: max 3 Robots
+                    summonCapped(strmain,"robot"); // 3.5b: max 3 Robots
                     card.ammo -= 1;
                     if (card.ammo <= 0) {
                         card.coolleft = card.cool;
@@ -5578,7 +5516,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     }
                 }
                 if (card.name == "dysonsphere") {
-                    summonCapped(strmain,"solarprism",["ignoreReload"]); // 3.5b: max 3 Prisms
+                    summonCapped(strmain,"solarprism"); // 3.5b: max 3 Prisms
                     card.ammo -= 1;
                     let chosen = firstOpp(stropp);
                     let substr = "Fear";
@@ -5604,9 +5542,9 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                         toClone = grid(strmain).find((c) => c != card && c.type != "Sentinel");
                     }
                     if (toClone && toClone.type != "Sentinel") {
-                        drawCard(strmain,true,toClone,["ignoreReload","setcard"]);
+                        placeCard(strmain,toClone,{freshMods:true});
                     } else {
-                        drawCard(strmain,true,"oblivion",["ignoreReload"]);
+                        placeCard(strmain,"oblivion",{freshMods:true});
                     }
                     
                     card.ammo -= 1;
@@ -5646,7 +5584,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                 
                 if (user == p1 && ["dysonsphere","factory"].includes(card.name) && Object.hasOwn(p1.relics,"hammerhammer")) {
                     if (card.name == "dysonsphere") {
-                        summonCapped(strmain,"solarprism",["ignoreReload"]);
+                        summonCapped(strmain,"solarprism");
                         card.ammo -= 1;
                         let chosen = firstOpp(stropp);
                         let substr = "Fear";
@@ -5659,7 +5597,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                         }
                     }
                     if (card.name == "factory") {
-                        summonCapped(strmain,"robot",["ignoreReload"]);
+                        summonCapped(strmain,"robot");
                     }
                 }
             }
@@ -5667,7 +5605,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                 if (card.name == "ritual") {
                     showEventText("Cultists Summoned...","danger");
                     for (let i =0; i<card.cultist_spawns;i++) {
-                        drawCard(strmain,true,"cultist",["ignoreReload"]);
+                        placeCard(strmain,"cultist",{freshMods:true});
                     }
                     removeFromGrid(strmain,card);
                     let loss = card.health_sacrifice; // was card.sacrifice (undefined), which made health NaN
@@ -5678,8 +5616,8 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                 }
                 if (card.name == "ashcore") {
                     showEventText("It's quite smoky in here..","danger");
-                    drawCard(stropp,true,"ash",["addToBattleDeck"]);
-                    drawCard(stropp,true,"ash",["addToBattleDeck"]);
+                    addToBattleDeck(stropp,"ash");
+                    addToBattleDeck(stropp,"ash");
                     removeFromGrid(strmain,card);
                 }
                 if (card.name == "drawback") {
@@ -5736,7 +5674,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                         showEventText("Their grid is full!","danger");
                         return false; // used to delete their first card to make room: a free kill
                     }
-                    drawCard(stropp,true,newcard,["setcard","inventory"]);
+                    placeCard(stropp,newcard);
                     removeFromGrid(strmain,card);                    
                 }
                 if (card.name == "fishingrod") {
@@ -5746,7 +5684,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     if (!chosenCard || chosenCard.type == "Sentinel") {
                         return false; // nothing to catch, and sentinels can't be stolen
                     }
-                    drawCard(strmain,true,chosenCard,["setcard","ignoreReload"]);
+                    placeCard(strmain,chosenCard,{freshMods:true});
                     removeFromGrid(stropp,chosenCard);
                     card.coolleft = card.cool;
                 }
@@ -5783,7 +5721,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                 }
                 if (card.name == "hollowcore") {
                     showEventText("Memory materialized.","void");
-                    drawCard(strmain,true,"memory",["ignoreReload"]);
+                    placeCard(strmain,"memory",{freshMods:true});
                     removeFromGrid(strmain,card); // single use (it used to make a Memory every turn)
                 }
                 if (card.name == "memory") {
@@ -5792,7 +5730,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                         showEventText("No memories found.","void");
                         return false;
                     }
-                    drawCard(strmain,true,card.storage,["ignoreReload","setcard"]);
+                    placeCard(strmain,card.storage,{freshMods:true});
                     showEventText(`Memory of ${card.storage.formal} restored.`,"void");
                     removeFromGrid(strmain,card);
                 }
@@ -6109,7 +6047,7 @@ function dinoLeavesPool() {
 function dinoBattleStart() {
     p1.dinoRespawn = 0;
     if (!p1.deck[DINO]) return;
-    drawCard("p1",true,DINO,["ignoreReload"]); // insertIntoGrid takes him out of the pool
+    placeCard("p1",DINO,{freshMods:true}); // insertIntoGrid takes him out of the pool
     battletext.innerHTML = "Next Card: "+p1.drawarr[p1.drawarrindex];
 }
 function dinoDied() {
@@ -7103,7 +7041,7 @@ drawbtn.addEventListener('click',function(){
         if (currentmode == "Custom" && customtype == "industrial") {
             dealCard("p1","factory");
         } else {
-            drawCard("p1");
+            drawNextCard("p1");
         }
         
         update();
@@ -7381,7 +7319,7 @@ function handleSpecialCard(element) {
         } else {
             speciallock++;
         }
-        drawCard("p1",false,null,["addToDeck","doubleStats"]);
+        addToDeck("p1",null,["doubleStats"]); // Mystery: a random card with doubled stats
         updateAdventureScreen();
     }
     if (special == "speedingcar" && speciallock == false) { // damage card or take damage
