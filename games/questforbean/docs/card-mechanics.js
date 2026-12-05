@@ -339,8 +339,10 @@ const M = {
     '**Retired as a card** (not obtainable). Unemployment is now Nephew\'s innate **ultimate** (HUD panel): +1 charge per battle, needs 2, costs 8 mana. Every card on the enemy grid is removed from their draw pool for the rest of the battle (they stay on the grid). Forest Lake now gives +1 ultimate charge instead of this card.',
   ],
   sentinel_cheesedino: [
-    `Sentinel. Gains 1 charge every time you use a card; ability costs 8.`,
+    `**Only the Cheese Dino character has him** (unlockable character, unlock \`d2\` saved in localStorage; not obtainable, not in loot or rewards). Starts every battle on your board and is out of the draw pool while there.`,
+    `Gains 1 charge whenever you use a **cheesedino** card (Cleaver, Deadstep, himself); the deck card holds the charge between battles. Ability costs 8 charge and 4 mana.`,
     `**Hunter's Mark**: marks the selected enemy card (or the first): after 1 turn it and its neighbours are destroyed and the enemy loses 100 health.`,
+    `**80 hp.** When he dies he isn't lost: −2 charge, and after 4 of your turns he's shuffled back into your draw pile (no Diamond Foil loss).`,
     `Moved backwards by Deadstep; buffed by Deafening Scream.`,
   ],
   sentinel_greg: [

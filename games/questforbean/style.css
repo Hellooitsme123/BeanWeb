@@ -680,6 +680,9 @@ background: #555;
 #ultimate-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .ult-summary { display: block; margin: 4px 0; }
 .ult-select { font-size: 13px; }
+/* Phase 4.12c: locked characters (unlocks saved in localStorage) */
+.startmods.locked { filter: grayscale(1) brightness(0.7); cursor: not-allowed; }
+.lock-note { font-weight: bold; margin: 0; }
 .tooltipholder:hover > .tooltip, .tooltipholder:hover > .card-tooltip {
     visibility: visible;
 }

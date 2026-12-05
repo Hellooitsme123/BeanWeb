@@ -2692,6 +2692,7 @@ function startBattle(enemy) {
 
     ultimateBattleStart();
 
+    dinoBattleStart();
     for (let i = 0; i < 3; i++) {
         drawCard("p1",false,null,"Start");
     }
@@ -3332,6 +3333,7 @@ function playerTurn() {
     if (prevturn == 2) {
         turn = 1;
         clearExposure("p1"); // your turn starts: your cards are no longer exposed
+        dinoTurnTick();
         oppturndone = false;
         blockoppturn = true;
         blockturnover = true;
@@ -3738,6 +3740,7 @@ function removeFromGrid(player,card) {
 function insertIntoGrid(player,card,index = null) {
     let plr = Game[player];
     if (!card.uid) card.uid = newUid();
+    if (player == "p1" && card.name == DINO) dinoLeavesPool();
     plr.inventory[card.uid] = card;
     plr.order = (plr.order ?? []).filter((uid) => uid != card.uid);
     if (index == null) {
@@ -3838,7 +3841,7 @@ function clearGrid(player) {
  */
 function killCard(card,owner) {
     let plr = Game[owner];
-    if (card.cardmods?.includes("diamondfoil") && randNum(1,4) == 4) {
+    if (card.cardmods?.includes("diamondfoil") && randNum(1,4) == 4 && card.name != DINO) {
         // diamond foil cards have 1/4 chance of getting deleted after dying
         delete plr.deck[card.source];
     }
@@ -3848,6 +3851,7 @@ function killCard(card,owner) {
         return false;
     }
     removeFromGrid(owner,card);
+    if (owner == "p1" && card.name == DINO) dinoDied();
     if (currentmode == "Custom" && customtype == "flagship" && owner == "p1") {
         plr.health = -100;
     }
@@ -5405,6 +5409,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     return;
                 } else {
                     card.charge -= card.ability.chargeuse;
+                    if (card.name == DINO && user.deck[DINO]) user.deck[DINO].charge = card.charge;
                 }
                 if (card.name == "sentinel_cheesedino") {
                     showEventText("CARD MARKED!","critical");
@@ -5666,6 +5671,64 @@ function useUltimate() {
     update();
     return true;
 }
+// -- CHEESE DINO (Phase 4.12c) --
+// Only the Cheese Dino character has his card. He starts every battle on the board and is out of the draw pool while there.
+// When he dies: −DINO_DEATH_CHARGE Hunter's Mark charge, and after DINO_RESPAWN_TURNS of your turns he's shuffled back into the draw pile.
+const DINO = "sentinel_cheesedino";
+const DINO_RESPAWN_TURNS = 4;
+const DINO_DEATH_CHARGE = 2;
+function dinoLeavesPool() {
+    if (p1.battledeck?.[DINO]) exhaustCard(p1,DINO);
+    if (p1.drawarr) {
+        let i = p1.drawarr.indexOf(DINO, p1.drawarrindex);
+        if (i >= 0) p1.drawarr.splice(i,1);
+    }
+}
+function dinoBattleStart() {
+    p1.dinoRespawn = 0;
+    if (!p1.deck[DINO]) return;
+    drawCard("p1",true,DINO,["ignoreReload"]); // insertIntoGrid takes him out of the pool
+    battletext.innerHTML = "Next Card: "+p1.drawarr[p1.drawarrindex];
+}
+function dinoDied() {
+    let deckDino = p1.deck[DINO];
+    if (!deckDino) return;
+    deckDino.charge = Math.max(0, (deckDino.charge ?? 0) - DINO_DEATH_CHARGE);
+    p1.dinoRespawn = DINO_RESPAWN_TURNS;
+    showEventText(`Cheese Dino is down! −${DINO_DEATH_CHARGE} charge, back in ${DINO_RESPAWN_TURNS} turns.`,"danger");
+}
+function dinoTurnTick() {
+    if (!(p1.dinoRespawn > 0)) return;
+    p1.dinoRespawn--;
+    if (p1.dinoRespawn > 0) return;
+    if (!p1.battledeck?.[DINO] || grid("p1").some((c) => c.name == DINO)) return;
+    p1.battledeck[DINO].exhausted = false;
+    // shuffle him into what's left of the current draw order
+    let at = randNum(p1.drawarrindex, p1.drawarr.length);
+    p1.drawarr.splice(at,0,DINO);
+    battletext.innerHTML = "Next Card: "+p1.drawarr[p1.drawarrindex];
+    showEventText("Cheese Dino is back in your draw pile!","mana");
+}
+// -- UNLOCKS (localStorage) -- the copy-paste unlock code stays as export/backup
+const UNLOCK_STORAGE_KEY = "questforbean.unlocks";
+function storedUnlocks() {
+    try { return localStorage.getItem(UNLOCK_STORAGE_KEY) ?? ""; } catch (e) { return ""; }
+}
+function saveUnlocks() {
+    try { localStorage.setItem(UNLOCK_STORAGE_KEY, loadedUnlocks); } catch (e) {}
+}
+/** Characters with data-unlock="<id>" stay locked until that unlock is earned. */
+function applyCharacterLocks() {
+    document.querySelectorAll(".startmods[data-unlock]").forEach((el) => {
+        let locked = !hasUnlock(el.getAttribute("data-unlock"));
+        el.classList.toggle("locked",locked);
+        el.querySelector(".lock-note")?.remove();
+        if (locked) el.insertAdjacentHTML("afterbegin",`<p class="lock-note">🔒 Locked</p>`);
+    });
+}
+loadedUnlocks = storedUnlocks();
+currentUnlocks = loadedUnlocks;
+if (byId("unlocks-txt")) byId("unlocks-txt").value = loadedUnlocks;
 // -- ULTIMATE UI (Phase 4.12b) -- built here so index.html / style.css don't need to change
 function ultimatePortraitHTML(def) {
     if (def.img) return `<img class="ult-face" src="${def.img}" alt="">`;
@@ -5727,7 +5790,12 @@ function ultimateSummaryHTML() {
 document.querySelectorAll(".startmods[data-character]").forEach((el) => {
     let def = ultimates[el.getAttribute("data-character")];
     if (def) el.insertAdjacentHTML("beforeend",`<p class="ult-select"><b>Ultimate: ${def.formal}</b> — ${def.desc} <i>(${ultimateRuleText(def)})</i></p>`);
+    if (el.getAttribute("data-character") == "cheesedino") {
+        let dino = cards[DINO];
+        el.insertAdjacentHTML("beforeend",`<p class="ult-select"><b>Signature card: ${dino.formal}</b> — ${dino.ability.formal}: ${dino.ability.desc} <i>(+1 charge per Cheese Dino card you use: Cleaver, Deadstep, himself; needs ${dino.ability.chargeuse}; ${dino.hp} hp; when he dies he loses ${DINO_DEATH_CHARGE} charge and returns to your draw pile after ${DINO_RESPAWN_TURNS} turns)</i></p>`);
+    }
 });
+applyCharacterLocks();
 function setStartMod(mod) {
     p1.ultimate = {key: mod, charge: 0, cooldownUntil: 0}; // Phase 4.12: innate character ultimate
     p1.battlesFought = 0;
@@ -5756,6 +5824,11 @@ function setStartMod(mod) {
         p1.coins = 100;
         p1.discards = 1;
         p1.managain = 4.5;
+    }
+    if (mod == "cheesedino") {
+        addToDeck("p1",DINO);
+        addToDeck("p1","cleaver");
+        addToDeck("p1","deadstep");
     }
     if (mod == "greg") {
         addRelic("p1","goldenshovel");
@@ -7154,6 +7227,7 @@ Array.from(document.getElementsByClassName("startmods")).forEach(function(elemen
         if (debouncetimer < 30) {
             return false;
         }
+        if (element.classList.contains("locked")) return false; // Phase 4.12c: locked character
         startmod = element.getAttribute("data-character");
         setStartMod(startmod);
         fullSD(startmodsscreen,adventurescreen,"none","block");
@@ -8190,6 +8264,8 @@ function addUnlock(unlock) {
         byId("unlock-title").innerHTML = unlocks[unlock].formal;
         byId("unlock-desc").innerHTML = unlocks[unlock].desc;
         loadedUnlocks = currentUnlocks;
+        saveUnlocks();
+        applyCharacterLocks();
     }
 }
 function hasUnlock(unlock) {
@@ -8201,6 +8277,8 @@ function loadUnlocks() {
     loadedUnlocks = byId("unlocks-txt").value;
     handleUnlocks(loadedUnlocks);
     currentUnlocks = loadedUnlocks;
+    saveUnlocks();
+    applyCharacterLocks();
 }
 byId("load-unlocks").addEventListener("click", () => {
     loadUnlocks();

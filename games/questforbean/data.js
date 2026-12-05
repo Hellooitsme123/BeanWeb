@@ -1003,7 +1003,7 @@ var locations = {
         formal: "Bean Factory",
         desc: "One of the great Beanmelon Corp. factories that produces the food that is eaten by everyone around the world.",
         loretext: "Cheese Dino: Wow, you're stronger than I thought. Perhaps I can connect you with a few of my friends. || After beating Cheese Dino, he gave you a relic and a card .text-maxi{.bold{ONLY ONE CHARACTER CARD CAN BE OBTAINED PER RUN. THINK CAREFULLY BEFORE TAKING THE CARD.}}. Check your inventory to see it. After that, you were let into the factory. He gave you access into the factory, where you remembered that you had to go through a long maze to get into it. It was pretty disorienting, but using small fragments of your memory, you managed to make your way through.",
-        special: {"gaincard":{cardgain:"sentinel_cheesedino",rerolls:0},"gainrelic":{relicgain: "redstarmedallion",rerolls:0}},
+        special: {"gainrelic":{relicgain: "redstarmedallion",rerolls:0}}, // Phase 4.12c: no longer gives his card (only the Cheese Dino character has it)
         proceedtext: "Look around.", 
         nextloc: "unclerictorappear",
         locimg:"beanfactory.png",
@@ -3775,8 +3775,9 @@ var cards = {
     },
     sentinel_cheesedino: {
         name: "sentinel_cheesedino",
+        obtainable: false, // Phase 4.12c: only the Cheese Dino character has him
         formal: "Cheese Dino",
-        hp: 300,
+        hp: 80, // Phase 4.12c (was 300): when he dies he comes back to the draw pile after 4 turns
         manause: 4,
         desc: "One of the most skilled bounty hunters.",
         ability: {
@@ -3786,7 +3787,6 @@ var cards = {
             chargeuse: 8, // charge needed
         },
         charge: 0, // charge have currently
-        exhaust: true,
         type: "Sentinel",
         img: "sentinel_cheesedino.png",
         subtypes: ["cheesedino"],
@@ -4413,7 +4413,6 @@ var cardPackLootTables = {
         deafeningscream: 4,
         praise: 4,
         corruptedhealer:2,
-        sentinel_cheesedino: 1,
         deathtocoda:  1,
     },
     illustrious: {
@@ -4620,7 +4619,12 @@ var unlocks = {
         name: "d1",
         formal: "Charity",
         desc: "Greg is pleased.",
-    }
+    },
+    d2: {
+        name: "d2",
+        formal: "Cheese Dino",
+        desc: "Cheese Dino is now a playable character.",
+    },
 }
 var unlockCounters = {
     a1: 0,
