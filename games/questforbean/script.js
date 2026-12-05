@@ -4140,15 +4140,21 @@ function fillShopCardSlot(element,data,picked) {
     byId(element.id+"-cardwrapper") && (byId(element.id+"-cardwrapper").style.border = "");
 }
 // -- UNIQUE RELICS (Phase 5) --
-/** A weighted relic pick that leaves out relics you own (and names in `exclude`). null if nothing is left. */
-function relicPick(tableName,inverse = false,exclude = []) {
+/**
+ * A weighted relic pick that leaves out relics you own (and names in `exclude`). null if nothing is left.
+ * Relic tables are INVERSE weights: a higher number is rarer (the beans at 7-10 are the rarest). The inverse base is
+ * the table's highest weight + 1 so every chance stays positive (shops used plain weights, which made beans the most
+ * common relics; the old fixed base of 6 made the beans' weights negative).
+ */
+function relicPick(tableName,_unused = null,exclude = []) {
     let table = relicLootTables[tableName] ?? relicLootTables.standard;
     let filtered = {};
     Object.keys(table).forEach((k) => {
         if (!Object.hasOwn(p1.relics,k) && !exclude.includes(k) && relics[k]) filtered[k] = table[k];
     });
     if (Object.keys(filtered).length == 0) return null;
-    return lib.weight(filtered,inverse);
+    let base = Math.max(...Object.values(table)) + 1;
+    return lib.weight(filtered,base);
 }
 // -- UNIQUE + LOOT (Phase 4.14c) --
 /** True if `name` is a Unique card and p1 already has it in their deck. */

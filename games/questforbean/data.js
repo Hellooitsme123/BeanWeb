@@ -4645,12 +4645,13 @@ var cardPackLootTables = {
 };
 // in process of implementation
 var relicLootTables = {
-    // Phase 5: boss rewards (pick 1 of 3). Rare-or-better relics that have code; weight 3 rare, 2 epic, 1 legendary.
-    // (Sire's/Siree's Helmet only work as a pair; Quincy Orb, Enchanted/Storm Bean have no code yet.)
+    // Phase 5: boss rewards (pick 1 of 3). Rare-or-better relics that have code. Inverse weights like every relic
+    // table (higher = rarer): 1 rare, 2 epic, 3 legendary. (Sire's/Siree's Helmet only work as a pair; Quincy Orb,
+    // Enchanted/Storm Bean have no code yet.)
     "boss": {
-        redstarmedallion: 3, gregsbox: 3, engineerswrench: 3, quincychainsaw: 3, beamturret: 3,
+        redstarmedallion: 1, gregsbox: 1, engineerswrench: 1, quincychainsaw: 1, beamturret: 1,
         redstarstaff: 2, phasershot: 2, goldenshovel: 2, divineshield: 2, feebolumbullets: 2,
-        flamebean: 1, lightningbean: 1, knowledgejar: 1,
+        flamebean: 3, lightningbean: 3, knowledgejar: 3,
     },
     "standard": { // excluded: frostyhorn
         emberring: 3,
