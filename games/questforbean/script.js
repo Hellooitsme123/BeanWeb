@@ -6881,12 +6881,12 @@ function setProceedPrompt() {
         let [type, arg] = curlocation.proceedspecial.split("|");
         if (type == "fight" && textfinished) {
             proceedtxt.innerHTML = "Begin Fight With "+enemies[arg].formal;
-            travelbtn.innerHTML = "Begin Fight";
+            setTravelAction("fight");
         }
     } else {
         let nextIndex = Math.min(curlocationindex+1, locationsarr.length-1);
         proceedtxt.innerHTML = "Travel To Next Location: "+locations[locationsarr[nextIndex]].formal;
-        travelbtn.innerHTML = "Travel";
+        setTravelAction("travel");
     }
     proceeddesc.innerHTML = curlocation.proceedtext;
 }
@@ -6908,13 +6908,13 @@ function runLocationSpecials() {
 function setTravelButtons() {
     loretxt.innerHTML = currenttext;
     if (curlocation.loretext.includes("||") && !textfinished) {
-        travelbtn.innerHTML = "Next";
-        alttravelbtn.innerHTML = "Skip Dialogue";
+        setTravelAction("next");
+        setAltTravelAction("skipdialogue");
         alttravelbtn.style.display = "block";
         for (let el of [proceedtxt, proceeddesc, byId("reroll"), embtnWrap]) el.style.display = "none";
         return;
     }
-    alttravelbtn.innerHTML = "Skip";
+    setAltTravelAction("skip");
     alttravelbtn.style.display = Object.hasOwn(curlocation,"skipallowed") ? "block" : "none";
     travelbtn.style.display = (Object.hasOwn(curlocation,"forceaction") && speciallock == false) ? "none" : "block";
     proceedtxt.style.display = "block";
@@ -7833,231 +7833,114 @@ function onShopSlotClick(element) {
 Array.from(document.getElementsByClassName("asp-main")).forEach(function(element) {
     element.addEventListener("click",() => onShopSlotClick(element));
 });
-function travel() {
-    skipped = false;
-    speciallock = false;
-    speciallock2 = false;
-    let specialdiv = specialEvent.createWrapper(special);
-    specialdiv2.style.display = "none";
-    Array.from(document.querySelectorAll(".specialcard, .asp-main")).forEach(function(element) {
-        element.style.border = "2px solid black";
-    });
-    invspecial.innerHTML = "";
-    playAudio("sounds/pop.mp3");
-    console.log(curlocation);
-    if (Object.hasOwn(curlocation,'special')) {
-        if (Object.hasOwn(curlocation.special,'custom')) {
-            if (Object.hasOwn(curlocation.special.custom,'choicesmade')) {
-                curlocation.special.custom.choicesmade = 0;
-            }
-        }
-    }
-
-    if (travelbtn.innerHTML == "Travel") {
-        if (curlocation.name == "danceclubsign") {
-            skipped = true;
-        }
-        if (curlocation.name == "trafficlordvictory") {
-            p1.coins -= 600;
-            fullSD(adventurescreen,menuscreen,"none","block");
-            sob = 2;
-            //window.setTimeout(enterAdventureScreen,200);
-            gametitle.innerHTML = "Coda At Last!";
-            playbtn.innerHTML = "CONTINUE";
-            byId("changelog-btn").style.display = "none";
-            nextLoc();
-            currenttext = "";
-            textfinished = false;
-            currenttextnum = 0;
-            rerolled = false;
-            return false;
-            if (p1.coins < 600) {
-                resetBattleUI();
-                fullSD(adventurescreen,menuscreen,"none","block");
-                sob = 2;
-                //window.setTimeout(enterAdventureScreen,200);
-                gametitle.innerHTML = "You Lose..";
-                playbtn.innerHTML = "RESTART";
-                byId("changelog-btn").style.display = "none";
-                return false;
-            }
-        }
-        if (curlocation.special == "setstage" && Object.hasOwn(curlocation,"specialopt") == false) {
-            setLoc("addstage",[curlocation.name,curlocation.setstage]);
-        }
-        if (curlocation.special == "setloc" && Object.hasOwn(curlocation,"specialopt") == false) {
-            setLoc("addloc",[curlocation.name,curlocation.setloc]);
-        }
-        nextLoc();
-        // curlocation = locations[curlocation.nextloc];
-        adventurescreen.style.opacity = 0;
-        ultrawrapimg.src = "img/background/"+curlocation.locimg;
-        window.setTimeout(enterAdventureScreen,200);
-        textfinished = false;
-        currenttext = "";
-        currenttextnum = 0;
-        rerolled = false;
-        cardoffer.setAttribute("data-taken","no");
-        relicoffer.setAttribute("data-taken","no");
-        // reset offers
-        offerwrapper.style.display = "none";
-        offeredCard = {};
-        offeredRelic = "";
-        cardoffer.classList.add("hide");
-        relicoffer.classList.add("hide");
-         
-    }
-    if (travelbtn.innerHTML == "Begin Fight") {
-        startBattle(curlocation.proceedspecial.split("|")[1]);
-        fullSD(adventurescreen,gamescreen,"none","block");
-        currenttext = "";
-        textfinished = false;
-        currenttextnum = 0;
-        rerolled = false;
-    }
-    if (travelbtn.innerHTML == "Next") {
-        if (curlocation.loretext.includes("||") && textfinished == false) {
-            let texts = curlocation.loretext.split("||");
-            let text = texts[currenttextnum];
-            if (currenttextnum > 0) {
-                text = "<br>"+text;
-            }
-            if (currenttextnum-texts.length >= -1) {
-                console.log("hi");
-                textfinished = true;
-                currenttextnum = 0;
-            } else {
-                currenttextnum += 1;
-            }
-            currenttext += text;
-            enterAdventureScreen();
-        }
-        
-    }
+// -- TRAVEL BUTTONS (Phase 6: an explicit action instead of reading the button's label) --
+/** What the main / alternate travel buttons do right now, and their labels. */
+var travelAction = "travel";
+var altTravelAction = "skip";
+const TRAVEL_LABELS = {travel: "Travel", fight: "Begin Fight", next: "Next"};
+const ALT_TRAVEL_LABELS = {skip: "Skip", skipdialogue: "Skip Dialogue"};
+function setTravelAction(action) {
+    travelAction = action;
+    travelbtn.innerHTML = TRAVEL_LABELS[action];
 }
-travelbtn.addEventListener("click", function() {
-    travel();
-    return false;
-    // ! DEPRECATED SCRIPT, USE TRAVEL() FOR FUNCTIONALITY
+function setAltTravelAction(action) {
+    altTravelAction = action;
+    alttravelbtn.innerHTML = ALT_TRAVEL_LABELS[action];
+}
+/** Story text starts over at the next location / battle. */
+function resetStoryText() {
+    currenttext = "";
+    textfinished = false;
+    currenttextnum = 0;
+}
+function clearSpecialBorders() {
+    document.querySelectorAll(".specialcard, .asp-main").forEach((el) => el.style.border = "2px solid black");
+}
+/**
+ * Main travel button: travel to the next location, begin this location's fight, or show the next story page.
+ * @param {string} action defaults to the button's current action
+ */
+function travel(action = travelAction) {
     skipped = false;
     speciallock = false;
     speciallock2 = false;
-    let specialdiv = specialEvent.createWrapper(special);
-    specialdiv2.style.display = "none";
-    Array.from(document.querySelectorAll(".specialcard, .asp-main")).forEach(function(element) {
-        element.style.border = "2px solid black";
-    });
+    clearSpecialBorders();
     invspecial.innerHTML = "";
     playAudio("sounds/pop.mp3");
-    if (travelbtn.innerHTML == "Travel") {
-        if (curlocation.name == "danceclubsign") {
-            skipped = true;
-        }
-        if (curlocation.name == "trafficlordvictory") {
-            p1.coins -= 600;
-            fullSD(adventurescreen,menuscreen,"none","block");
-            sob = 2;
-            //window.setTimeout(enterAdventureScreen,200);
-            gametitle.innerHTML = "Coda At Last!";
-            playbtn.innerHTML = "CONTINUE";
-            byId("changelog-btn").style.display = "none";
-            nextLoc();
-            
-            currenttext = "";
-            textfinished = false;
-            currenttextnum = 0;
-            rerolled = false;
-            return false;
-            if (p1.coins < 600) {
-                resetBattleUI();
-                fullSD(adventurescreen,menuscreen,"none","block");
-                sob = 2;
-                //window.setTimeout(enterAdventureScreen,200);
-                gametitle.innerHTML = "You Lose..";
-                playbtn.innerHTML = "RESTART";
-                byId("changelog-btn").style.display = "none";
-                return false;
-            }
-        }
-        if (curlocation.special == "setpart" && Object.hasOwn(curlocation,"specialopt") == false) {
-            setLoc("addpart",[curlocation.name,curlocation.setpart]);
-        }
-        if (curlocation.special == "setloc" && Object.hasOwn(curlocation,"specialopt") == false) {
-            setLoc("addloc",[curlocation.name,curlocation.setloc]);
-        }
-        nextLoc();
-        // curlocation = locations[curlocation.nextloc];
-        adventurescreen.style.opacity = 0;
-        ultrawrapimg.src = "img/background/"+curlocation.locimg;
-        window.setTimeout(enterAdventureScreen,200);
-        textfinished = false;
-        currenttext = "";
+    if (curlocation.special?.custom?.choicesmade) curlocation.special.custom.choicesmade = 0;
+    if (action == "travel") travelToNextLocation();
+    if (action == "fight") beginLocationFight();
+    if (action == "next") showNextStoryPage();
+}
+function travelToNextLocation() {
+    if (curlocation.name == "danceclubsign") skipped = true;
+    if (curlocation.name == "trafficlordvictory") return reachCoda();
+    nextLoc();
+    adventurescreen.style.opacity = 0;
+    ultrawrapimg.src = "img/background/"+curlocation.locimg;
+    window.setTimeout(enterAdventureScreen,200);
+    resetStoryText();
+    rerolled = false;
+    // reset offers
+    cardoffer.setAttribute("data-taken","no");
+    relicoffer.setAttribute("data-taken","no");
+    offerwrapper.style.display = "none";
+    offeredCard = {};
+    offeredRelic = "";
+    cardoffer.classList.add("hide");
+    relicoffer.classList.add("hide");
+}
+/** End of part 1: pay the Traffic Lord's 600 CC toll and return to the menu to continue. */
+function reachCoda() {
+    p1.coins -= 600;
+    fullSD(adventurescreen,menuscreen,"none","block");
+    sob = 2;
+    gametitle.innerHTML = "Coda At Last!";
+    playbtn.innerHTML = "CONTINUE";
+    byId("changelog-btn").style.display = "none";
+    nextLoc();
+    resetStoryText();
+    rerolled = false;
+}
+function beginLocationFight() {
+    startBattle(curlocation.proceedspecial.split("|")[1]);
+    fullSD(adventurescreen,gamescreen,"none","block");
+    resetStoryText();
+    rerolled = false;
+}
+/** Adds the next "||" page of the story; the last page finishes the text. */
+function showNextStoryPage() {
+    if (!curlocation.loretext.includes("||") || textfinished) return;
+    let pages = curlocation.loretext.split("||");
+    currenttext += (currenttextnum > 0 ? "<br>" : "") + pages[currenttextnum];
+    if (currenttextnum >= pages.length-1) {
+        textfinished = true;
         currenttextnum = 0;
-        rerolled = false;
-        cardoffer.setAttribute("data-taken","no");
-        relicoffer.setAttribute("data-taken","no");
-        // reset offers
-        offerwrapper.style.display = "none";
-        offeredCard = {};
-        offeredRelic = "";
-        cardoffer.classList.add("hide");
-        relicoffer.classList.add("hide");
-         
+    } else {
+        currenttextnum += 1;
     }
-    if (travelbtn.innerHTML == "Begin Fight") {
-        startBattle(curlocation.proceedspecial.split("|")[1]);
-        fullSD(adventurescreen,gamescreen,"none","block");
-        currenttext = "";
-        textfinished = false;
-        currenttextnum = 0;
-        rerolled = false;
-    }
-    if (travelbtn.innerHTML == "Next") {
-        if (curlocation.loretext.includes("||") && textfinished == false) {
-            let texts = curlocation.loretext.split("||");
-            let text = texts[currenttextnum];
-            if (currenttextnum > 0) {
-                text = "<br>"+text;
-            }
-            if (currenttextnum-texts.length >= -1) {
-                console.log("hi");
-                textfinished = true;
-                currenttextnum = 0;
-            } else {
-                currenttextnum += 1;
-            }
-            currenttext += text;
-            enterAdventureScreen();
-        }
-        
-    }
-    
-    
-    
-});
-alttravelbtn.addEventListener("click", function() {
-    Array.from(document.querySelectorAll(".specialcard, .asp-main")).forEach(function(element) {
-        element.style.border = "2px solid black";
-    });
+    enterAdventureScreen();
+}
+travelbtn.addEventListener("click",() => travel());
+/** Alternate button: skip this location (where allowed), or skip the rest of the story pages. */
+function altTravel(action = altTravelAction) {
+    clearSpecialBorders();
     playAudio("sounds/pop.mp3");
-    if (alttravelbtn.innerHTML == "Skip") {
+    if (action == "skip") {
         skipped = true;
         nextLoc();
-        textfinished = false;
         adventurescreen.style.opacity = 0;
-        currenttext = "";
-        currenttextnum = 0;
+        resetStoryText();
         rerolls = 0;
         window.setTimeout(enterAdventureScreen,200);
     } else {
-        let text = curlocation.loretext.replaceAll("||","<br>");
+        currenttext = curlocation.loretext.replaceAll("||","<br>");
         textfinished = true;
         currenttextnum = 0;
-        currenttext = text;
         enterAdventureScreen();
     }
-    
-});
+}
+alttravelbtn.addEventListener("click",() => altTravel());
 cardoffer.addEventListener("click",function() {
     if (cardoffer.getAttribute("data-taken") == "no") {
         cardoffer.setAttribute("data-taken","yes");
@@ -8214,14 +8097,12 @@ Array.from(document.getElementsByClassName("cheat-btn")).forEach(function(elemen
         if (zecheat == 6) {
             if (locationsarr.includes(val)) {
                 curlocationindex = locationsarr.indexOf(val)-1;
-                travelbtn.innerHTML = "Travel";
-                travel();
+                travel("travel");
                 enterAdventureScreen();
             } else {
                 locationsarr.splice(curlocationindex,0,val);
                 curlocationindex--;
-                travelbtn.innerHTML = "Travel";
-                travel();
+                travel("travel");
                 enterAdventureScreen();
             }
         }
