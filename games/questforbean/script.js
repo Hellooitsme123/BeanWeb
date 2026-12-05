@@ -6404,6 +6404,355 @@ function setStartMod(mod) {
     p1.maxhealth = Math.round(p1.maxhealth);
     p1.managain = stepRound(p1.managain,0.1);
 }
+// -- SPECIAL EVENTS (Phase 6: one entry per event) --
+// A location's `special: {name: data}` looks its event up here. An entry has:
+//   title                      heading above the options (optional)
+//   options                    [{h2, p, choice, className?, attrs?}] fixed options; or
+//   show(data, special)        builds the options itself (for options that depend on data)
+//   choose(choice, data, element)  what clicking an option does. The event checks and sets the visit lock
+//                              (speciallock) itself; handleSpecialCard does the shared parts (data.cost/heal/gain..., action text).
+// Data-driven kinds (custom, setstage, setloc, addloc, conchange, gaincard, gainrelic, shops, chooserelic,
+// backpack services) are still handled in handleSpecial / handleSpecialCard.
+const SPECIAL_EVENTS = {
+    speedingcar: { // damage cards or take damage
+        title: "What to do?",
+        options: [
+            {choice: 1, h2: "Run Quickly", p: "Get out of the car's way, damaging cards in the process."},
+            {choice: 2, h2: "Stay Still", p: "The car can't hurt you, right?"},
+        ],
+        choose(choice) {
+            if (speciallock != false) return;
+            speciallock = true;
+            if (choice == 1) { // two deck cards get weaker
+                for (let i = 0; i < 2; i++) {
+                    let card = randKey(p1.deck);
+                    card.hp *= randNum(7,9)/10;
+                    if (Object.hasOwn(card,"atk")) card.atk = Math.round(card.atk*randNum(8,9.5)/10);
+                    if (Object.hasOwn(card,"heal")) card.heal = Math.round(card.heal*randNum(8,9.5)/10);
+                    if (Object.hasOwn(card,"cool") && randNum(1,2) == 1) card.cool += randNum(0,1);
+                    if (Object.hasOwn(card,"coolleft")) card.coolleft += randNum(0,1);
+                }
+            } else {
+                p1.health -= 80; // hit by the car
+            }
+            updateAdventureScreen();
+        },
+    },
+    redstarshrine: { // Phase 5: Red Star deals paid with max health
+        show(data,special) {
+            let wrap = specialEvent.createWrapper(special);
+            specialEvent.setTitle("The shrine offers:",wrap);
+            dealPools.redstar.forEach((deal,i) => {
+                if (deal.kind == "relic" && Object.hasOwn(p1.relics,deal.name)) return; // relics are unique
+                let def = deal.kind == "relic" ? relics[deal.name] : cards[deal.name];
+                let blurb = liveText(deal.kind == "relic" ? def.advdesc : (def.advdesc ?? def.desc));
+                let opt = specialEvent.addOption(`<h2>${def.formal}</h2><p>${blurb}</p><p class="deal-cost">−${DEAL_MAX_HEALTH_COST} max health</p>`,i,special,wrap);
+                opt.classList.add("deal");
+            });
+        },
+        choose(choice,data,element) { takeDeal(element,dealPools.redstar[choice]); },
+    },
+    beancandispenser: { // +50 health and max health for 30 coins, repeatable
+        options: [{choice: 1, h2: "Bean Dispenser", p: "+50 health, but at the cost of 20 coda coins. Capped at max health."}],
+        choose() {
+            if (p1.coins < 30) return;
+            p1.coins -= 30;
+            p1.health += 50;
+            p1.maxhealth += 50;
+            updateAdventureScreen();
+        },
+    },
+    drinkrobot: { // good cola or fake cola
+        options: [
+            {choice: 1, h2: "FEEBOLE COLA", p: "A cola that many Feebolians drink. Sounds like ebola. 25 cost.", attrs: {"data-cost": 25, "data-heal": 40}},
+            {choice: 2, h2: "NEON ENERGY", p: "NEON ENERGY! AMAZING FOR THE MIND! ULTIMATE ENERGY! 100 cost.", attrs: {"data-cost": 100, "data-heal": -70}},
+        ],
+        choose(choice,data,element) {
+            if (p1.coins >= element.getAttribute("data-cost")) {
+                p1.coins -= element.getAttribute("data-cost");
+                p1.health += Number(element.getAttribute("data-heal"));
+                capPlayerHealth();
+                if (p1.health < 1) p1.health = 1;
+                speciallock = true;
+            }
+            updateAdventureScreen();
+        },
+    },
+    fight: { // a fight for money (fakecoins); the battle starts from the option's data-fight
+        show(data,special) {
+            let wrap = specialEvent.createWrapper(special);
+            let opt = specialEvent.addOption(`<h2>${data.h2}</h2><p>${data.p}</p>`,1,special,wrap);
+            opt.setAttribute("data-cost",-50);
+            opt.setAttribute("data-fight",data.enemy);
+        },
+        choose() {},
+    },
+    gainpower: { // max health 1, every deck card's stats doubled
+        options: [{choice: 1, h2: "GAIN POWER", p: "BECOME THE ALMIGHTY"}],
+        choose() {
+            if (speciallock != false) return;
+            speciallock = true;
+            p1.maxhealth = 1;
+            p1.health = 1;
+            Object.values(p1.deck).forEach((card) => {
+                card.hp *= 2;
+                if (Object.hasOwn(card,"atk")) card.atk *= 2;
+                if (Object.hasOwn(card,"heal")) card.heal *= 2;
+            });
+            addItem("p1","power",1);
+            updateAdventureScreen();
+        },
+    },
+    risk: { // every card but one is deleted; that one becomes the paragon
+        options: [{choice: 1, h2: "Take the risk.", p: "???"}],
+        choose() {
+            if (Object.keys(p1.deck).length <= 1) return;
+            let card = randKey(p1.deck);
+            let boostCount = 1;
+            Object.keys(p1.deck).forEach((key) => {
+                if (p1.deck[key] != card) {
+                    boostCount += 0.25;
+                    delete p1.deck[key];
+                }
+            });
+            card.hp *= boostCount;
+            if (Object.hasOwn(card,"atk")) card.atk *= boostCount;
+            if (Object.hasOwn(card,"cool")) card.cool = 1;
+            addItem("p1","power",1);
+            updateAdventureScreen();
+        },
+    },
+    unclemanstatue: { // a random card and some coins for 100 health
+        options: [{choice: 1, h2: "Climb the statue.", p: "Seems a little dangerous.. Surely isn't that bad.. right?"}],
+        choose() {
+            speciallock = true;
+            addToDeck("p1",lootPick("standard"));
+            p1.health -= 100;
+            p1.coins += randNum(20,100);
+            if (p1.health < 1) p1.health = 1;
+            updateAdventureScreen();
+        },
+    },
+    flamebean: { // the Flame Bean relic for 50 health
+        options: [{choice: 1, h2: "Take the Bean Can.", p: "-50 health, but it must be worth it.. right?"}],
+        choose() {
+            speciallock = true;
+            p1.health -= 50;
+            p1.relics.flamebean = Object.assign({},relics.flamebean);
+            updateAdventureScreen();
+        },
+    },
+    celestial: { // Celestial Striker for 100 health
+        options: [{choice: 1, h2: "Join.", p: "Seek a better future."}],
+        choose() {
+            p1.health -= 100;
+            speciallock = true;
+            addToDeck("p1","celestialstriker");
+            addItem("p1","power",1);
+        },
+    },
+    crowattack: { // lose two random cards or 80 health
+        options: [
+            {choice: 1, h2: "Throw cards at them!", p: "Lose 2 random cards."},
+            {choice: 2, h2: "Run through the crows.", p: "Rahh!! They can't attack me!! -80 health."},
+        ],
+        choose(choice) {
+            if (speciallock != false) return;
+            speciallock = true;
+            if (choice == 1 && Object.keys(p1.deck).length > 2) {
+                sample(Object.keys(p1.deck),2).forEach((key) => delete p1.deck[key]);
+            } else {
+                p1.health -= 80;
+            }
+            updateAdventureScreen();
+        },
+    },
+    suddenurge: {
+        options: [{choice: 1, h2: "Steal.", p: "Gain an extra item for free!"}],
+        choose() {
+            if (speciallock != false) return;
+            speciallock = true;
+            p1.health -= 80;
+            updateAdventureScreen();
+        },
+    },
+    danceclubspill: { // lose 0-1 random cards; taking the cards also gives 2 new ones
+        options: [
+            {choice: 1, h2: "Take the Cards", p: "Take all the cards you see, may or may not be yours."},
+            {choice: 2, h2: "Leave Quickly", p: "Lose a few random cards."},
+        ],
+        choose(choice) {
+            if (speciallock != false) return;
+            speciallock = true;
+            let lose = () => sample(Object.keys(p1.deck),randNum(0,1)).forEach((key) => delete p1.deck[key]);
+            if (choice == 2 && Object.keys(p1.deck).length > 2) {
+                lose();
+            } else {
+                lose();
+                addToDeck("p1",lootPick("standard"));
+                addToDeck("p1",lootPick("standard"));
+            }
+        },
+    },
+    cardtornado: { // two random cards or 80 health
+        options: [
+            {choice: 1, h2: "Block the Tornado With Your Backpack", p: "+2 random cards."},
+            {choice: 2, h2: "Run Through the Tornado", p: "-80 health."},
+        ],
+        choose(choice) {
+            if (speciallock != false) return;
+            speciallock = true;
+            if (choice == 1) {
+                addToDeck("p1",lootPick("standard"));
+                addToDeck("p1",lootPick("standard"));
+            } else {
+                p1.health -= 80;
+            }
+        },
+    },
+    knowledge: { // +0.5 mana gain, or +25% max health
+        options: [
+            {choice: 1, h2: "Book of Mana Harnessing", p: "+0.5 mana gain."},
+            {choice: 2, h2: "Book of Life", p: "+25% more max health."},
+        ],
+        choose(choice) {
+            speciallock = true;
+            if (choice == 1) {
+                p1.managain += 0.5;
+            } else if (choice == 2) {
+                let am = Math.round(p1.maxhealth/4);
+                p1.maxhealth += am;
+                p1.health += am;
+            }
+            updateAdventureScreen();
+        },
+    },
+    rest: { // hotel rooms
+        options: [
+            {choice: 1, h2: "Standard Room", p: "+70 health, but at the cost of 50 coda coins. Capped at max health.", attrs: {"data-cost": 50, "data-heal": 70}},
+            {choice: 2, h2: "ULTRA-CHEAP Room", p: "Dirty, old mattresses for the night. It's free, but only heals 20 health.", attrs: {"data-cost": 0, "data-heal": 20}},
+        ],
+        choose(choice,data,element) {
+            if (speciallock) return;
+            if (p1.coins >= element.getAttribute("data-cost")) {
+                p1.coins -= element.getAttribute("data-cost");
+                p1.health += Number(element.getAttribute("data-heal"));
+                capPlayerHealth();
+                speciallock = true;
+            }
+            updateAdventureScreen();
+        },
+    },
+    mystery: { // 120 CC: a random card with doubled stats, up to 3 times
+        options: [{choice: 1, h2: "Mystery Box", p: "Lose 120 coda coins, but get a random card with DOUBLE stats."}],
+        choose() {
+            if (p1.coins < 120 || !(speciallock < 3)) return;
+            p1.coins -= 120;
+            speciallock = typeof speciallock == "boolean" ? 1 : speciallock + 1;
+            addToDeck("p1",null,["doubleStats"]);
+            updateAdventureScreen();
+        },
+    },
+    donate: { // every 10th donation: a Blessing, and the Charity unlock
+        options: [{choice: 1, h2: "Donate", p: "Donate 10 coda coins for the greater good"}],
+        choose(choice,data) {
+            if (p1.coins < 10 && startmod != "greg") return;
+            data.count += 1;
+            p1.coins -= 10;
+            if (data.count % 10 == 0) {
+                addItem("p1","blessing",1);
+                addUnlock("d1");
+            }
+        },
+    },
+    jamodarcardsdealer: { // guess the number: +100 or -100 CC
+        options: [
+            {choice: 1, h2: "1", p: "1 is simple. 1 is not composite or prime. 1 is superior."},
+            {choice: 2, h2: "2", p: "2*2 and 2+2 are the same. 2 is the only even prime. 2 is the way."},
+            {choice: 3, h2: "3", p: "3 rhymes with tree. 3 is a conservationist. #TeamThrees"},
+        ],
+        choose(choice) {
+            if (speciallock != false) return;
+            speciallock = true;
+            p1.coins += choice == randNum(1,3) ? 100 : -100;
+        },
+    },
+    jamodarcardsvendingmachine: { // 50 CC: a random drink, -50..+50 health and max health
+        options: [{choice: 1, h2: "Use Vending Machine", p: "Get a random drink."}],
+        choose() {
+            if (speciallock != false || p1.coins < 50) return;
+            speciallock = true;
+            p1.coins -= 50;
+            let drinks = {1: 50, 2: 25, 3: null, 4: -25, 5: -50}; // 3: anything from -20 to +20
+            let rand = randNum(1,5);
+            let change = drinks[rand] ?? randNum(-20,20);
+            p1.health += change;
+            p1.maxhealth += change;
+        },
+    },
+    strongwinds: { // lose a card and some coins, or 30 max health
+        options: [
+            {choice: 1, h2: "Keep Going", p: "Push further, but lose a card and a few coins along the way."},
+            {choice: 2, h2: "Succumb to the Winds", p: "-30 max health."},
+        ],
+        choose(choice) {
+            if (speciallock != false) return;
+            speciallock = true;
+            if (choice == 1 && Object.keys(p1.deck).length > 1) {
+                delete p1.deck[randItem(Object.keys(p1.deck))];
+                p1.coins = Math.max(0, p1.coins - randNum(15,70));
+            } else {
+                p1.maxhealth -= 30;
+                if (p1.health > p1.maxhealth) p1.health = p1.maxhealth;
+            }
+        },
+    },
+    filoriver: { // the subscription costs 150 CC
+        options: [{choice: 1, h2: "Pay the Subscription", p: "Pay."}],
+        choose() {
+            if (speciallock != false) return;
+            speciallock = true;
+            p1.coins -= 150;
+        },
+    },
+    filomeats: {
+        options: [
+            {choice: 1, h2: "Crispy BBQ Steak", className: "text-brown", p: "+50 max health & full stomach for 5 battles. Costs 100 CC"},
+            {choice: 2, h2: "Honey Chicken Wings", className: "text-yell", p: "+75 max health & full stomach for 3 battles. Costs 100 CC"},
+            {choice: 3, h2: "Flaming Reaper Chicken", className: "text-red", p: "-50 max health & flaming for 10 battles. Costs 50 CC"},
+        ],
+        choose(choice) {
+            if (choice == 1 && p1.coins >= 100) {
+                p1.maxhealth += 50;
+                p1.health += 50;
+                addItem("p1","fullstomach",5);
+                p1.coins -= 100;
+            } else if (choice == 2 && p1.coins >= 100) {
+                p1.maxhealth += 75;
+                p1.health += 75;
+                addItem("p1","fullstomach",3);
+                p1.coins -= 100;
+            } else if (choice == 3 && p1.coins >= 50) {
+                p1.maxhealth -= 50;
+                p1.health -= 50;
+                addItem("p1","flaming",10);
+                p1.coins -= 50;
+                checkDead();
+            }
+        },
+    },
+};
+/** Builds an event's options from its entry (title + options, or its own show). */
+function showSpecialEvent(special,data) {
+    let event = SPECIAL_EVENTS[special];
+    if (event.show) return event.show(data,special);
+    let wrap = specialEvent.createWrapper(special);
+    if (event.title) specialEvent.setTitle(event.title,wrap);
+    event.options.forEach((o) => {
+        let opt = specialEvent.addOption(`<h2${o.className ? ` class='${o.className}'` : ""}>${o.h2}</h2><p>${o.p}</p>`,o.choice,special,wrap);
+        Object.entries(o.attrs ?? {}).forEach(([k,v]) => opt.setAttribute(k,v));
+    });
+}
 function handleSpecial(special) {
     let data = curspecials[special];
     console.log(data);
@@ -6411,6 +6760,7 @@ function handleSpecial(special) {
         rerolls = tryAccess(data,"rerolls",5);
         rerolled = true;
     }
+    if (SPECIAL_EVENTS[special]) showSpecialEvent(special,data); // one-off events (Phase 6 registry)
     if (special == "chooserelic") { // Phase 5 boss reward: pick 1 of 3 relics, free
         embtnWrap.style.display = "block";
         embtn.innerHTML = "Choose a Relic";
@@ -6639,160 +6989,6 @@ function handleSpecial(special) {
         } else {
             byId("reroll").style.display = "block";
         }
-    }
-    if (special == "transformer") { // transform to rock dude
-        let specialdiv = specialEvent.createWrapper(special);
-        let opt1 = specialEvent.addOption("<h2>TRANSFORM</h2><p>Once you join the stone, there is no going back.</p>",1,special,specialdiv);;
-        // TODO - ACTUALLY ADD THE HANDLER FOR THE SPECIAL EVENT
-    }
-    if (special == "speedingcar") {
-        let specialdiv = specialEvent.createWrapper("speedingcar");
-        specialEvent.setTitle("What to do?",specialdiv);
-        specialEvent.addOption("<h2>Run Quickly</h2><p>Get out of the car's way, damaging cards in the process.</p>",1,special,specialdiv);
-        specialEvent.addOption("<h2>Stay Still</h2><p>The car can't hurt you, right?</p>",2,special,specialdiv);
-    }
-    if (special == "redstarshrine") { // Phase 5: Red Star deals paid with max health
-        let specialdiv = specialEvent.createWrapper(special);
-        specialEvent.setTitle("The shrine offers:",specialdiv);
-        dealPools.redstar.forEach((deal,i) => {
-            if (deal.kind == "relic" && Object.hasOwn(p1.relics,deal.name)) return; // relics are unique
-            let def = deal.kind == "relic" ? relics[deal.name] : cards[deal.name];
-            let blurb = liveText(deal.kind == "relic" ? def.advdesc : (def.advdesc ?? def.desc));
-            let opt = specialEvent.addOption(`<h2>${def.formal}</h2><p>${blurb}</p><p class="deal-cost">−${DEAL_MAX_HEALTH_COST} max health</p>`,i,special,specialdiv);
-            opt.classList.add("deal");
-        });
-    }
-    if (special == "beancandispenser") { // give 50 health for 20 coda coins
-        let specialdiv = specialEvent.createWrapper(special);
-        specialEvent.addOption("<h2>Bean Dispenser</h2><p>+50 health, but at the cost of 20 coda coins. Capped at max health.</p>",1,special,specialdiv);;
-    }
-    if (special == "drinkrobot") { // give two options: good cola and fake cola
-        let specialdiv = specialEvent.createWrapper(special);
-        let opt1 = specialEvent.addOption("<h2>FEEBOLE COLA</h2><p>A cola that many Feebolians drink. Sounds like ebola. 25 cost.</p>",1,special,specialdiv);;
-        opt1.setAttribute("data-cost",25);
-        opt1.setAttribute("data-heal",40);
-        let opt2 = specialEvent.addOption("<h2>NEON ENERGY</h2><p>NEON ENERGY! AMAZING FOR THE MIND! ULTIMATE ENERGY! 100 cost.</p>",2,special,specialdiv);;
-        opt2.setAttribute("data-cost",100);
-        opt2.setAttribute("data-heal",-70);
-    }
-    if (special == "fight") { // cause fight with fakecoins
-        let specialdiv = specialEvent.createWrapper(special);
-        let opt1 = specialEvent.addOption(`<h2>${data.h2}</h2><p>${data.p}</p>`,1,special,specialdiv);
-        opt1.setAttribute("data-cost",-50);
-        opt1.setAttribute("data-fight",data.enemy);
-    }
-    if (special == "gainpower") {
-        let specialdiv = specialEvent.createWrapper(special);
-        byId("sc3").style.display = "none";
-        byId("sc2").style.display = "none";
-        specialEvent.addOption("<h2>GAIN POWER</h2><p>BECOME THE ALMIGHTY</p>",1,special,specialdiv);;
-    }
-    if (special == "risk") {
-        let specialdiv = specialEvent.createWrapper(special);
-        byId("sc2").style.display = "none";
-        byId("sc3").style.display = "none";
-        specialEvent.addOption("<h2>Take the risk.</h2><p>???</p>",1,special,specialdiv);;
-    }
-    if (special == "unclemanstatue") {
-        let specialdiv = specialEvent.createWrapper(special);
-        byId("sc2").style.display = "none";
-        byId("sc3").style.display = "none";
-        specialEvent.addOption("<h2>Climb the statue.</h2><p>Seems a little dangerous.. Surely isn't that bad.. right?</p>",1,special,specialdiv);;
-    }
-    if (special == "flamebean") {
-        let specialdiv = specialEvent.createWrapper(special);
-        byId("sc2").style.display = "none";
-        byId("sc3").style.display = "none";
-        specialEvent.addOption("<h2>Take the Bean Can.</h2><p>-50 health, but it must be worth it.. right?</p>",1,special,specialdiv);;
-    }
-    if (special == "celestial") {
-        let specialdiv = specialEvent.createWrapper(special);
-        byId("sc2").style.display = "none";
-        byId("sc3").style.display = "none";
-        specialEvent.addOption("<h2>Join.</h2><p>Seek a better future.</p>",1,special,specialdiv);;
-    }
-    if (special == "crowattack") {
-        let specialdiv = specialEvent.createWrapper(special);
-        byId("sc3").style.display = "none";
-        specialEvent.addOption("<h2>Throw cards at them!</h2><p>Lose 2 random cards.</p>",1,special,specialdiv);;
-        specialEvent.addOption("<h2>Run through the crows.</h2><p>Rahh!! They can't attack me!! -80 health.</p>",2,special,specialdiv);;
-    }
-    if (special == "suddenurge") {
-        let specialdiv = specialEvent.createWrapper(special);
-        byId("sc3").style.display = "none";
-        byId("sc2").style.display = "none";
-        specialEvent.addOption("<h2>Steal.</h2><p>Gain an extra item for free!</p>",1,special,specialdiv);;
-    }
-    if (special == "danceclubspill") {
-        let specialdiv = specialEvent.createWrapper(special);
-        byId("sc3").style.display = "none";
-        specialEvent.addOption("<h2>Take the Cards</h2><p>Take all the cards you see, may or may not be yours.</p>",1,special,specialdiv);;
-        specialEvent.addOption("<h2>Leave Quickly</h2><p>Lose a few random cards.</p>",2,special,specialdiv);;
-    }
-    if (special == "cardtornado") {
-        let specialdiv = specialEvent.createWrapper(special);
-        byId("sc3").style.display = "none";
-        specialEvent.addOption("<h2>Block the Tornado With Your Backpack</h2><p>+2 random cards.</p>",1,special,specialdiv);;
-        specialEvent.addOption("<h2>Run Through the Tornado</h2><p>-80 health.</p>",2,special,specialdiv);;
-    }
-    if (special == "knowledge") {
-        let specialdiv = specialEvent.createWrapper(special);
-        byId("sc3").style.display = "none";
-        specialEvent.addOption("<h2>Book of Mana Harnessing</h2><p>+0.5 mana gain.</p>",1,special,specialdiv);;
-        specialEvent.addOption("<h2>Book of Life</h2><p>+25% more max health.</p>",2,special,specialdiv);;
-    }
-    if (special == "rest") {
-        let specialdiv = specialEvent.createWrapper(special);
-        let opt1 = specialEvent.addOption("<h2>Standard Room</h2><p>+70 health, but at the cost of 50 coda coins. Capped at max health.</p>",1,special,specialdiv);
-        opt1.setAttribute("data-cost",50);
-        opt1.setAttribute("data-heal",70);
-        let opt2 = specialEvent.addOption("<h2>ULTRA-CHEAP Room</h2><p>Dirty, old mattresses for the night. It's free, but only heals 20 health.</p>",2,special,specialdiv);
-        opt2.setAttribute("data-cost",0);
-        opt2.setAttribute("data-heal",20);
-        
-    }
-    if (special == "mystery") {
-        let specialdiv = specialEvent.createWrapper(special);
-        specialdiv2.style.display = "none";
-        byId("sc2").style.display = "none";
-        byId("sc3").style.display = "none";
-        specialEvent.addOption("<h2>Mystery Box</h2><p>Lose 120 coda coins, but get a random card with DOUBLE stats.</p>",1,special,specialdiv);
-    }
-    if (special == "donate") {
-        let specialdiv = specialEvent.createWrapper(special);
-        specialEvent.addOption("<h2>Donate</h2><p>Donate 10 coda coins for the greater good</p>",1,special,specialdiv);
-    }
-    if (special == "jamodarcardsdealer") {
-        let specialdiv = specialEvent.createWrapper(special);
-        specialdiv2.style.display = "none";
-        specialEvent.addOption("<h2>1</h2><p>1 is simple. 1 is not composite or prime. 1 is superior.</p>",1,special,specialdiv);
-        specialEvent.addOption("<h2>2</h2><p>2*2 and 2+2 are the same. 2 is the only even prime. 2 is the way.</p>",2,special,specialdiv);
-        specialEvent.addOption("<h2>3</h2><p>3 rhymes with tree. 3 is a conservationist. #TeamThrees</p>",3,special,specialdiv);
-    }
-    if (special == "jamodarcardsvendingmachine") {
-        let specialdiv = specialEvent.createWrapper(special);
-        specialdiv2.style.display = "none";
-        byId("sc2").style.display = "none";
-        byId("sc3").style.display = "none";
-        specialEvent.addOption("<h2>Use Vending Machine</h2><p>Get a random drink.</p>",1,special,specialdiv);
-    }
-    if (special == "strongwinds") {
-        let specialdiv = specialEvent.createWrapper(special);
-        byId("sc3").style.display = "none";
-        specialEvent.addOption("<h2>Keep Going</h2><p>Push further, but lose a card and a few coins along the way.</p>",1,special,specialdiv);;
-        specialEvent.addOption("<h2>Succumb to the Winds</h2><p>-30 max health.</p>",2,special,specialdiv);
-    }
-    if (special == "filoriver") {
-        let specialdiv = specialEvent.createWrapper(special);
-        byId("sc2").style.display = "none";
-        byId("sc3").style.display = "none";
-        specialEvent.addOption("<h2>Pay the Subscription</h2><p>Pay.</p>",1,special,specialdiv);
-    }
-    if (special == "filomeats") {
-        let specialdiv = specialEvent.createWrapper(special);
-        specialEvent.addOption("<h2 class='text-brown'>Crispy BBQ Steak</h2><p>+50 max health & full stomach for 5 battles. Costs 100 CC</p>",1,special,specialdiv);
-        specialEvent.addOption("<h2 class='text-yell'>Honey Chicken Wings</h2><p>+75 max health & full stomach for 3 battles. Costs 100 CC</p>",2,special,specialdiv);
-        specialEvent.addOption("<h2 class='text-red'>Flaming Reaper Chicken</h2><p>-50 max health & flaming for 10 battles. Costs 50 CC",3,special,specialdiv);
     }
     if (Object.hasOwn(data,"showopt")) {
         let specialdiv = specialEvent.createWrapper(special);
@@ -7519,284 +7715,7 @@ function handleSpecialCard(element) {
     if (special == "buyrelic" && element.hasAttribute("data-relic") && element.hasAttribute("data-cost")) {
         buyShopRelic(element);
     }
-    if (special == "mystery" && p1.coins >= 120 && speciallock < 3) {
-        p1.coins -= 120;
-        if (typeof speciallock == "boolean") {
-            speciallock = 1;
-        } else {
-            speciallock++;
-        }
-        addToDeck("p1",null,["doubleStats"]); // Mystery: a random card with doubled stats
-        updateAdventureScreen();
-    }
-    if (special == "speedingcar" && speciallock == false) { // damage card or take damage
-        speciallock = true;
-        console.log(choice);
-        if (choice == 1) { // first option, debuffs cards
-            for (let i =0; i < 2; i++) {
-                let card = randKey(p1.deck);
-                card.hp *= randNum(7,9)/10;
-                if (Object.hasOwn(card,"atk")) {
-                    card.atk = Math.round(card.atk*randNum(8,9.5)/10);
-                }
-                if (Object.hasOwn(card,"heal")) {
-                    card.heal = Math.round(card.heal*randNum(8,9.5)/10);
-                }
-                if (Object.hasOwn(card,"cool") && randNum(1,2) == 1) {
-                    card.cool += randNum(0,1);
-                }
-                if (Object.hasOwn(card,"coolleft")) {
-                    card.coolleft += randNum(0,1);
-                }
-            }
-        } else {
-            p1.health -= 80; // take damage from car
-        }
-        
-        updateAdventureScreen();
-    }
-    if (special == "redstarshrine") takeDeal(element,dealPools.redstar[choice]);
-    if (special == "beancandispenser" && p1.coins >= 30) {
-        p1.coins -= 30;
-        p1.health += 50;
-        p1.maxhealth += 50;
-        updateAdventureScreen();
-    }
-    if (Object.keys(curspecials).includes("drinkrobot")) {
-        if (p1.coins >= element.getAttribute("data-cost")) {
-            p1.coins -= element.getAttribute("data-cost");
-            p1.health += Number(element.getAttribute("data-heal"));
-            capPlayerHealth();
-            if (p1.health < 1) {
-                p1.health = 1;
-            }
-            speciallock= true;
-        }
-        updateAdventureScreen();
-    }
-    if (Object.keys(curspecials).includes("gainpower") && speciallock ==false) {
-        speciallock = true;
-        p1.maxhealth = 1;
-        p1.health = 1;
-        for (let z = 0; z < Object.keys(p1.deck).length; z++) { // make all cards gain double stats, but set health to 1.
-            let chosencard = p1.deck[Object.keys(p1.deck)[z]];
-            chosencard.hp *= 2;
-            if (Object.hasOwn(chosencard,"atk")) {
-                chosencard.atk *= 2;
-            }
-            if (Object.hasOwn(chosencard,"heal")) {
-                chosencard.heal *= 2;
-            }
-        }
-        addItem("p1","power",1);
-        updateAdventureScreen();
-    }
-    if (special == "risk" && Object.keys(p1.deck).length > 1) { // delete all cards except one, that card becomes the paragon.
-        let card = randKey(p1.deck);
-        let boostCount = 1;
-        Object.keys(p1.deck).forEach(function(key) {
-            if (p1.deck[key] != card) {
-                boostCount += 0.25;
-                delete p1.deck[key];
-            }
-        });
-        card.hp *= boostCount;
-        if (Object.hasOwn(card,"atk")) {
-            card.atk *= boostCount;
-        }
-        if (Object.hasOwn(card,"cool")) {
-            card.cool = 1;
-        }
-        addItem("p1","power",1);
-        updateAdventureScreen();
-    }
-    if (special == "unclemanstatue") { // give random card at cost of 100 hp
-        speciallock = true;
-        let card = lootPick("standard");
-        addToDeck("p1",card); // was card.name on a string, so it never gave a card
-        p1.health -= 100;
-        p1.coins += randNum(20,100);
-        if (p1.health < 1) {
-            p1.health = 1;
-        }
-        updateAdventureScreen();
-    }
-    if (special == "flamebean") { // give flamebean relic
-        speciallock = true;
-        p1.health -= 50;
-        let key = {};
-        Object.assign(key,relics.flamebean);
-        p1.relics["flamebean"] = key;
-        updateAdventureScreen();
-    }
-    if (special == "celestial") { // add celestial striker to deck
-        p1.health -= 100;
-        speciallock = true;
-        addToDeck("p1","celestialstriker");
-        addItem("p1","power",1);
-    }
-    if (special == "rest" && !speciallock) {
-        if (p1.coins >= element.getAttribute("data-cost")) {
-            p1.coins -= element.getAttribute("data-cost");
-            p1.health += Number(element.getAttribute("data-heal"));
-            capPlayerHealth();
-            speciallock= true;
-        }
-        
-        updateAdventureScreen();
-    }
-    if (special == "knowledge") {
-        speciallock = true;
-        if (choice == 1) {
-            p1.managain += 0.5;
-        } else if (choice == 2) {
-            let am = Math.round(p1.maxhealth/4);
-            p1.maxhealth += am;
-            p1.health += am;
-        }
-        updateAdventureScreen();
-    }
-    if (special == "crowattack" && speciallock ==false) {
-        // lose two random cards or 80 health
-        speciallock = true;
-        if (choice == 1 && Object.keys(p1.deck).length > 2) {
-            let zecards = sample(Object.keys(p1.deck),2);
-            for (let i =0; i < zecards.length; i++) {
-                delete p1.deck[zecards[i]];
-            }
-        } else {
-            p1.health -= 80;
-        }
-        updateAdventureScreen();
-    }
-    if (special == "suddenurge" && speciallock ==false) {
-        speciallock = true;
-        p1.health -= 80;
-        updateAdventureScreen();
-    }
-    if (special=="danceclubspill" && speciallock ==false) {
-        speciallock = true;
-        let magnitude = [0,1];
-        if (choice == 2 && Object.keys(p1.deck).length > 2) {
-            let zecards = sample(Object.keys(p1.deck),randNum(magnitude[0],magnitude[1]));
-            for (let i =0; i < zecards.length; i++) {
-                delete p1.deck[zecards[i]];
-            }
-        } else {
-            let zecards = sample(Object.keys(p1.deck),randNum(magnitude[0],magnitude[1]));
-            for (let i =0; i < zecards.length; i++) {
-                delete p1.deck[zecards[i]];
-            }
-            let card = lootPick("standard");
-            addToDeck("p1",card);
-            card = lootPick("standard");
-            addToDeck("p1",card);
-        }
-        
-    }
-    if (special=="donate") {
-        if (p1.coins >= 10 || startmod == "greg") {
-            data.count += 1;
-            p1.coins -= 10;
-            if (data.count % 10 == 0) {
-                addItem("p1","blessing",1);
-                addUnlock("d1");
-            }
-        }
-    }
-    if (special=="cardtornado" && speciallock ==false) {
-        speciallock = true;
-        if (choice == 1) {
-            let card = lootPick("standard");
-            addToDeck("p1",card);
-            card = lootPick("standard");
-            addToDeck("p1",card);
-        } else {
-            p1.health -= 80;
-
-        }
-        
-    }
-    if (special=="jamodarcardsvendingmachine" && speciallock ==false && p1.coins >= 50) {
-        speciallock = true;
-        p1.coins -= 50;
-        let rand = randNum(1,5);
-        if (rand == 1) {
-            p1.health += 50;
-            p1.maxhealth += 50;
-        } // GOOD DRINK!
-        if (rand == 2) {
-            p1.health += 25;
-            p1.maxhealth += 25;
-        } // Eh, decent!
-        if (rand == 3) {
-            let rand2 = randNum(-20,20);
-            p1.health += rand2;
-            p1.maxhealth += rand2;
-        } // True rand
-        if (rand == 4) {
-            p1.health -= 25;
-            p1.maxhealth -= 25;
-        }
-        if (rand == 5) {
-            p1.health -= 50;
-            p1.maxhealth -= 50;
-        }// RIP
-    }
-    if (special=="jamodarcardsdealer" && speciallock ==false) {
-        speciallock = true;
-        let chosen = randNum(1,3);
-        if (choice == chosen) {
-            p1.coins += 100;
-        } else {
-            p1.coins -= 100;
-        }
-    }
-    if (special=="strongwinds" && speciallock ==false) {
-        speciallock = true;
-        if (choice == 1 && Object.keys(p1.deck).length > 1) {
-            // option 1: lose a card & a few coins
-            let zecard = randItem(Object.keys(p1.deck));
-            delete p1.deck[zecard];
-            p1.coins -= randNum(15,70);
-            if (p1.coins < 0) {
-                p1.coins = 0;
-            }
-        } else {
-            // option 2: lose 30 max health
-            p1.maxhealth -= 30;
-            if (p1.health > p1.maxhealth) {
-                p1.health = p1.maxhealth;
-            }
-        }
-    }
-    if (special=="filoriver" && speciallock ==false) {
-        // the subscription costs 150 coda coins
-        speciallock = true;
-        p1.coins -= 150;
-    }
-    if (special=="filomeats") {
-        if (choice == 1 && p1.coins >= 100) {
-            // option 1: +50 max health, fs for 5 battles
-            p1.maxhealth += 50;
-            p1.health += 50;
-            addItem("p1","fullstomach",5);
-            p1.coins -= 100;
-        } else if (choice == 2 && p1.coins >= 100) {
-            // option 2: +75 max health, fs for 3 battles
-            p1.maxhealth += 75;
-            p1.health += 75;
-            addItem("p1","fullstomach",3);
-            p1.coins -= 100;
-        } else if (choice == 3 && p1.coins >= 50) {
-            // option 3: -50 max health, fs 
-            p1.maxhealth -= 50;
-            p1.health -= 50;
-            addItem("p1","flaming",10);
-            p1.coins -= 50;
-            checkDead();
-        }
-    }
+    SPECIAL_EVENTS[special]?.choose(choice,data,element); // one-off events (Phase 6 registry)
     element.style.border = "7px solid black";
     
     if (Object.hasOwn(data,"choices") && Object.hasOwn(data.choices[choice],"actiontext")) {
