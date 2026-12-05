@@ -1275,7 +1275,7 @@ var locations = {
         desc: "self-ac·tu·al·i·za·tion: the realization or fulfillment of one's talents and potentialities, especially considered as a drive or need present in everyone.",
         loretext: "In the deep forest, you heard a strange, familiar noise that seemed out of place. Drawn closer to this ever louder noise, you came to see a wonderful lake full of almost of perfectly reflective water. The starry night sky shone down on the lake and reflected back in a slightly bluer hue. However, that was not the thing that caught your attention. It was .bold{yourself} || You: Man, since when was I this old.. || You rubbed your face as you gazed at the reflection of yourself. You always tried to ignore what you looked like, but this time.. it was impossible to.||.text-maxi{.bold{REMEMBER THAT ONLY ONE CHARACTER CARD CAN BE OBTAINED IN A RUN. CHOOSE WISELY.}}", 
         proceedtext: "Continue your journey.",
-        special: {"gaincard":{"cardgain":"sentinel_nephew",rerolls:0},},
+        ultimatecharge: 1, // Phase 4.12: gave the Nephew sentinel card; now +1 charge for your ultimate
         nextloc: "trafficlordappear",
         locimg: "roadtocoda.png",
     },
@@ -2263,36 +2263,39 @@ var relics = {
         img: "stormbean.png",
     },
 }
-var sentinel_cards = {
-    sentinel_nephew: {
-        name: "sentinel_nephew",
-        ability: {
-            name: "unemployment",
-            formal: "Unempl*yment",
-            desc: "Fire all of the cards in the opponent's inventory. Those cards can no longer be used in battle.",
-            chargeuse: 2, // charge needed 
-            charge: 0, // charge have currently
-        }
+// Character ultimates (Phase 4.12): innate from run start, one per playable character. Charge rules are each ability's own.
+// chargeper "battle": +1 charge at every battle start, needs chargeuse. initcool: player turns in a battle before it's ready;
+// battlecool: battles it stays disabled after use. manause: mana it costs to unleash.
+var ultimates = {
+    nephew: {
+        name: "unemployment",
+        formal: "Unempl*yment",
+        character: "Nephew",
+        desc: "Fire all of the cards in the opponent's inventory. Those cards can no longer be drawn this battle.",
+        chargeper: "battle",
+        chargeuse: 2,
+        manause: 8,
+        img: "img/cards/sentinel_nephew.png",
     },
-    sentinel_janjo: {
-        name: "sentinel_janjo",
-        ability: {
-            name: "beanaddiction",
-            formal: "Bean Addiction",
-            desc: "Materialize a random legendary bean can.",
-            battlecool: 5, // after use, disabled for X battles
-            initcool: 3, // number of turns need to be played in battle bfeore use
-        }
+    greg: {
+        name: "defaulted_debts",
+        formal: "Defaulted Debts",
+        character: "Greg",
+        desc: "Deal damage equal to how much CC you are in debt (max 150), through the enemy cards in order: what's left after a kill carries to the next card.",
+        chargeper: "battle",
+        chargeuse: 2,
+        manause: 6,
+        img: null,
     },
-    sentinel_greg: {
-        name: "sentinel_greg",
-        ability: {
-            name: "defaulted_debts",
-            formal: "Defaulted Debts",
-            desc: "For every CC you are in debt, deal 2 damage to the enemy. Free yourself from debt.",
-            battlecool: 6, // after use, disabled for X battles
-            initcool: 4, // number of turns need to be played in battle bfeore use
-        }
+    janjo: {
+        name: "beanaddiction",
+        formal: "Bean Addiction",
+        character: "Janjo",
+        desc: "Materialize a random legendary bean can: gain a legendary Bean relic you don't own, for the rest of this battle.",
+        initcool: 3,
+        battlecool: 5,
+        manause: 0,
+        img: null,
     },
 }
 var cards = {
@@ -3753,6 +3756,7 @@ var cards = {
     },
     sentinel_nephew: {
         name: "sentinel_nephew",
+        obtainable: false, // Phase 4.12: now the character's innate ultimate
         formal: "Nephew",
         hp: 300,
         manause: 8,
@@ -3789,6 +3793,7 @@ var cards = {
     },
     sentinel_greg: {
         name: "sentinel_greg",
+        obtainable: false, // Phase 4.12: now the character's innate ultimate
         formal: "Greg",
         hp: 120,
         manause: 6,

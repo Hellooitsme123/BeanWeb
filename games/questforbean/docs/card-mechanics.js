@@ -336,9 +336,7 @@ const M = {
 
   // ---------------- Sentinel ----------------
   sentinel_nephew: [
-    'Sentinel (one per deck). Gains 1 charge at the start of every battle; ability costs 2 charge.',
-    '**Unemployment**: every card currently on the enemy grid is removed from their draw pool for the rest of the battle (they stay on the grid).',
-    'Fixed in overhaul: it never removed anything before.',
+    '**Retired as a card** (not obtainable). Unemployment is now Nephew\'s innate **ultimate** (HUD panel): +1 charge per battle, needs 2, costs 8 mana. Every card on the enemy grid is removed from their draw pool for the rest of the battle (they stay on the grid). Forest Lake now gives +1 ultimate charge instead of this card.',
   ],
   sentinel_cheesedino: [
     `Sentinel. Gains 1 charge every time you use a card; ability costs 8.`,
@@ -346,8 +344,7 @@ const M = {
     `Moved backwards by Deadstep; buffed by Deafening Scream.`,
   ],
   sentinel_greg: [
-    `Sentinel (Greg start). Gains 1 charge at the start of every battle; ability costs 2.`,
-    `**Default**: if you are in debt (negative coins), deals damage equal to the debt (max 150) through the enemy grid in order; damage left after a kill carries to the next card.`,
+    `**Retired as a card** (not obtainable). **Defaulted Debts** is now Greg's innate **ultimate** (HUD panel): +1 charge per battle, needs 2, costs 6 mana. If you are in debt, deals damage equal to the debt (max 150) through the enemy cards in order; what's left after a kill carries to the next card. Not in debt: refused, nothing spent.`,
   ],
 };
 

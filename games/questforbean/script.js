@@ -2443,6 +2443,7 @@ function update(reset = null) {
     selectedCards = selectedCards.filter((x) => byId(x));
     if (pendingHeal != null && (turn != 1 || cardmode != 1 || !Game.p1.inventory[pendingHeal])) pendingHeal = null;
     document.querySelector("#player-div .player-bar")?.classList.toggle("heal-target",pendingHeal != null);
+    renderUltimatePanel();
     // -- DISPLAY CARDS
     // Intents: during your turn, the enemy's plan for its next turn (recomputed every update); during its turn, what's left of it
     let intentUids = turn == 1 ? planEnemyTurn().map((p) => p.card.uid) : enemyTurnPlan.slice();
@@ -2689,11 +2690,7 @@ function startBattle(enemy) {
     reloading = false;
     battletext.innerHTML = "Next Card: "+p1.drawarr[p1.drawarrindex];
 
-    objectToArray(p1.deck).forEach((card) => {
-        if (card.name == "sentinel_nephew" || card.name == "sentinel_greg") {
-            card.charge += 1;
-        }
-    });
+    ultimateBattleStart();
 
     for (let i = 0; i < 3; i++) {
         drawCard("p1",false,null,"Start");
@@ -2750,6 +2747,7 @@ function startBattle(enemy) {
     update();
 }
 function endBattle(outcome) {
+    ultimateBattleEnd();
     ultrawrapimg.src = "";
     if (p1.battleStartMaxHealth != undefined && p1.maxhealth > p1.battleStartMaxHealth) {
         p1.maxhealth = p1.battleStartMaxHealth;
@@ -5408,32 +5406,11 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                 } else {
                     card.charge -= card.ability.chargeuse;
                 }
-                if (card.name == "sentinel_nephew") {
-                    showEventText("UNEMPLOYMENT ACTIVATED!","critical");
-                    grid(stropp).forEach((chosen) => {
-                        exhaustCard(opponent,chosen.source); // was comparing card objects to a key string, so it never removed anything
-                    });
-                }
                 if (card.name == "sentinel_cheesedino") {
                     showEventText("CARD MARKED!","critical");
                     // marks the selected enemy card, or the first one (used to always look at p2 and index by the slot id string)
                     let chosen = selectOpp.length > 0 ? idsToCard(opponent.inventory,[selectOpp[0]])[0] : grid(stropp)[0];
                     if (chosen) addEffect(chosen,"marked",{s:1,t:1});
-                }
-                if (card.name == "sentinel_greg") {
-                    let damageDeal = Math.min(-user.coins,150); // capped: debt used to mean unlimited damage
-                    if (damageDeal > 0) {
-                        let targets = grid(stropp); // snapshot: damageCard removes dead cards as we go
-                        for (let i = 0; i < targets.length; i++) {
-                            let chosen = targets[i];
-                            let damageDealt = damageCard(card,chosen,damageDeal,stropp,strmain);
-                            damageDeal -= damageDealt;
-                            console.log(damageDeal,damageDealt);
-                            if (damageDeal <= 0) {
-                                break;
-                            }
-                        }
-                    }
                 }
             }
                 user.mana -= card.manause;
@@ -5617,7 +5594,172 @@ function discard(player, index = null) {
     }
     
 }
+// -- CHARACTER ULTIMATES (Phase 4.12) --
+// p1.ultimate = {key, charge, cooldownUntil}; definitions in data.js `ultimates`. Unleashed from the HUD panel.
+const IMPLEMENTED_BEANS = ["flamebean","lightningbean"]; // legendary beans with code; Bean Addiction picks from these
+function ultimateDef() {
+    return p1.ultimate ? ultimates[p1.ultimate.key] : undefined;
+}
+/** Player turns played this battle (`turns` counts both sides). */
+function playerRounds() {
+    return Math.floor(turns/2);
+}
+/** {ready, reason}: whether the ultimate can be unleashed right now (ignores whose turn it is). */
+function ultimateStatus() {
+    let def = ultimateDef(), u = p1.ultimate;
+    if (!def) return {ready: false, reason: "No ultimate"};
+    if (def.chargeuse && u.charge < def.chargeuse) return {ready: false, reason: `Charge ${u.charge}/${def.chargeuse}`};
+    if (def.battlecool && (p1.battlesFought ?? 0) < u.cooldownUntil) {
+        let left = u.cooldownUntil - (p1.battlesFought ?? 0);
+        return {ready: false, reason: `Recharging: ${left} more battle${left > 1 ? "s" : ""}`};
+    }
+    if (def.initcool && playerRounds() < def.initcool) {
+        let left = def.initcool - playerRounds();
+        return {ready: false, reason: `Ready in ${left} turn${left > 1 ? "s" : ""}`};
+    }
+    if (p1.mana < (def.manause ?? 0)) return {ready: false, reason: `Needs ${def.manause} mana`};
+    return {ready: true, reason: "Ready"};
+}
+function ultimateBattleStart() {
+    p1.battlesFought = (p1.battlesFought ?? 0) + 1;
+    p1.tempRelics = [];
+    let def = ultimateDef();
+    if (def?.chargeper == "battle") p1.ultimate.charge += 1;
+}
+function ultimateBattleEnd() {
+    (p1.tempRelics ?? []).forEach((r) => delete p1.relics[r]); // Bean Addiction's bean lasts one battle
+    p1.tempRelics = [];
+}
+/** Unleashes your ultimate. Returns false (and says why) if it can't. */
+function useUltimate() {
+    if (turn != 1) return false;
+    let def = ultimateDef();
+    let status = ultimateStatus();
+    if (!status.ready) {
+        showEventText(`${def?.formal ?? "Ultimate"}: ${status.reason}`,"danger");
+        return false;
+    }
+    let u = p1.ultimate;
+    if (def.name == "unemployment") {
+        showEventText("UNEMPLOYMENT ACTIVATED!","critical");
+        grid("p2").forEach((chosen) => exhaustCard(p2,chosen.source));
+    }
+    if (def.name == "defaulted_debts") {
+        let damageDeal = Math.min(-p1.coins,150); // capped: debt used to mean unlimited damage
+        if (damageDeal <= 0) {
+            showEventText("Defaulted Debts: you aren't in debt.","danger");
+            return false;
+        }
+        showEventText("DEFAULTED DEBTS!","critical");
+        let greg = {name: "greg", formal: "Greg", effects: {}}; // the attacker for damageCard (no card on the grid)
+        let targets = grid("p2"); // snapshot: damageCard removes dead cards as we go
+        for (let i = 0; i < targets.length && damageDeal > 0; i++) {
+            damageDeal -= damageCard(greg,targets[i],damageDeal,"p2","p1");
+        }
+    }
+    if (def.name == "beanaddiction") {
+        let pool = IMPLEMENTED_BEANS.filter((b) => !Object.hasOwn(p1.relics,b));
+        if (pool.length == 0) {
+            showEventText("Bean Addiction: you already have every bean.","danger");
+            return false;
+        }
+        let bean = randItem(pool);
+        addRelic("p1",bean);
+        p1.tempRelics.push(bean);
+        showEventText(`BEAN ADDICTION: ${relics[bean].formal} for this battle!`,"critical");
+    }
+    p1.mana -= def.manause ?? 0;
+    if (def.chargeuse) u.charge -= def.chargeuse;
+    if (def.battlecool) u.cooldownUntil = (p1.battlesFought ?? 0) + def.battlecool + 1;
+    update();
+    return true;
+}
+// -- ULTIMATE UI (Phase 4.12b) -- built here so index.html / style.css don't need to change
+function ultimatePortraitHTML(def,size) {
+    if (def.img) return `<img src="${def.img}" alt="" style="width:${size}px;height:${size}px;object-fit:cover;border-radius:8px;">`;
+    return `<div style="width:${size}px;height:${size}px;border-radius:8px;display:flex;align-items:center;justify-content:center;background:#3a3550;color:#fff;font-weight:bold;font-size:${Math.round(size/2)}px;">${def.character[0]}</div>`;
+}
+function ultimatePipsHTML(def) {
+    let u = p1.ultimate;
+    if (def.chargeuse) {
+        let pips = "";
+        for (let i = 0; i < def.chargeuse; i++) pips += `<span class="ult-pip${i < u.charge ? " full" : ""}"></span>`;
+        let extra = u.charge > def.chargeuse ? ` <span class="ult-extra">+${u.charge - def.chargeuse}</span>` : "";
+        return pips + extra;
+    }
+    return "";
+}
+/** How it charges, in words (for tooltips and the backpack). */
+function ultimateRuleText(def) {
+    let parts = [];
+    if (def.chargeper == "battle") parts.push(`+1 charge each battle, needs ${def.chargeuse}`);
+    if (def.initcool) parts.push(`usable after ${def.initcool} turns in a battle`);
+    if (def.battlecool) parts.push(`then recharges for ${def.battlecool} battles`);
+    if (def.manause) parts.push(`costs ${def.manause} mana`);
+    return parts.join(" · ");
+}
+function renderUltimatePanel() {
+    let def = ultimateDef();
+    let panel = byId("ultimate-panel");
+    if (!def) { panel?.remove(); return; }
+    if (!panel) {
+        panel = document.createElement("div");
+        panel.id = "ultimate-panel";
+        document.querySelector("#player-div .player-bar")?.appendChild(panel);
+        panel.addEventListener("click",(e) => { if (e.target.closest("#ultimate-btn")) useUltimate(); });
+    }
+    let status = ultimateStatus();
+    let canClick = status.ready && turn == 1;
+    panel.classList.toggle("ready",status.ready);
+    panel.title = `${def.formal}: ${def.desc}\n${ultimateRuleText(def)}`;
+    panel.innerHTML = `
+        <div class="ult-portrait">${ultimatePortraitHTML(def,44)}</div>
+        <div class="ult-body">
+            <div class="ult-name">${def.formal}</div>
+            <div class="ult-pips">${ultimatePipsHTML(def)}<span class="ult-status">${status.ready ? "READY" : status.reason}</span></div>
+        </div>
+        <button type="button" id="ultimate-btn" ${canClick ? "" : "disabled"}>UNLEASH</button>`;
+}
+/** Read-only line for the backpack screen. */
+function ultimateSummaryHTML() {
+    let def = ultimateDef();
+    if (!def) return "";
+    let u = p1.ultimate, state;
+    if (def.chargeuse) state = `charge ${u.charge}/${def.chargeuse}${u.charge >= def.chargeuse ? " (ready)" : ""}`;
+    else {
+        let left = Math.max(0, u.cooldownUntil - ((p1.battlesFought ?? 0) + 1));
+        state = left > 0 ? `recharging: ${left} more battle${left > 1 ? "s" : ""}` : "ready next battle";
+    }
+    return `<div class="ult-summary" title="${def.desc}">${ultimatePortraitHTML(def,28)}<span><b>Ultimate: ${def.formal}</b> — ${state}</span></div>`;
+}
+// character select: show each character's ultimate
+document.querySelectorAll(".startmods[data-character]").forEach((el) => {
+    let def = ultimates[el.getAttribute("data-character")];
+    if (def) el.insertAdjacentHTML("beforeend",`<p class="ult-select"><b>Ultimate: ${def.formal}</b> — ${def.desc} <i>(${ultimateRuleText(def)})</i></p>`);
+});
+(function ultimateStyles() {
+    let style = document.createElement("style");
+    style.textContent = `
+#ultimate-panel { display:flex; align-items:center; gap:8px; margin-top:6px; padding:5px 8px; border-radius:10px; background:rgba(30,26,46,0.75); color:#eee; font-size:13px; cursor:default; max-width:340px; }
+#ultimate-panel.ready { box-shadow:0 0 0 2px rgba(255,200,60,0.9), 0 0 14px rgba(255,200,60,0.6); }
+#ultimate-panel .ult-portrait { flex:none; }
+#ultimate-panel.ready .ult-portrait { filter:drop-shadow(0 0 6px rgba(255,200,60,0.9)); }
+#ultimate-panel .ult-body { flex:1; min-width:0; }
+#ultimate-panel .ult-name { font-weight:bold; letter-spacing:0.5px; }
+#ultimate-panel .ult-pips { display:flex; align-items:center; gap:4px; flex-wrap:wrap; }
+.ult-pip { width:10px; height:10px; border-radius:50%; border:1.5px solid #ffc83c; display:inline-block; }
+.ult-pip.full { background:#ffc83c; }
+.ult-extra { color:#ffc83c; font-weight:bold; }
+.ult-status { margin-left:4px; opacity:0.85; }
+#ultimate-btn { font-weight:bold; padding:4px 10px; border-radius:8px; cursor:pointer; }
+#ultimate-btn:disabled { opacity:0.45; cursor:not-allowed; }
+.ult-summary { display:flex; align-items:center; gap:8px; justify-content:center; margin:4px 0; }
+.ult-select { font-size:13px; }`;
+    document.head.appendChild(style);
+})();
 function setStartMod(mod) {
+    p1.ultimate = {key: mod, charge: 0, cooldownUntil: 0}; // Phase 4.12: innate character ultimate
+    p1.battlesFought = 0;
     
     if (mod == "nephew") {
         addToDeck("p1","spearman");
@@ -5648,7 +5790,6 @@ function setStartMod(mod) {
         addRelic("p1","goldenshovel");
         addToDeck("p1",changePropertiesByQuery(structuredClone(cards.spearman),"?hp=15"),["setcard"]);
         addToDeck("p1",changePropertiesByQuery(structuredClone(cards.spearman),"?hp=15"),["setcard"]);
-        addToDeck("p1",structuredClone(cards.sentinel_greg),["setcard"]);
         p1.maxhealth = 120;
         p1.health = 120;
         p1.maxdiscards = 1;
@@ -6269,6 +6410,11 @@ function enterAdventureScreen() {
             byId("sc3").style.display = "none";
         }
         shopmod = null;
+        if (curlocation.ultimatecharge && textfinished == true && p1.ultimate && p1.ultimateClaimedAt != curlocationindex) {
+            p1.ultimateClaimedAt = curlocationindex; // once per visit
+            p1.ultimate.charge += curlocation.ultimatecharge;
+            byId("aftertext").innerHTML += `<p>Your ultimate (${ultimateDef()?.formal}) gained ${curlocation.ultimatecharge} charge.</p>`;
+        }
         curspecials = structuredClone(curlocation.special);
         if (typeof curspecials == "object" && textfinished == true) {
             console.log("hi");
@@ -6327,6 +6473,7 @@ function enterAdventureScreen() {
         ${p1.managain} Mana Gain | ${Math.floor(p1.maxdiscards)} Discards
     </p>
     `;
+    statsdiv.insertAdjacentHTML("beforeend",ultimateSummaryHTML());
     console.log(textfinished);
     if (curlocation.loretext.includes("||") && textfinished == false) {
         travelbtn.innerHTML = "Next";
@@ -6432,6 +6579,7 @@ function updateAdventureScreen() {
         ${p1.managain} Mana Gain | ${Math.floor(p1.maxdiscards)} Discards
     </p>
     `;
+    statsdiv.insertAdjacentHTML("beforeend",ultimateSummaryHTML());
     let rowlen = 4;
     if (window.matchMedia("(max-width:950px)").matches) {
         rowlen = 3;
