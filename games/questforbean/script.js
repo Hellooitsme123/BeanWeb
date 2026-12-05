@@ -1249,10 +1249,36 @@ function indicators(pos,text,type="default") {
     document.body.appendChild(elem);
     elem.addEventListener("animationend", () => elem.remove(), { once: true });
 }
+/**
+ * Card tile sizes in px. displayCard puts the size on the tile as --tile-w / --tile-h, and style.css sizes the
+ * tile, its art, foils and frame (+10 wide, +20 tall) from those. Board cards are elements with class "card".
+ */
+const CARD_TILE_SIZES = {
+    tile:        {w: 140, h: 160}, // hand picks, shop, loot, backpack, data tabs
+    tileNarrow:  {w: 126, h: 144}, // the same on screens up to NARROW_SCREEN wide
+    board:       {w: 126, h: 144}, // the battle board (its grid cells are 136×164)
+    boardNarrow: {w: 119, h: 136},
+};
+const NARROW_SCREEN = "(max-width:950px)";
+function cardTileSize(elem) {
+    let narrow = window.matchMedia(NARROW_SCREEN).matches;
+    if (elem.classList.contains("card")) return narrow ? CARD_TILE_SIZES.boardNarrow : CARD_TILE_SIZES.board;
+    return narrow ? CARD_TILE_SIZES.tileNarrow : CARD_TILE_SIZES.tile;
+}
+function setCardTileSize(elem) {
+    let size = cardTileSize(elem);
+    elem.style.setProperty("--tile-w",size.w+"px");
+    elem.style.setProperty("--tile-h",size.h+"px");
+}
+/** Re-sizes the card tiles on screen when the window crosses NARROW_SCREEN. */
+function watchCardTileSizes() {
+    window.matchMedia(NARROW_SCREEN).addEventListener("change",() => document.querySelectorAll(".card-tile").forEach(setCardTileSize));
+}
 function displayCard(elem,card) {
-    // size, position, border and art layout: .card-tile in style.css (board cards are .card.card-tile)
+    // size: CARD_TILE_SIZES above; position, border and art layout: .card-tile in style.css
     elem.classList.remove("relic-tile","consumable-tile");
     elem.classList.add("card-tile");
+    setCardTileSize(elem);
     let id = elem.getAttribute("id");
     if (card != null && card != undefined) {
         
@@ -6760,7 +6786,7 @@ function renderAdventureStats() {
 }
 /** 4 tiles per row, 3 on narrow screens. */
 function backpackRowLength() {
-    return (window.matchMedia("(max-width:950px)").matches || screen.width/screen.height < 1.5) ? 3 : 4;
+    return (window.matchMedia(NARROW_SCREEN).matches || screen.width/screen.height < 1.5) ? 3 : 4;
 }
 /**
  * Builds a table of tiles (rowlen per row) inside `container`, replacing what was there.
@@ -7689,5 +7715,6 @@ function init() {
     annotateModals(); // after the data tabs exist, as before
     dragElement(document.getElementById("cheat-menu"));
     responsive();
+    watchCardTileSizes();
 }
 init();
