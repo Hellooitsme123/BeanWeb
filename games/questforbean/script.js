@@ -3995,6 +3995,33 @@ function fillShopRelicSlot(element,data,picked) {
     byId(element.getAttribute("id").replace("-main","-tag")).innerHTML = `${RARITY_NAMES[relic.rarity] ?? ""} · ${cost} Coda Coins`;
     displayRelic(element,relic);
 }
+// -- BOSS RELIC CHOICE (Phase 5) --
+var relicChosenAt = null; // location index where the boss relic was taken
+/** A free relic slot: `include` (a boss's signature relic) if given and not owned, otherwise a pick from the table. */
+function fillChoiceRelicSlot(element,data,picked,include = null) {
+    element.classList.remove("hide","sold");
+    element.style.border = "";
+    let name = include && !Object.hasOwn(p1.relics,include) && !picked.includes(include) ? include : relicPick(tryAccess(data,"relicloottable","boss"),false,picked);
+    if (!name) { element.classList.add("hide"); element.removeAttribute("data-relic"); return; }
+    picked.push(name);
+    element.setAttribute("data-relic",name);
+    element.removeAttribute("data-cost");
+    byId(element.id.replace("-main","-tag")).innerHTML = `${RARITY_NAMES[relics[name].rarity] ?? ""} · Free`;
+    displayRelic(element,structuredClone(relics[name]));
+}
+function takeChoiceRelic(element) {
+    if (relicChosenAt == curlocationindex) return false; // one per boss
+    let name = element.getAttribute("data-relic");
+    if (!name || Object.hasOwn(p1.relics,name)) return false;
+    addRelic("p1",name);
+    relicChosenAt = curlocationindex;
+    document.querySelectorAll(".asp-main.asp-relic").forEach((el) => {
+        if (el == element) { byId(el.id.replace("-main","-tag")).innerHTML = "Taken"; el.style.border = "7px solid black"; }
+        else el.classList.add("sold");
+    });
+    updateAdventureScreen();
+    return true;
+}
 function showShopReroll() {
     let btn = byId("reroll");
     btn.innerHTML = `Reroll shop (${SHOP_REROLL_COST} coda coins)`;
@@ -6267,6 +6294,7 @@ applyCharacterLocks();
 function setStartMod(mod) {
     p1.ultimate = {key: mod, charge: 0, cooldownUntil: 0}; // Phase 4.12: innate character ultimate
     shopRerollAt = null; // Phase 5: a new run's shops each get their reroll back
+    relicChosenAt = null;
     p1.removals = 0;
     p1.battlesFought = 0;
     
@@ -6322,9 +6350,16 @@ function setStartMod(mod) {
 function handleSpecial(special) {
     let data = curspecials[special];
     console.log(data);
-    if (!rerolled) {
+    if (!rerolled && !["chooserelic","buycard","buyrelic"].includes(special)) { // those have their own rules (Phase 5)
         rerolls = tryAccess(data,"rerolls",5);
         rerolled = true;
+    }
+    if (special == "chooserelic") { // Phase 5 boss reward: pick 1 of 3 relics, free
+        embtnWrap.style.display = "block";
+        embtn.innerHTML = "Choose a Relic";
+        emtitle.innerHTML = "Choose a Relic";
+        let picked = [];
+        buildShopSlots("relic",tryAccess(data,"slots",SHOP_RELIC_SLOTS)).forEach((element,i) => fillChoiceRelicSlot(element,data,picked,i == 0 ? data.include : null));
     }
     if (special == "conchange") {
         if (hasUnlock(data.con) && tryAccess(data,"used") != true) {
@@ -8124,6 +8159,10 @@ Array.from(document.getElementsByClassName("specialcard")).forEach(function(elem
 });
 /** Click on a shop / choose-card slot (Phase 5: slots are built per event by buildShopSlots). */
 function onShopSlotClick(element) {
+        if (curspecials && Object.hasOwn(curspecials,"chooserelic") && element.hasAttribute("data-relic")) {
+            takeChoiceRelic(element);
+            return;
+        }
         if (element.hasAttribute("data-specialset")) {
             curspecial1 = element.getAttribute("data-specialset");
         }

@@ -602,7 +602,8 @@ var locations = {
         altdesc: "You decided to not take Janjo's proposal.",
         loretext: "In a miraculous turn of events, you defeated the tavern owner himself! Chatter bursted throughout the building, but you dashed out before any other challengers could appear. Now, with the amount of coins you have, there's no doubt you'll be able to purchase a few aids for your adventure.",
         alttext: "Too scared to take the deal, you decided that it'll be better to play it safe. You're worried about whether or not you'll have enough to purchase a sufficient amount of items for your journey, but you decide to go to Tallmart anyways.",
-        special: {"gaincard":{
+        special: {"chooserelic": {relicloottable: "boss"}, // Phase 5: boss reward
+            "gaincard":{
             cardgain: "flamethrower?coolleft=0;level=1",
             rerolls: 0,
         }},
@@ -858,6 +859,7 @@ var locations = {
         formal: "Deric's Dance Club",
         desc: "The best DJ in the world? Is that so?",
         loretext: "You defeated DJ Neon! He did what he promised to, offering 50 coda coins, and a card of your choice (shown below). However, one question still remains: If he's the DJ, and he was just battling you, then how was the music still playing? Is he really a DJ? Whatever, it's fine. What else is here to see of this club?",
+        special: {"chooserelic": {relicloottable: "boss"}}, // Phase 5: boss reward
         proceedtext: "Explore more.",
         nextloc: "danceclubexit",
     },
@@ -1071,7 +1073,7 @@ var locations = {
         formal: "Dead Husk",
         desc: "Well, maybe everyone died.",
         loretext: "???: NO!! NOO!! YOU CAN'T GET AWAY WITH THIS!!! .bold{YOU CAN'T!!} || After successfully escaping the person's grasp, you ran away and tried to avoid contact with them, hoping that they would die to their injuries. While they attacked you, you managed to obtain something.",
-        special: {
+        special: {"chooserelic": {relicloottable: "boss"}, // Phase 5: boss reward
             "gaincard": {
                 cardgain: "ashcore",
                 rerolls: 0,
@@ -1223,6 +1225,7 @@ var locations = {
         formal: "Mysterious Forest",
         desc: "An explored forest that allegedly contains the legendary Lord K, a giant known for destroying everything.",
         loretext: "After defeating Lord K, you started to slowly drag his giant cape and crown back to the factory, which was at least an hour away. The sun went down, and before midnight you reached the factory, as tired as you were when you went to the dance club. Cheese Dino looked surprised, getting even more shocked when the ACE machine confirmed its authenticity. He gave you the 1000 CC bounty that he promised, and he bode you farewell. You left and continued along the road.", 
+        special: {"chooserelic": {relicloottable: "boss"}}, // Phase 5: boss reward
         proceedtext: "Make your way to Coda.",
         nextloc: "roadtocoda5",
         locimg: "roadtocoda.png",
@@ -1316,6 +1319,7 @@ var locations = {
         formal: "Road to Coda",
         desc: "A.",
         loretext: "The Traffic Lord was defeated. Now there was an answer to why the unending silence, which will soon be gone. While the final impediment to your journey to Coda may have been defeated, the lack of endurance and willpower may be your ultimate demise. There are still at least 40 miles left, and it has been more than a week now. Everything in terrible pain, tired and fatigued. 10 miles more and you might as well collapse and die. Hey.. is that.. a motorcycle? || You stumbled upon a man with spiky, black hair in a black and white coat. He was leaning on his motorcycle, which was leaning on a brown wooden fence. He appeared to be idle, just staring off into the distance, until you caught his eye. || ???: What can I do for you, sir? || You: Uh, can I use that motorcycle to ride along the road? || ???: You can't take it for yourself, but .text-large{.bold{I can drive you to Coda for 600 coda coins.}} || You: 600 coda coins? || ???: Hey, it's not often I get someone who pays. I can't make money off of one drive a month. || It was the only way to go. 600 coda coins may be a lot, but it's much less than the cost of dying. || .bold{Interstate:} My name's Interstate, by the way. It's best we leave now, it's an hour long drive.",
+        special: {"chooserelic": {relicloottable: "boss"}}, // Phase 5: boss reward
         proceedtext: "Hop on the motorcycle and pay Interstate the 600 coda coin fee.",
         locimg: "roadtocoda.png",
         nextloc: "coda",
@@ -1389,7 +1393,7 @@ var locations = {
         formal: "Mad Mechanic",
         desc: "A mechanic that is quite mad.",
         loretext: "Mad Mechanic: MMMM... || .bold{.text-maxi{AAAHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH}} || Being distracted by his own rage, you noticed that he had dropped his wrench.",
-        special: {"gainrelic": {"relicgain":"engineerswrench","rerolls":0,}},
+        special: {"chooserelic": {relicloottable: "boss", include: "engineerswrench"}}, // Phase 5: its relic is one of the 3 choices
         proceedtext: "Leave the mechanic.",
         nextloc: "jamodarcards3",
     },
@@ -1550,7 +1554,7 @@ var locations = {
         formal: "The Stone Guardian's Remains",
         desc: "Small pebbles of rocks, laid down everywhere.",
         loretext: "Defeating the Stone Guardian, it crumbled down to the floor and left small wafts of ash floating around. You walked past its remains, unfazed. As a reward, you gained the Divine Shield, a powerful relic for defense. There is still a long path ahead of you.",
-        special: {"gainrelic":{relicgain:"divineshield",}},
+        special: {"chooserelic": {relicloottable: "boss", include: "divineshield"}}, // Phase 5: its relic is one of the 3 choices
         proceedtext: "Continue to the Path North.",
         nextloc: "pathnorth",
     },
@@ -1693,7 +1697,7 @@ var locations = {
         formal: "The Crimson Desert",
         desc: "A red desert filled with crimson hues.",
         loretext: "Water.. water.. || Finally! The star seemed to be fading, the sky now returning to its normal hue. You wondered what that could've possibly been, as you had never experienced such events before. As you sat down to take a rest, you saw a card materialize out of thin air.",
-        special: {"gaincard":{cardloottable: "filo",rerolls:1}},
+        special: {"gaincard":{cardloottable: "filo",rerolls:1}, "chooserelic": {relicloottable: "boss"}},
         
         proceedtext: "Continue",
         nextloc: "filomeat",
@@ -1775,6 +1779,7 @@ var locations = {
         formal: "Disgruntled Fisherman",
         desc: "A fisherman who is done with fools like you.",
         loretext: "Fisher: Hmm.. Seems like you guys were a bit stronger than I thought. Anyways, shoo! I don't want to see any of y'all in my dock, or else I'll have to enter my .bold{FINAL FORM.}",
+        special: {"chooserelic": {relicloottable: "boss"}}, // Phase 5: boss reward
         proceedtext: "Leave the Dock",
         nextloc: "codastreets2",
         locimg: "fishingdock.png",
@@ -1823,7 +1828,7 @@ var locations = {
         loretext: "You defeated the cashier! From your observations, feebolum can make metal tools stronger, like applying Brittle I and dealing more damage. As a gift, the cashier decided to give you a free sample of feebolum, most likely to get you to come back next time.",
         alttext: "You decided to not test out the feebolum. The cashier had already told you about how strong and efficient it was, and that was enough for you to get a basic understanding.",
         proceedtext: "Leave the Shop",
-        special: {"gainrelic": {relicgain:"feebolumbullets"}},
+        special: {"chooserelic": {relicloottable: "boss", include: "feebolumbullets"}}, // Phase 5: its relic is one of the 3 choices
         nextloc: "quarry",
     },
     "quarry": {
@@ -4640,6 +4645,13 @@ var cardPackLootTables = {
 };
 // in process of implementation
 var relicLootTables = {
+    // Phase 5: boss rewards (pick 1 of 3). Rare-or-better relics that have code; weight 3 rare, 2 epic, 1 legendary.
+    // (Sire's/Siree's Helmet only work as a pair; Quincy Orb, Enchanted/Storm Bean have no code yet.)
+    "boss": {
+        redstarmedallion: 3, gregsbox: 3, engineerswrench: 3, quincychainsaw: 3, beamturret: 3,
+        redstarstaff: 2, phasershot: 2, goldenshovel: 2, divineshield: 2, feebolumbullets: 2,
+        flamebean: 1, lightningbean: 1, knowledgejar: 1,
+    },
     "standard": { // excluded: frostyhorn
         emberring: 3,
         //grandfatheroak: 2,
