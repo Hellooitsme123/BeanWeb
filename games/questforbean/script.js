@@ -1519,6 +1519,15 @@ function displayCard(elem,card) {
         if (card.thorns) {
             zehtml += `<p class="tip-tag tip-thorns"><b>THORNS ${card.thorns}</b>: attackers take ${card.thorns} damage</p>`;
         }
+        if (card.taunt) {
+            zehtml += `<p class="tip-tag tip-taunt"><b>TAUNT</b>: enemy default attacks hit it first</p>`;
+        }
+        if (card.reach) {
+            zehtml += `<p class="tip-tag tip-reach"><b>REACH</b>: ${card.reach == "pierce" ? "pierces its target and the card behind it; can't target the last card" : "only the back half of the enemy line (default: the last card)"}</p>`;
+        }
+        if (card.centersplash) {
+            zehtml += `<p class="tip-tag tip-reach"><b>SPLASH</b>: both neighbours take 25%–60% atk, more the closer the target is to the middle</p>`;
+        }
         if (card.advance) {
             zehtml += `<p class="tip-tag tip-advance"><b>ADVANCE ${card.advance}</b>: +${card.advance} atk per slot pushed forward (not swaps), max ${ADVANCE_MAX_STACKS}${card.advanceStacks ? ` — stored +${card.advance*card.advanceStacks} (${card.advanceStacks}/${ADVANCE_MAX_STACKS})` : ""}</p>`;
         }
@@ -2508,6 +2517,10 @@ function update(reset = null) {
         }
         element.classList.toggle("moved",!!curcard.moved);
         element.classList.toggle("heal-pending",pendingHeal != null && curcard.uid == pendingHeal);
+        if (id.includes("c") && curcard.reach) {
+            element.addEventListener("mouseenter",() => showReach(curcard,true));
+            element.addEventListener("mouseleave",() => showReach(curcard,false));
+        }
         element.classList.toggle("heal-target",pendingHeal != null && id.includes("c") && curcard.uid != pendingHeal);
         if (selectedCards.includes(id)) {
             byId(id+"-cardwrapper").style.border = "3px solid blue";
@@ -2896,6 +2909,9 @@ function firstOpp(player,startingIndex=0) {
     let cards = grid(player).filter((c) => c.type != "Action");
     if (cards.length > 0) {
         let chosen;
+        // Taunt (Phase 4.14): pulls default attacks before anything else (camouflage still wins)
+        let taunter = cards.slice(startingIndex).find((c) => c.taunt && targetable(c,"Attack"));
+        if (taunter) return taunter.uid;
         // Exposure: a card that acted since its side's last turn started is targeted first (camouflage still wins)
         let exposed = cards.slice(startingIndex).find((c) => c.exposed && targetable(c,"Attack"));
         if (exposed) {
@@ -3482,6 +3498,7 @@ function planEnemyTurn() {
     cards.forEach((card, i) => {
         let cost = card.manause ?? 0;
         if (mana - cost < reserve) return;
+        if (card.reach && attackTargets(card,"p1","p2").length == 0) return; // nothing in reach
         let target = mainTarget(card);
         if (target) {
             // Phase 4.11: react to defensive keywords
@@ -3551,6 +3568,11 @@ function isPriorityAction(card) {
  * Players' own cards always use the default rule.
  */
 function attackTargets(card,targetSide,userSide) {
+    if (card.reach) { // Phase 4.14: cards that can only hit some cards (Lancer, Skirmisher)
+        let t = reachDefault(card,targetSide);
+        if (t) return [t.uid];
+        return reachPool(targetSide).length == 0 ? [firstOpp(targetSide)] : [];
+    }
     let rule = userSide == "p2" ? ENEMY_TARGETING[card.name] : undefined;
     // rules work over non-action cards; only deliberate targeters (assassin, sniper) may go for an action card
     let pool = grid(targetSide).filter((c) => targetable(c,"Attack") && c.type != "Action");
@@ -3842,6 +3864,36 @@ function shiftBonusAtk(card,side) {
     let bonus = (card.advance ?? 0) * (card.advanceStacks ?? 0);
     if (card.rearguard) bonus += Math.round((card.atk ?? 0) * card.rearguard/100 * slotsBehindFront(card,side));
     return bonus;
+}
+// -- REACH, TAUNT, CENTER SPLASH (Phase 4.14) --
+// reach "pierce": hits its target and the card behind it, so it can't target the last card (default: front-most valid).
+// reach "backhalf": only the back half of the line (default: the last card). Positions count non-action cards only.
+const REACH_TEXT = {pierce: "not the last card", backhalf: "back half only"};
+function reachPool(side) {
+    return grid(side).filter((c) => c.type != "Action" && targetable(c,"Attack"));
+}
+function reachTargets(card,side) {
+    let line = reachPool(side);
+    if (card.reach == "pierce") return line.slice(0,-1);
+    if (card.reach == "backhalf") return line.slice(Math.floor(line.length/2));
+    return line;
+}
+function reachDefault(card,side) {
+    let valid = reachTargets(card,side);
+    if (valid.length == 0) return null;
+    if (card.reach == "backhalf") return valid[valid.length-1];
+    return valid.find((c) => c.taunt) ?? valid.find((c) => c.exposed) ?? valid[0];
+}
+/** Mortar splash share: 60% at the exact middle of the line, down to 25% at the ends. */
+function centerSplashPct(i,len) {
+    let mid = (len-1)/2;
+    let centrality = mid == 0 ? 1 : 1 - Math.abs(i-mid)/mid;
+    return 0.25 + 0.35*centrality;
+}
+/** Hovering one of your reach cards outlines the enemy cards it can hit. */
+function showReach(card,on) {
+    let valid = on ? reachTargets(card,"p2") : [];
+    grid("p2").forEach((c,i) => byId("o"+(i+1))?.classList.toggle("reach-target",valid.includes(c)));
 }
 // -- DEFENSIVE KEYWORDS (Phase 4.11) --
 // Card stats, on either side. They act in damageCard, so every hit from a card counts (main, splash, bash, pierce, overflow);
@@ -4344,6 +4396,15 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
             if (tryAccess(card,"activated") || tryAccess(card,"activating")) {
                 return false;
             }
+            if (card.type == "Attack" && card.reach) {
+                // Phase 4.14: a reach card only fires at a valid target (checked before anything is spent)
+                let chosen = selectOpp.length > 0 ? getFirstCards(opponent.inventory,selectOpp,1,false) : null;
+                let ok = chosen ? reachTargets(card,stropp).includes(chosen) : attackTargets(card,stropp,strmain).length > 0;
+                if (!ok) {
+                    if (user == p1) showEventText(chosen ? `${card.formal} can't reach that card (${REACH_TEXT[card.reach]}).` : `${card.formal} has no card in reach.`,"danger");
+                    return false;
+                }
+            }
             if (element != null) {
                 // add border effect to card
                 let wrapper = byId(element.id+"-cardwrapper");
@@ -4664,7 +4725,17 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
 
                     predamagehp = zeattacked.hp;
                     preeffects = zeattacked.effects;
+                    let line = reachPool(stropp); // non-action cards, before the hit shifts anything
+                    let at = line.indexOf(zeattacked);
                     if (!differentAttack) damageCard(card,zeattacked,card.atk+extraatk,stropp,strmain,{overflow: true});
+                    if (!differentAttack && card.reach == "pierce" && at >= 0 && line[at+1]) {
+                        damageCard(card,line[at+1],card.atk+extraatk,stropp,strmain); // Lancer: the card behind takes a full hit
+                    }
+                    if (!differentAttack && card.centersplash && at >= 0) {
+                        // Mortar: both neighbours take 25%..60% atk, more the closer the target is to the middle of the line
+                        let pct = centerSplashPct(at,line.length);
+                        [line[at-1],line[at+1]].filter(Boolean).forEach((c) => damageCard(card,c,Math.round((card.atk+extraatk)*pct),stropp,strmain));
+                    }
                     // Brute targeting: the second card in line takes a full hit too
                     if (!differentAttack && targetUids.length > 1 && selectOpp.length == 0) {
                         let second = opponent.inventory[targetUids[1]];

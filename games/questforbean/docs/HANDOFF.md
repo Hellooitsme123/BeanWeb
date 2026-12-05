@@ -14,7 +14,7 @@ Read this, then `MASTER_PLAN.md` (current phase section, fresh) and `BALANCE.md`
 - Balance number changes (BALANCE.md ⚠️/🔻/🔧 items) wait for **Phase 3.5b, after Phase 4**. Decided-but-not-built 3.5b items are listed in BALANCE.md (Solar Prism/Robot max 3, Reaper one death mark, Cannoneer splash no stun, Bus "Evacuate" + Exhaust, Dark Ritual ≥50 health, Deafening Scream scaling ×2 then +25%/use, grid only).
 
 ## Next goals (in order)
-1. **Phase 4 step 14: new card roles** (protector/taunt, capped grower, setup/payoff, reactive, sacrifice, big 6–10 mana payoffs, more positional-targeting cards). Propose first. Step 13 is done.
+1. **Phase 4 step 14b** (Bean Sprout, War Drum, Bean Martyr), then **14c** (Unique, Bean Barrage, Grand Feast, loot weights). 14a is done. The user picks which enemies get the new cards.
 2. Step 15 (player-damage rule; playtest first). Later: the Cheese Dino unlock event; boss ultimates (Lord K).
 3. Then Phase 3.5b (number tuning; also look at Bubblemancer self-target heal×3, now choosable any time), Phase 5 (economy/relics), Phase 6.
 4. Known open item: Radiant Fists L1 ("50% less damage after a parry") has no code; `data.js` and `sounds/` have user edits (Jester sound) — don't stage them.
@@ -29,12 +29,14 @@ Read this, then `MASTER_PLAN.md` (current phase section, fresh) and `BALANCE.md`
 - Ultimates: data.js `ultimates` (per character); `p1.ultimate`, `ultimateStatus`, `useUltimate`, `ultimateBattleStart/End`, `renderUltimatePanel` (called in `update()`), `ultimateSummaryHTML` (backpack).
 - Cheese Dino: `DINO`, `dinoBattleStart`, `dinoLeavesPool` (in `insertIntoGrid`), `dinoDied` (in `killCard`), `dinoTurnTick` (in `playerTurn`). Unlocks: `storedUnlocks`/`saveUnlocks`/`applyCharacterLocks`, key `questforbean.unlocks`; to test, `addUnlock("d2")`.
 - Shift keywords: card stats `advance` (+ `advanceStacks`), `rearguard`; `applyAdvance` (in removeFromGrid/setGridOrder/syncOrder, off during swaps via `advanceOff`), `shiftBonusAtk` (temporary atk mod `source:"shift"`, cleared in `useCard`).
+- Reach/taunt (14a): card fields `reach`, `taunt`, `centersplash`; `reachPool`, `reachTargets`, `reachDefault`, `centerSplashPct`, `showReach`.
 - Turn flow: exposure (`card.exposed`, cleared by `clearExposure` at a side's turn start, also clears `moved`); `swapCards`; enemy turn = `planEnemyTurn()` (pure) executed by `oppChoice`; intents via `showIntent`/`describeIntent`/`attackTargets` (`ENEMY_TARGETING`, `isPriorityAction`, `HIGH_IMPACT_ACTIONS`); death mode constants `DEATH_MODE_START/EVERY/ATK`.
 - Difficulty: `DIFFICULTY` table, `difficultyScale`, `applyCardDifficulty`.
 - Docs: `docs/CARDS.md` is generated: edit `docs/card-mechanics.js`, run `node docs/gen-cards-md.js` from `games/questforbean`.
 
 ## Testing
 - `healtest.mjs` (scratchpad, 12 checks: arm, target card/player, Esc/re-click/enemy-click cancel, cooldown, turn end) drives the heal flow the same way. Use Heal Bubble, not Heal Orb (single use); place cards with `drawCard("p1",true,name,["Test"])`.
+- `reachtest.mjs` (scratchpad, 10 checks: taunt, Lancer/Skirmisher reach incl. refusals, Mortar splash, enemy Lancer, hover outline). Aim in tests with `selectedCards = ["o3"]` before `useCard`.
 - `shifttest.mjs` (scratchpad, 9 checks: Advance from deaths/pulls, not swaps, cap, spent on attack; Rearguard incl. action cards not counted, splash, enemy intents).
 - `dinotest.mjs` (scratchpad, 11 checks: lock/unlock/reload, run start, board, death, respawn, redraw, Hunter's Mark charge, not obtainable). It clears localStorage before and after.
 - `ultimatetest.mjs` (scratchpad, 8 checks: all 3 ultimates + UI). Test pages skip the run setup, so the first drawn cards show as blank `NaN` cards and intents say `undefined`: that's the harness, not a bug.
