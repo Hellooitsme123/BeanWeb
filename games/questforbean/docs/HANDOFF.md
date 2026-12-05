@@ -4,7 +4,7 @@ Read this, then `MASTER_PLAN.md` (current phase section, fresh) and `BALANCE.md`
 
 ## Where things stand
 - Branch `dev`, **not pushed**. Latest commit: phase 4.8 (targeted healing). Old pre-rewrite history is in branch `backup/before-attribution-rewrite` (user may delete it).
-- Done: Phases 0, 1, 2, 3, 3.5a, and Phase 4 steps 1–8 (order array, exposure, swapping, enemy intents, targeting variety, anti-stall death mode, action-card targeting, targeted healing). Details are under each ticked item in MASTER_PLAN.md.
+- Done: Phases 0, 1, 2, 3, 3.5a, and Phase 4 steps 1–8 (order array, exposure, swapping, enemy intents, targeting variety, anti-stall death mode, action-card targeting, targeted healing) and step 9 (playtest decision). Details are under each ticked item in MASTER_PLAN.md.
 - Uncommitted files that are the **user's own work**: `index.html`, `style.css` (NoctureStars font edits), `.mcp.json`, `.vscode/mcp.json`, Never stage them.
 
 ## Rules the user set
@@ -14,8 +14,8 @@ Read this, then `MASTER_PLAN.md` (current phase section, fresh) and `BALANCE.md`
 - Balance number changes (BALANCE.md ⚠️/🔻/🔧 items) wait for **Phase 3.5b, after Phase 4**. Decided-but-not-built 3.5b items are listed in BALANCE.md (Solar Prism/Robot max 3, Reaper one death mark, Cannoneer splash no stun, Bus "Evacuate" + Exhaust, Dark Ritual ≥50 health, Deafening Scream scaling ×2 then +25%/use, grid only).
 
 ## Next goals (in order)
-1. **Phase 4 step 9: playtest gate.** Ask the user to hand-playtest Phase 4 (steps 1–8). Add front-or-back placement only if positioning still lacks decisions (user's call).
-2. Steps 10–15 per the plan (overflow damage, enemy defensive types, sentinels → HUD ultimates, shift keywords, new card roles, player-damage rule).
+1. **Phase 4 step 10: overflow damage.** Step 9 was closed by the user: no placement/row changes; position will matter once more cards target by position (added to step 14).
+2. Steps 11–15 per the plan (enemy defensive types, sentinels → HUD ultimates, shift keywords, new card roles, player-damage rule).
 3. Then Phase 3.5b (number tuning; also look at Bubblemancer self-target heal×3, now choosable any time), Phase 5 (economy/relics), Phase 6.
 4. Known open item: Radiant Fists L1 ("50% less damage after a parry") has no code; `data.js` and `sounds/` have user edits (Jester sound) — don't stage them.
 
