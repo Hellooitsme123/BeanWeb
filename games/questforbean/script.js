@@ -4026,9 +4026,6 @@ function showShopReroll() {
     let btn = byId("reroll");
     btn.innerHTML = `Reroll shop (${SHOP_REROLL_COST} coda coins)`;
     btn.style.display = shopRerollAt == curlocationindex ? "none" : "block";
-    byId("shop-remove").innerHTML = `Remove a card (${removalCost()} coda coins)`;
-    byId("shop-remove").style.display = "";
-    byId("shop-remove-panel").classList.add("hide");
 }
 /** One reroll per shop: new cards/relics in the slots you didn't buy. */
 function rerollShop() {
@@ -4059,31 +4056,57 @@ function canRemove(key) {
     let card = p1.deck[key];
     return card && Object.keys(p1.deck).length > 1 && card.name != DINO;
 }
-/** Shop card removal: lists your deck in the shop; click a card to remove it. */
-function openRemovalPanel() {
-    let panel = byId("shop-remove-panel");
-    if (!panel.classList.contains("hide")) { panel.classList.add("hide"); return; }
-    let cost = removalCost();
-    if (!canPay(cost)) { panel.innerHTML = `<p>You need ${cost} Coda Coins.</p>`; panel.classList.remove("hide"); return; }
-    panel.innerHTML = `<p>Remove which card? (${cost} Coda Coins)</p>` + Object.keys(p1.deck).map((key) =>
-        `<button type="button" class="remove-pick" data-key="${key}" ${canRemove(key) ? "" : "disabled"}>${p1.deck[key].formal}${p1.deck[key].level ? ` [${p1.deck[key].level}]` : ""}</button>`).join(" ");
-    panel.classList.remove("hide");
-}
 function removeFromDeckForCoins(key) {
     let cost = removalCost();
-    if (!canRemove(key) || !canPay(cost)) return false;
+    if (!canRemove(key)) { invspecial.innerHTML = Object.keys(p1.deck).length <= 1 ? "ONLY ONE CARD LEFT" : "THIS CARD CAN'T BE REMOVED"; return false; }
+    if (!canPay(cost)) { invspecial.innerHTML = `INSUFFICIENT FUNDS, NEED ${cost}`; return false; }
     p1.coins -= cost;
     p1.removals = (p1.removals ?? 0) + 1;
+    let name = p1.deck[key].formal;
     delete p1.deck[key];
-    showShopReroll();
+    invspecial.innerHTML = `${name} REMOVED (${cost} coins). Next removal: ${removalCost()}.`;
+    refreshShopServices();
     updateAdventureScreen();
     return true;
 }
-byId("shop-remove")?.addEventListener("click",openRemovalPanel);
-byId("shop-remove-panel")?.addEventListener("click",(e) => {
-    let pick = e.target.closest(".remove-pick");
-    if (pick && !pick.disabled) removeFromDeckForCoins(pick.getAttribute("data-key"));
-});
+/** Shop upgrade (Phase 5): the card's next upgrade at its listed cost + SHOP_UPGRADE_MARKUP. */
+const SHOP_UPGRADE_MARKUP = 30;
+function shopUpgradeCost(card) {
+    let next = card?.upgrades?.[(card.level ?? 0)+1];
+    return next ? next.cost + SHOP_UPGRADE_MARKUP : null;
+}
+/** Applies a card's next upgrade (same as Uncle Rictor's): level +1 and its stat changes. */
+function applyNextUpgrade(card) {
+    let upgrade = card.upgrades[(card.level ?? 0)+1];
+    card.level = (card.level ?? 0) + 1;
+    upgrade.stats.forEach(([attr,value]) => card[attr] = lib.enhUpgrade(card[attr],value));
+    return upgrade;
+}
+function upgradeForCoins(key) {
+    let card = p1.deck[key];
+    let cost = shopUpgradeCost(card);
+    if (cost == null) { invspecial.innerHTML = card?.upgrades ? "CARD IS AT MAX LEVEL" : "THIS CARD HAS NO UPGRADES"; return false; }
+    if (!canPay(cost)) { invspecial.innerHTML = `INSUFFICIENT FUNDS, NEED ${cost}`; return false; }
+    p1.coins -= cost;
+    let upgrade = applyNextUpgrade(card);
+    invspecial.innerHTML = `${card.formal} UPGRADED: ${upgrade.name} (${cost} coins)`;
+    updateAdventureScreen();
+    return true;
+}
+/** The shop's backpack services, as option cards next to "Open Shop" (click one, then click a card in your backpack). */
+function addShopServices() {
+    byId("shop-services")?.remove(); // never twice
+    let wrap = specialEvent.createWrapper("shopservices");
+    wrap.id = "shop-services";
+    refreshShopServices(wrap);
+}
+function refreshShopServices(wrap = byId("shop-services")) {
+    if (!wrap) return;
+    wrap.innerHTML = "";
+    let up = specialEvent.addOption(`<h2>Upgrade a Card</h2><p>Click a card in your backpack: its next upgrade, for its upgrade price + ${SHOP_UPGRADE_MARKUP}.</p>`,"shopupgrade","focus-special",wrap);
+    let rm = specialEvent.addOption(`<h2>Remove a Card</h2><p>Click a card in your backpack to remove it for ${removalCost()} coins (+${REMOVAL_STEP} each time).</p>`,"shopremove","focus-special",wrap);
+    [up,rm].forEach((o) => o.classList.toggle("focused", focusedSpecial == o.getAttribute("data-choice")));
+}
 /** Fills one shop card slot (Phase 5): a fresh copy, rolled stats, price. `picked` = names already in this shop. */
 function fillShopCardSlot(element,data,picked) {
     let tempLootTable = "standard";
@@ -6573,12 +6596,14 @@ function handleSpecial(special) {
         setShopCardSlots(tryAccess(data,"slots",SHOP_CARD_SLOTS));
         let picked = [];
         shopCardSlots().forEach((element) => fillShopCardSlot(element,data,picked));
+        addShopServices(); // Phase 5: upgrade / remove, by clicking a backpack card
         shopData = data;
         showShopReroll();
     }
     if (special == "buyrelic") {
         let shopRelics = []; // Phase 5: no relic twice in one shop
         buildShopSlots("relic",tryAccess(data,"slots",SHOP_RELIC_SLOTS)).forEach((element) => fillShopRelicSlot(element,data,shopRelics));
+        if (!Object.hasOwn(curspecials,"buycard")) addShopServices();
         shopData = data;
         showShopReroll();
         // ! SPECIAL EVENT DEPRECATED, MOVE TO THE OPEN SHOP AREA
@@ -6824,8 +6849,6 @@ function enterAdventureScreen() {
     embtnWrap.style.display = "none";
     clearChildren(byId("special-wrapper"));
     byId("reroll").style.display = "none";
-    byId("shop-remove").style.display = "none"; // only shops offer card removal (showShopReroll turns it on)
-    byId("shop-remove-panel").classList.add("hide");
     focusedSpecial = null;
 
     if (Object.hasOwn(curlocation,"skipallowed")) {
@@ -7203,6 +7226,14 @@ function updateAdventureScreen() {
                 return;
             }
             let card = p1.deck[element.getAttribute("data-card")];
+            if (focusedSpecial == "shopupgrade") {
+                upgradeForCoins(element.getAttribute("data-card"));
+                return;
+            }
+            if (focusedSpecial == "shopremove") {
+                removeFromDeckForCoins(element.getAttribute("data-card"));
+                return;
+            }
             if (focusedSpecial == "destroycard") {
                 if (Object.keys(p1.deck).length == 1){
                     invspecial.innerHTML = "ONLY ONE CARD LEFT";
@@ -7822,6 +7853,9 @@ function handleSpecialCard(element) {
     }
     if (special == "focus-special") {
         focusedSpecial = choice;
+        if (choice == "shopupgrade") invspecial.innerHTML = "Click a card in your backpack to upgrade it.";
+        if (choice == "shopremove") invspecial.innerHTML = `Click a card in your backpack to remove it (${removalCost()} coins).`;
+        refreshShopServices();
     }
     if (special == "setstage") {
         setLoc("addstage",[curlocationindex,data.setstage]);

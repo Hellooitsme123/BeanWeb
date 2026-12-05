@@ -1209,9 +1209,7 @@ button:hover {
 }
 /* Phase 5: shops (sold slots, card removal) */
 .asp-main.sold { opacity: 0.4; filter: grayscale(0.8); pointer-events: none; }
-#shop-remove { margin-left: 8px; }
-#shop-remove-panel { margin: 8px auto; max-width: 700px; text-align: center; }
-#shop-remove-panel .remove-pick { margin: 3px; }
+#shop-services .specialcard.focused { outline: 3px solid #6a4fd0; outline-offset: 2px; }
 /* Phase 5: Red Star Shrine deals */
 .specialcard.deal { border-color: #8b0000; }
 .specialcard.deal .deal-cost { color: #b00; font-weight: bold; }
