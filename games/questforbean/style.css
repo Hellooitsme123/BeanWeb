@@ -1214,3 +1214,11 @@ button:hover {
 .specialcard.deal { border-color: #8b0000; }
 .specialcard.deal .deal-cost { color: #b00; font-weight: bold; }
 .specialcard.deal.taken { opacity: 0.45; pointer-events: none; }
+
+/* Backpack hint colours for card-clicking specials (enterAdventureScreen → showInventoryHint) */
+#inventoryspecialtext[data-hint="destroycard"] { color: rgb(90,20,20); }
+#inventoryspecialtext[data-hint="upgcard"] { color: rgb(100,200,100); }
+#inventoryspecialtext[data-hint="gamble"] { color: rgb(155,155,0); }
+#inventoryspecialtext[data-hint="energizer"] { color: rgb(200,200,30); }
+#inventoryspecialtext[data-hint="diamondfoil"] { color: rgb(44,130,167); }
+#inventoryspecialtext[data-hint="duplicatecard"] { color: rgb(4,0,48); }

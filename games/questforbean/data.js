@@ -1226,6 +1226,7 @@ var locations = {
         desc: "An explored forest that allegedly contains the legendary Lord K, a giant known for destroying everything.",
         loretext: "After defeating Lord K, you started to slowly drag his giant cape and crown back to the factory, which was at least an hour away. The sun went down, and before midnight you reached the factory, as tired as you were when you went to the dance club. Cheese Dino looked surprised, getting even more shocked when the ACE machine confirmed its authenticity. He gave you the 1000 CC bounty that he promised, and he bode you farewell. You left and continued along the road.", 
         special: {"chooserelic": {relicloottable: "boss"}}, // Phase 5: boss reward
+        arrivalcoins: 1000, // Lord K's bounty, paid once on arrival
         proceedtext: "Make your way to Coda.",
         nextloc: "roadtocoda5",
         locimg: "roadtocoda.png",

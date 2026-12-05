@@ -75,7 +75,6 @@ var currenttextnum = 0;
 var rerolls = 0;
 var rerolled = false;
 var shopmult = 1;
-var shopmod = null;
 // new run vars
 var startmod;
 var unlocksLoaded = false;
@@ -6969,268 +6968,149 @@ function handleSpecial(special) {
         }
     }
 }
+// -- ADVENTURE SCREEN: entering a location (Phase 6: split into steps) --
+/** Shows the current location: text, rewards, specials, travel buttons, then the backpack. */
 function enterAdventureScreen() {
     adventurescreen.style.opacity = 1;
     adventurescreen.style.display = "block";
+    showLocationText();
+    resetLocationUI();
+    if (applySkipOutcome()) return; // the skip swapped in another location and already drew it
+    claimArrivalRewards();
+    setProceedPrompt();
+    runLocationSpecials();
+    setTravelButtons();
+    showInventoryHint();
+    annotateText(loretxt);
+    updateAdventureScreen();
+}
+/** Title, description and story text. Text without "||" pages is finished at once. */
+function showLocationText() {
     curloctxt.innerHTML = "Current Location: "+curlocation.formal;
-    console.log(curlocation);
     curlocdesctxt.innerHTML = curlocation.desc;
-    if (curlocation.loretext.includes("||") == false) {
-       
+    if (!curlocation.loretext.includes("||")) {
         currenttext = curlocation.loretext;
         textfinished = true;
     }
-    if (["gaincard","gainrelic"].includes(curspecial1) == false && ["gaincard","gainrelic"].includes(curspecial2) == false) {
-        offerwrapper.style.display = "none";
-    }
-    console.log(curlocation.loretext,textfinished);
     loretxt.innerHTML = curlocation.loretext;
+}
+/** Clears everything the previous location's specials put on screen. */
+function resetLocationUI() {
+    offerwrapper.style.display = "none";
     byId("shop-cards-container").style.display = "none";
     byId("shop-relics-container").style.display = "none";
-    let zelist = ["destroycard","upgcard","energizer","duplicatecard","infernalfoil","diamondfoil","gaincard","gainrelic","buycard","choosecard"];
-    let emmodallist = ["buycard","choosecard"];
-
-    // SET BACK TO DEFUALT
     byId("aftertext").innerHTML = "";
     embtnWrap.style.display = "none";
     clearChildren(byId("special-wrapper"));
     byId("reroll").style.display = "none";
     focusedSpecial = null;
-
-    if (Object.hasOwn(curlocation,"skipallowed")) {
-        alttravelbtn.style.display = "block";
+}
+/**
+ * After skipping a location, the next one either changes: the skipped location's `skipalt`
+ * replaces it ("none" removes it), or it shows its own `altdesc` / `alttext`.
+ * @returns {boolean} true when it swapped the location and redrew the screen.
+ */
+function applySkipOutcome() {
+    if (skippedAlt) { skippedAlt = false; return false; }
+    if (!skipped) return false;
+    let prevLocation = locations[locationsarr[curlocationindex-1]];
+    let skipalt = tryAccess(prevLocation,"skipalt");
+    if (skipalt && curlocation.name != skipalt) {
+        if (skipalt == "none") locationsarr.splice(curlocationindex,1);
+        else locationsarr.splice(curlocationindex,1,skipalt);
+        skippedAlt = true;
+        curlocation = locations[locationsarr[curlocationindex]];
+        enterAdventureScreen();
+        return true;
+    }
+    if (!Object.hasOwn(prevLocation,"skipalt")) {
+        if (tryAccess(curlocation,"altdesc")) curlocdesctxt.innerHTML = curlocation.altdesc;
+        if (tryAccess(curlocation,"alttext")) {
+            curlocation.loretext = curlocation.alttext;
+            currenttext = curlocation.loretext;
+            loretxt.innerHTML = currenttext;
+        }
+    }
+    return false;
+}
+/** True the first time `key` is claimed at this stop of the run; later redraws get false. */
+function claimOncePerVisit(key) {
+    p1.visitClaims ??= {};
+    if (p1.visitClaims[key] === curlocationindex) return false;
+    p1.visitClaims[key] = curlocationindex;
+    return true;
+}
+/** Location rewards paid on arrival (once per visit, not on every redraw). */
+function claimArrivalRewards() {
+    if (curlocation.arrivalcoins && claimOncePerVisit("arrivalcoins")) {
+        p1.coins += curlocation.arrivalcoins;
+    }
+    // ultimate charge waits for the story text, and a skipped stop gives none
+    if (curlocation.ultimatecharge && textfinished && !skipped && p1.ultimate && claimOncePerVisit("ultimatecharge")) {
+        addUltimateCharge(curlocation.ultimatecharge);
+        byId("aftertext").innerHTML += `<p>Your ultimate (${ultimateDef()?.formal}) gained ${curlocation.ultimatecharge} charge.</p>`;
+    }
+}
+/** "Travel to X" or "Begin fight with Y", plus the location's proceed text. */
+function setProceedPrompt() {
+    if (curlocation.proceedspecial) {
+        let [type, arg] = curlocation.proceedspecial.split("|");
+        if (type == "fight" && textfinished) {
+            proceedtxt.innerHTML = "Begin Fight With "+enemies[arg].formal;
+            travelbtn.innerHTML = "Begin Fight";
+        }
     } else {
-        alttravelbtn.style.display = "none";
-    }
-    if (skipped == true && skippedAlt == false) {
-        let prevLocation = locations[locationsarr[curlocationindex-1]]; // get the previous location
-        if (tryAccess(prevLocation,"skipalt") && curlocation.name != tryAccess(prevLocation,"skipalt")) { // if skipalt, add it to the currentlocation
-            if (tryAccess(prevLocation,"skipalt") == "none") {
-                locationsarr.splice(curlocationindex,1);
-            } else {
-                locationsarr.splice(curlocationindex,1,tryAccess(prevLocation,"skipalt"));
-            }
-            skippedAlt = true;
-            curlocation = locations[locationsarr[curlocationindex]];
-            updateAdventureScreen();
-            enterAdventureScreen();
-        } else if (Object.hasOwn(prevLocation,"skipalt") == false) {
-            console.log("hi3times");
-            if (tryAccess(curlocation,"altdesc")) {
-                curlocdesctxt.innerHTML = curlocation.altdesc;
-            }
-            if (tryAccess(curlocation,"alttext")) {
-                curlocation.loretext = curlocation.alttext;
-                currenttext = curlocation.loretext;
-                loretxt.innerHTML = currenttext;
-            }
-            
-            
-        }
-        
-    } else if (skippedAlt == true) {
-        skippedAlt = false;
-    }
-    if (curlocation.name == "lordkvictory") {
-        p1.coins += 1000;
-    }
-    if (Object.hasOwn(curlocation,"proceedspecial")) {
-        let splitarr1;
-        let type;
-        let typearg;
-        if (curlocation.proceedspecial.includes("|")) {
-            splitarr1 = curlocation.proceedspecial.split("|");
-            type = splitarr1[0];
-            typearg = splitarr1[1];
-        } else {
-            type = curlocation.proceedspecial;
-        }
-        if (type == "fight") {
-            if (textfinished) {
-                proceedtxt.innerHTML = "Begin Fight With "+enemies[typearg].formal;
-                travelbtn.innerHTML = "Begin Fight";
-            }
-            
-        }
-    } else {
-        let nextIndex = curlocationindex+1;
-        if (nextIndex == locationsarr.length) {
-            nextIndex = curlocationindex;
-        }
+        let nextIndex = Math.min(curlocationindex+1, locationsarr.length-1);
         proceedtxt.innerHTML = "Travel To Next Location: "+locations[locationsarr[nextIndex]].formal;
         travelbtn.innerHTML = "Travel";
     }
     proceeddesc.innerHTML = curlocation.proceedtext;
-    if (Object.hasOwn(curlocation,"special") && skipped == false) {
-        curspecial1 = null;
-        curspecial2 = null;
-        if (tryAccess(curlocation,"excludegui") == false) {
-            byId("sc1").style.display = "block";
-            byId("sc2").style.display = "block";
-            byId("sc3").style.display = "block";
-        } else {
-            byId("sc1").style.display = "none";
-            byId("sc2").style.display = "none";
-            byId("sc3").style.display = "none";
-        }
-        shopmod = null;
-        if (curlocation.ultimatecharge && textfinished == true && p1.ultimate && p1.ultimateClaimedAt != curlocationindex) {
-            p1.ultimateClaimedAt = curlocationindex; // once per visit
-            addUltimateCharge(curlocation.ultimatecharge);
-            byId("aftertext").innerHTML += `<p>Your ultimate (${ultimateDef()?.formal}) gained ${curlocation.ultimatecharge} charge.</p>`;
-        }
-        curspecials = structuredClone(curlocation.special);
-        if (typeof curspecials == "object" && textfinished == true) {
-            console.log("hi");
-            for (let special in curspecials) {
-                if (["buycard","choosecard"].includes(special)) {
-                    byId("shop-cards-container").style.display = "block";
-                }
-                if (["buyrelic","chooserelic"].includes(special)) {
-                    byId("shop-relics-container").style.display = "block";
-                }
-                handleSpecial(special);
-            }
-        }
-        
-        /*if (tryAccess(curlocation,"special") && curlocation.special.includes("|") == false) {
-            curspecial1 = curlocation.special;
-        } else {
-            // e.g. the format goes like shop|special1|special2
-            // can also be like noshop|special1 or just special1
-            let secondhalf = curlocation.special.split("|");
-            shopmod = secondhalf[0];
-            secondhalf.splice(0, 1);
-            curspecial1 = secondhalf[0];
-            curspecial2 = secondhalf[1];
-        }*/
-
-        if (curspecial1 == "gaincard" && textfinished == true) {
-            
-        }
-        
-        
-       
-        // what does this statement even do?
-        if (zelist.includes(curspecial1) || zelist.includes(curspecial2) && shopmod != "showopt" && !tryAccess(curlocation,"excludegui")) {
-            let specialdiv = specialEvent.createWrapper(special);
-            specialdiv2.style.display = "none";
-            if (curlocation.name == "cosmeticshop") {
-                let specialdiv = specialEvent.createWrapper(special);
-            }
-        }
-        
-        // END OF IMPORTANT
-        
-    } else {
+}
+/** Builds the location's specials once its story text is finished. Skipped locations get none. */
+function runLocationSpecials() {
+    if (!Object.hasOwn(curlocation,"special") || skipped) {
         curspecials = {};
-        let specialdiv = specialEvent.createWrapper(special);
-        specialdiv2.style.display = "none";
-        curspecial1 = null;
-        curspecial2 = null;
+        return;
     }
-    statsdiv.innerHTML = `
-    <p>
-        ${p1.health} Health | ${p1.coins} Coda Coins
-    </p>
-    <p>
-        ${p1.managain} Mana Gain | ${Math.floor(p1.maxdiscards)} Discards
-    </p>
-    `;
-    statsdiv.insertAdjacentHTML("beforeend",ultimateSummaryHTML());
-    console.log(textfinished);
-    if (curlocation.loretext.includes("||") && textfinished == false) {
-        travelbtn.innerHTML = "Next";
-        alttravelbtn.style.display = "block";
-        alttravelbtn.innerHTML = "Skip Dialogue";
-        loretxt.innerHTML = currenttext;
-        proceedtxt.style.display = "none";
-        proceeddesc.style.display = "none";
-        byId("reroll").style.display = "none";
-        specialdiv2.style.display = "none";
-        embtnWrap.style.display = "none";
-        
-    } else {
-        alttravelbtn.innerHTML = "Skip";
-        if (Object.hasOwn(curlocation,"skipallowed")) {
-            alttravelbtn.style.display = "block";
-        } else {
-            alttravelbtn.style.display = "none";
-        }
-        if (Object.hasOwn(curlocation,"forceaction") && speciallock == false) {
-            travelbtn.style.display = "none";
-        } else {
-            travelbtn.style.display = "block";
-        }
-        /*if (emmodallist.includes(curspecial1) || emmodallist.includes(curspecial2)) {
-            embtnWrap.style.display = "block";
-        } else {
-            embtnWrap.style.display = "none";
-        }*/
-        console.log(curspecial1 != null && curspecial1 != "upgcard" && curspecial1 != "destroycard");
-        if (curspecial1 != null && zelist.includes(curspecial1) == false) {
-            let specialdiv = specialEvent.createWrapper(special);
-            console.log("yo");
-        }
-        /*if (curspecial2 != null && zelist.includes(curspecial2) == false && curspecial1 != "mystery") {
-            specialdiv2.style.display = "block";
-        }*/
-        if (emmodallist.includes(curspecial1) && (zelist.includes(curspecial2) == true || curspecial2 == null)) {
-            let specialdiv = specialEvent.createWrapper(special);
-            specialdiv2.style.display = "none";
-        }
-        if (textfinished == true) {
-            loretxt.innerHTML = currenttext;
-        }
-        /*if (Object.keys(curspecials).includes("gaincard") == true || Object.keys(curspecials).includes("buycard") == true || Object.keys(curspecials).includes("buyrelic") == true) {
-            byId("reroll").style.display = "block";
-        } else {
-            byId("reroll").style.display = "none";
-        }*/
-        proceedtxt.style.display = "block";
-        proceeddesc.style.display = "block";
-    }
-    let invspecials = {
-        "destroycard": {
-            text: "Click a card to destroy it.",
-            color: "rgb(90,20,20)",
-        },
-        "upgcard": {
-            text: "Click a card to upgrade it.",
-            color: "rgb(100,200,100)",
-        },
-        "gamble": {
-            text: "Click a card to gamble.",
-            color: "rgb(155,155,0)",
-        },
-        "energizer": {
-            text: "Click a card to add an energizer foil to it.",
-            color: "rgb(200,200,30)",
-        },
-        "diamondfoil": {
-            text: "Click a card to apply a diamond foil.",
-            color: "rgb(44, 130, 167)",
-        },
-        "duplicatecard": {
-            text: "Click a card to duplicate.",
-            color: "rgb(4, 0, 48)",
-        },
-    };
-    
-    // specey means special?
+    curspecials = structuredClone(curlocation.special);
+    if (typeof curspecials != "object" || !textfinished) return;
     for (let special in curspecials) {
-        if (Object.keys(invspecials).includes(special)) {
-            let zespec = special;
-            invspecial.innerHTML = invspecials[zespec].text;
-            invspecial.style.color = invspecials[zespec].color;
-        } else {
-            invspecial.innerHTML = "";
-        }
-    }  
-    annotateText(loretxt);
-    updateAdventureScreen();
-    
-    
+        if (["buycard","choosecard"].includes(special)) byId("shop-cards-container").style.display = "block";
+        if (["buyrelic","chooserelic"].includes(special)) byId("shop-relics-container").style.display = "block";
+        handleSpecial(special);
+    }
+}
+/** While "||" story pages remain: Next / Skip Dialogue. Afterwards: Travel (hidden by forceaction) / Skip. */
+function setTravelButtons() {
+    loretxt.innerHTML = currenttext;
+    if (curlocation.loretext.includes("||") && !textfinished) {
+        travelbtn.innerHTML = "Next";
+        alttravelbtn.innerHTML = "Skip Dialogue";
+        alttravelbtn.style.display = "block";
+        for (let el of [proceedtxt, proceeddesc, byId("reroll"), embtnWrap]) el.style.display = "none";
+        return;
+    }
+    alttravelbtn.innerHTML = "Skip";
+    alttravelbtn.style.display = Object.hasOwn(curlocation,"skipallowed") ? "block" : "none";
+    travelbtn.style.display = (Object.hasOwn(curlocation,"forceaction") && speciallock == false) ? "none" : "block";
+    proceedtxt.style.display = "block";
+    proceeddesc.style.display = "block";
+}
+/** Backpack hint for specials that work by clicking a deck card. Colours: style.css [data-hint]. */
+const INVENTORY_HINTS = {
+    destroycard: "Click a card to destroy it.",
+    upgcard: "Click a card to upgrade it.",
+    gamble: "Click a card to gamble.",
+    energizer: "Click a card to add an energizer foil to it.",
+    diamondfoil: "Click a card to apply a diamond foil.",
+    duplicatecard: "Click a card to duplicate.",
+};
+function showInventoryHint() {
+    if (Object.keys(curspecials).length == 0) return; // keep whatever the last action said
+    let key = Object.keys(curspecials).find((s) => INVENTORY_HINTS[s]);
+    invspecial.innerHTML = key ? INVENTORY_HINTS[key] : "";
+    if (key) invspecial.dataset.hint = key;
+    else delete invspecial.dataset.hint;
 }
 // -- ADVENTURE SCREEN (Phase 6: split into stats / tables / backpack actions) --
 /** Redraws the backpack side of the adventure screen: stats, deck, relics, items. */
