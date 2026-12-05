@@ -1275,13 +1275,16 @@ button:hover {
 .load-save-label input {
     display: none;
 }
-#save-file-btn {
+#save-file-btn { /* top-right corner of the adventure screen (Toggle Volume has the bottom-right) */
+    position: fixed;
+    top: 10px;
+    right: 14px;
+    z-index: 5;
     font-size: 24px;
     border: none;
     background: slateblue;
     border-radius: 7px;
     padding: 8px;
-    margin-left: 10px;
     cursor: pointer;
     box-shadow: 0px 0px 5px 2px rgb(112, 106, 162);
 }
