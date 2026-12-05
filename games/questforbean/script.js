@@ -2463,7 +2463,7 @@ function update(reset = null) {
         }
     });
     selectedCards = selectedCards.filter((x) => byId(x));
-    releaseCapsule(); // Phase 5 Life Capsule
+    runRelicHooks("onUpdate"); // R-14: e.g. Life Capsule releases below 25%
     if (pendingHeal != null && (turn != 1 || cardmode != 1 || !Game.p1.inventory[pendingHeal])) pendingHeal = null;
     document.querySelector("#player-div .player-bar")?.classList.toggle("heal-target",pendingHeal != null);
     renderUltimatePanel();
@@ -2735,14 +2735,10 @@ function startBattle(enemy) {
 
         p1.mods.push("FlameTouch{"+relic.attr.toString()+"}");
     }
-    p1.oakUsed = false; // Phase 5 Grandfather Oak: once per battle
+    runRelicHooks("onBattleStart"); // R-14 registry (Grandfather Oak, ...)
     if (Object.hasOwn(p1.relics,"redstarmedallion")) {
         let relic = p1.relics["redstarmedallion"];
         p1.mods.push("RedStarMedallion{"+relic.attr+"}");
-    }
-    if (Object.hasOwn(p1.relics,"soullantern")) {
-        let relic = p1.relics["soullantern"];
-        p1.mods.push("SoulLantern{"+relic.attr+"}");
     }
     if (Object.hasOwn(p1.relics,"sireeshelmet") && Object.hasOwn(p1.relics,"sireshelmet")) {
         addPlayerEffect("p1","block", {block: 15*p1.relics.sireshelmet.attr,decay: 10,time: 3,},)
@@ -3868,34 +3864,76 @@ function takeDeal(option,deal) {
     updateAdventureScreen(); // checkDead: 0 health or less ends the run
     return true;
 }
-// -- RELIC REWORKS (Phase 5) --
+// -- RELIC REGISTRY (R-14) --
+// A relic's behavior lives in one place: relicHooks[name].<event>(relic, ...args). Moved here "on touch" (the relics
+// reworked in Phase 5); other relics still use scattered checks until they're edited.
+// Events: onBattleStart(), onWin(), onDiscard(card, ctx), onCardDeath(card) -> true if it saved the card,
+//         onAttack(card, target, ctx), onOverheal(extra), onUpdate().
 const PARTY_HAT_TURNS = 5; // win within your first 5 turns
+const relicHooks = {
+    grandfatheroak: { // once per battle, the first of your cards to die comes back with 1 hp
+        onBattleStart() { p1.oakUsed = false; },
+        onCardDeath(relic,card) {
+            if (p1.oakUsed) return false;
+            p1.oakUsed = true;
+            card.hp = 1;
+            showEventText(`Grandfather Oak: ${card.formal} holds on with 1 hp!`,"block");
+            return true;
+        },
+    },
+    lifecapsule: { // healing past max is stored (up to attr), released below 25% health
+        onOverheal(relic,extra) { p1.capsule = Math.min(relic.attr, (p1.capsule ?? 0) + Math.round(extra)); },
+        onUpdate() {
+            if (!(p1.capsule > 0) || !(p1.health > 0) || p1.health >= p1.maxhealth*0.25) return;
+            let amount = Math.min(p1.capsule, p1.maxhealth - p1.health);
+            p1.health += amount;
+            p1.capsule -= amount;
+            if (byId("battle-events")) showEventText(`Life Capsule releases ${amount} health!`,"block");
+        },
+    },
+    coinsack: { // interest after a win: +1 per 10 held, up to attr
+        onWin(relic) { if (p1.coins > 0) p1.coins += Math.min(relic.attr, Math.floor(p1.coins/10)); },
+    },
+    partyhat: { // a win within your first PARTY_HAT_TURNS turns heals attr% of max health
+        onWin(relic) {
+            if (playerRounds() >= PARTY_HAT_TURNS) return;
+            p1.health += Math.round((relic.attr/100)*p1.maxhealth);
+            capPlayerHealth();
+        },
+    },
+    trashcan: { // a discarded card throws its atk at the first enemy card
+        onDiscard(relic,card,ctx) {
+            if (!((card.atk ?? 0) > 0)) return;
+            let target = ctx.opponent.inventory[firstOpp(ctx.stropp)];
+            if (target) damageCard(card,target,Math.round(card.atk*relic.attr),ctx.stropp,ctx.strmain);
+        },
+    },
+    soullantern: { // magic cards deal attr% extra (a second hit on the target)
+        onAttack(relic,card,target,ctx) {
+            if (!card.subtypes?.includes("magic") || !target) return;
+            damageCard(card,target,Math.round(card.atk*(relic.attr/100)),ctx.stropp,ctx.strmain);
+        },
+    },
+};
+/** Runs `event` on every relic you own that has it. Returns the hooks' results. */
+function runRelicHooks(event,...args) {
+    let results = [];
+    Object.keys(p1?.relics ?? {}).forEach((name) => {
+        let fn = relicHooks[name]?.[event];
+        if (fn) results.push(fn(p1.relics[name],...args));
+    });
+    return results;
+}
 /** Relic effects when you win a battle (after its coins are paid out). */
 function relicWinRewards() {
-    if (Object.hasOwn(p1.relics,"coinsack") && p1.coins > 0) {
-        p1.coins += Math.min(p1.relics.coinsack.attr, Math.floor(p1.coins/10)); // interest: +1 per 10 held, capped
-    }
-    if (Object.hasOwn(p1.relics,"partyhat") && playerRounds() < PARTY_HAT_TURNS) {
-        p1.health += Math.round((p1.relics.partyhat.attr/100)*p1.maxhealth); // fast win: heal attr% of max health
-        capPlayerHealth();
-    }
+    runRelicHooks("onWin");
 }
-/** Caps your health at max. With a Life Capsule, the overflow is stored (up to its attr) instead of lost. */
+/** Caps your health at max; the overflow goes to relics that want it (Life Capsule). */
 function capPlayerHealth() {
     if (p1.health <= p1.maxhealth) return;
     let extra = p1.health - p1.maxhealth;
     p1.health = p1.maxhealth;
-    if (Object.hasOwn(p1.relics,"lifecapsule")) {
-        p1.capsule = Math.min(p1.relics.lifecapsule.attr, (p1.capsule ?? 0) + Math.round(extra));
-    }
-}
-/** Life Capsule: when you drop below 25% health, the stored healing is released. */
-function releaseCapsule() {
-    if (!(p1.capsule > 0) || !(p1.health > 0) || p1.health >= p1.maxhealth*0.25) return;
-    let amount = Math.min(p1.capsule, p1.maxhealth - p1.health);
-    p1.health += amount;
-    p1.capsule -= amount;
-    if (byId("battle-events")) showEventText(`Life Capsule releases ${amount} health!`,"block");
+    runRelicHooks("onOverheal",extra);
 }
 // -- PRICES (Phase 5) -- by rarity tier (tables in data.js), ±PRICE_VARIANCE in shops, rounded to 5
 const PRICE_VARIANCE = 0.10;
@@ -4400,12 +4438,7 @@ function killCard(card,owner) {
         card.hp = 30;
         return false;
     }
-    if (owner == "p1" && Object.hasOwn(plr.relics,"grandfatheroak") && !plr.oakUsed) {
-        plr.oakUsed = true; // Phase 5: the first of your cards to die each battle comes back with 1 hp
-        card.hp = 1;
-        showEventText(`Grandfather Oak: ${card.formal} holds on with 1 hp!`,"block");
-        return false;
-    }
+    if (owner == "p1" && runRelicHooks("onCardDeath",card).includes(true)) return false; // R-14: e.g. Grandfather Oak
     removeFromGrid(owner,card);
     if (owner == "p1" && card.name == DINO) dinoDied();
     if (currentmode == "Custom" && customtype == "flagship" && owner == "p1") {
@@ -5016,10 +5049,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                         let cm = cleanseModifier("Norm",user.mods.filter(str => str.includes("FlameTouch"))[0]);
                         addEffect(zeattacked,'burning',{s:cm[0],t:cm[1]});
                     }
-                    if (arrHas(user.mods,"SoulLantern") == true && card.subtypes?.includes("magic")) {
-                        let cm = cleanseModifier("Norm",arrFirst(user.mods,"SoulLantern"));
-                        damageCard(card,zeattacked,Math.round(card.atk*(cm/100)),stropp,strmain);
-                    }
+                    if (user == p1) runRelicHooks("onAttack",card,zeattacked,{stropp, strmain}); // R-14: e.g. Soul Lantern
                     if (tryAccess(user.relics,"feebolumbullets") && tryAccess(card,"subtypes",[]).includes("shoot")) {
                         addEffect(zeattacked,"brittle",{s:1,t:2});
                     }
@@ -6166,11 +6196,7 @@ function discard(player, index = null) {
         if (card.name == "gold") {
             user.coins += card.stat*40; // give 40*cardvalue
         }
-        if (strmain == "p1" && Object.hasOwn(p1.relics,"trashcan") && (card.atk ?? 0) > 0) {
-            // Phase 5 Trash Can: a discarded card throws its atk at the first enemy card
-            let target = opponent.inventory[firstOpp(stropp)];
-            if (target) damageCard(card,target,Math.round(card.atk*p1.relics.trashcan.attr),stropp,strmain);
-        }
+        if (strmain == "p1") runRelicHooks("onDiscard",card,{opponent, stropp, strmain}); // R-14: e.g. Trash Can
         if (strmain == "p1" && Object.hasOwn(p1.relics,"goldenshovel") && p1.mana >= 3 && card.name != "gold" && (p1.shovelGold ?? 0) < 3) {
             // spawn gold when empty cell is dug (max 3 per battle, so stalling can't farm coins)
             p1.mana -= 3;
@@ -7189,7 +7215,7 @@ function enterAdventureScreen() {
 }
 function updateAdventureScreen() {
     checkDead();
-    releaseCapsule();
+    runRelicHooks("onUpdate");
     let totalpower = 0;
     statsdiv.innerHTML = `
     <p>
