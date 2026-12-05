@@ -14,7 +14,7 @@ Read this, then `MASTER_PLAN.md` (current phase section, fresh) and `BALANCE.md`
 - Balance number changes (BALANCE.md ⚠️/🔻/🔧 items) wait for **Phase 3.5b, after Phase 4**. Decided-but-not-built 3.5b items are listed in BALANCE.md (Solar Prism/Robot max 3, Reaper one death mark, Cannoneer splash no stun, Bus "Evacuate" + Exhaust, Dark Ritual ≥50 health, Deafening Scream scaling ×2 then +25%/use, grid only).
 
 ## Next goals (in order)
-1. **Phase 5**, one item per commit, in plan order. Done: relics are unique, shop limits (5 cards/3 relics, 1 reroll for 50, removal 75+25). prices by rarity (+ income ×0.75). money sinks (paid upgrades deferred to the behavior-upgrades item), flat-stat relic reworks. Next: money sinks, flat-stat relic reworks, Red Star Shrine, boss relic choice, rest stop, behavior upgrades, R-14 on touch.
+1. **Phase 5**, one item per commit, in plan order. Done: relics are unique; shop limits (5 cards/3 relics, 1 reroll for 50, removal 75 +25); prices by rarity (+ battle coins ×0.75); money sinks (paid upgrades deferred to the behavior-upgrades item); flat-stat relic reworks. Next: keep-good-relics check (no code), Red Star Shrine, boss relic choice, rest stop, behavior upgrades (+ paid upgrades), R-14 on touch.
 2. Step 15 was skipped by the user. Phase 3.5b (number tuning) is still pending; the user went straight to Phase 5.
 3. Open: the user picks enemy decks for the 9 new step-14 cards; the Cheese Dino unlock event; boss ultimates (Lord K); Rusty Watch's secret needs a new idea; Radiant Fists L1 has no code.
 4. User edits not to stage: `data.js` Jester and Mortar sound lines, `sounds/`, `index.html` (stage only your own hunks), `.mcp.json`, `.vscode/mcp.json`.
