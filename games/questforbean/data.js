@@ -819,7 +819,7 @@ var locations = {
         desc: "A wild and frivolous club where people can vibe, shout, and dance in a vivid array of lights.",
         loretext: "Eventually, you found a bean can dispenser, which can increase your health by 50 (also increases max health), but at the cost of 30 coda coins. Do you think it's worth it?",
         proceedtext: "Continue touring the dance club.",
-        special: {"beancandispenser":{}},
+        special: {"beancandispenser":{price: 30, gain: 50}}, // +gain health and max health for price CC, once per visit
         nextloc: "danceclub2",
         locimg: "danceclub.png",
     },
@@ -1639,7 +1639,7 @@ var locations = {
         formal: "Filo River",
         desc: "A winding river flowing down the fields of Filo.",
         loretext: "Going only further and further through the fields, you reached a wide river with quickly flowing water. There, you saw a wooden bridge with a man at the center. || ???: Have you paid the subscription? || The man was in rusty, metal armor, holding a corroded spear. He was looking down, with seemingly no expression. || You: Um.. No? || ???: Then you can't cross. || You: But.. I need to get past. How do I pay the subscription. || ???: You have to pay it.",
-        special: {"filoriver":{}},
+        special: {"filoriver":{toll: 150}}, // can't pay the toll: give the toll man a card instead
         forceaction: true,
         proceedtext: "Cross the Bridge",
         nextloc: "filocenter",

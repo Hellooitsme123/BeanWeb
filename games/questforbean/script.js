@@ -6407,10 +6407,14 @@ function setStartMod(mod) {
 // -- SPECIAL EVENTS (Phase 6: one entry per event) --
 // A location's `special: {name: data}` looks its event up here. An entry has:
 //   title                      heading above the options (optional)
-//   options                    [{h2, p, choice, className?, attrs?}] fixed options; or
+//   options                    [{h2, p, choice, className?, attrs?}] fixed options (or options(data) for text built from the
+//                              location's data, e.g. prices); or
 //   show(data, special)        builds the options itself (for options that depend on data)
 //   choose(choice, data, element)  what clicking an option does. The event checks and sets the visit lock
 //                              (speciallock) itself; handleSpecialCard does the shared parts (data.cost/heal/gain..., action text).
+//                              Return false when the event isn't finished yet (a forced-action stop keeps Travel hidden).
+// Prices and amounts go in the location's data (data.js), not here. Don't name them cost/heal/coins: those keys
+// are applied automatically by handleSpecialCard.
 // Data-driven kinds (custom, setstage, setloc, addloc, conchange, gaincard, gainrelic, shops, chooserelic,
 // backpack services) are still handled in handleSpecial / handleSpecialCard.
 const SPECIAL_EVENTS = {
@@ -6452,13 +6456,14 @@ const SPECIAL_EVENTS = {
         },
         choose(choice,data,element) { takeDeal(element,dealPools.redstar[choice]); },
     },
-    beancandispenser: { // +50 health and max health for 30 coins, repeatable
-        options: [{choice: 1, h2: "Bean Dispenser", p: "+50 health, but at the cost of 20 coda coins. Capped at max health."}],
-        choose() {
-            if (p1.coins < 30) return;
-            p1.coins -= 30;
-            p1.health += 50;
-            p1.maxhealth += 50;
+    beancandispenser: { // +gain health and max health for price CC, once per visit (it used to be repeatable: unlimited max health)
+        options: (data) => [{choice: 1, h2: "Bean Dispenser", p: `+${data.gain} health and max health, at the cost of ${data.price} coda coins.`}],
+        choose(choice,data) {
+            if (speciallock != false || p1.coins < data.price) return;
+            speciallock = true;
+            p1.coins -= data.price;
+            p1.health += data.gain;
+            p1.maxhealth += data.gain;
             updateAdventureScreen();
         },
     },
@@ -6468,6 +6473,7 @@ const SPECIAL_EVENTS = {
             {choice: 2, h2: "NEON ENERGY", p: "NEON ENERGY! AMAZING FOR THE MIND! ULTIMATE ENERGY! 100 cost.", attrs: {"data-cost": 100, "data-heal": -70}},
         ],
         choose(choice,data,element) {
+            if (speciallock != false) return; // one drink per visit
             if (p1.coins >= element.getAttribute("data-cost")) {
                 p1.coins -= element.getAttribute("data-cost");
                 p1.health += Number(element.getAttribute("data-heal"));
@@ -6525,6 +6531,7 @@ const SPECIAL_EVENTS = {
     unclemanstatue: { // a random card and some coins for 100 health
         options: [{choice: 1, h2: "Climb the statue.", p: "Seems a little dangerous.. Surely isn't that bad.. right?"}],
         choose() {
+            if (speciallock != false) return; // once per visit
             speciallock = true;
             addToDeck("p1",lootPick("standard"));
             p1.health -= 100;
@@ -6536,6 +6543,7 @@ const SPECIAL_EVENTS = {
     flamebean: { // the Flame Bean relic for 50 health
         options: [{choice: 1, h2: "Take the Bean Can.", p: "-50 health, but it must be worth it.. right?"}],
         choose() {
+            if (speciallock != false) return; // once per visit
             speciallock = true;
             p1.health -= 50;
             p1.relics.flamebean = Object.assign({},relics.flamebean);
@@ -6545,6 +6553,7 @@ const SPECIAL_EVENTS = {
     celestial: { // Celestial Striker for 100 health
         options: [{choice: 1, h2: "Join.", p: "Seek a better future."}],
         choose() {
+            if (speciallock != false) return; // once per visit
             p1.health -= 100;
             speciallock = true;
             addToDeck("p1","celestialstriker");
@@ -6567,7 +6576,7 @@ const SPECIAL_EVENTS = {
             updateAdventureScreen();
         },
     },
-    suddenurge: {
+    suddenurge: { // intentional trick: the "free item" is a lie, stealing only costs 80 health
         options: [{choice: 1, h2: "Steal.", p: "Gain an extra item for free!"}],
         choose() {
             if (speciallock != false) return;
@@ -6616,6 +6625,7 @@ const SPECIAL_EVENTS = {
             {choice: 2, h2: "Book of Life", p: "+25% more max health."},
         ],
         choose(choice) {
+            if (speciallock != false) return; // one book per visit
             speciallock = true;
             if (choice == 1) {
                 p1.managain += 0.5;
@@ -6707,12 +6717,24 @@ const SPECIAL_EVENTS = {
             }
         },
     },
-    filoriver: { // the subscription costs 150 CC
+    filoriver: { // the subscription costs data.toll; if you can't pay, you give the toll man a card instead
         options: [{choice: 1, h2: "Pay the Subscription", p: "Pay."}],
-        choose() {
+        choose(choice,data) {
             if (speciallock != false) return;
-            speciallock = true;
-            p1.coins -= 150;
+            if (p1.coins >= data.toll) {
+                speciallock = true;
+                p1.coins -= data.toll;
+                return;
+            }
+            if (Object.keys(p1.deck).length < 2) { // your last card can't go: he takes every coin you have
+                speciallock = true;
+                p1.coins = 0;
+                invspecial.innerHTML = `You can't pay ${data.toll} CC. The toll man takes every coin you have.`;
+                return;
+            }
+            focusedSpecial = "givecard";
+            invspecial.innerHTML = `You can't pay ${data.toll} CC. Click a card in your backpack to give it to the toll man.`;
+            return false; // Travel stays hidden until a card is given
         },
     },
     filomeats: {
@@ -6748,7 +6770,8 @@ function showSpecialEvent(special,data) {
     if (event.show) return event.show(data,special);
     let wrap = specialEvent.createWrapper(special);
     if (event.title) specialEvent.setTitle(event.title,wrap);
-    event.options.forEach((o) => {
+    let options = typeof event.options == "function" ? event.options(data) : event.options;
+    options.forEach((o) => {
         let opt = specialEvent.addOption(`<h2${o.className ? ` class='${o.className}'` : ""}>${o.h2}</h2><p>${o.p}</p>`,o.choice,special,wrap);
         Object.entries(o.attrs ?? {}).forEach(([k,v]) => opt.setAttribute(k,v));
     });
@@ -7360,15 +7383,17 @@ const backpackActions = {
         invspecial.innerHTML = "Card Duplicated!";
         updateAdventureScreen();
     },
-    givecard(key) {
+    givecard(key) { // e.g. Filo River's toll when you can't pay
         if (speciallock != false) return;
-        speciallock = true;
         if (Object.keys(p1.deck).length < 2) {
             invspecial.innerHTML = "Can't give away last card!";
             return;
         }
+        speciallock = true; // (it used to lock before the last-card check, using up the visit for nothing)
         delete p1.deck[key];
+        focusedSpecial = null;
         invspecial.innerHTML = "CARD HAS BEEN GIVEN AWAY!";
+        setTravelButtons(); // a forced-action stop can be left now
         updateAdventureScreen();
     },
 };
@@ -7715,7 +7740,7 @@ function handleSpecialCard(element) {
     if (special == "buyrelic" && element.hasAttribute("data-relic") && element.hasAttribute("data-cost")) {
         buyShopRelic(element);
     }
-    SPECIAL_EVENTS[special]?.choose(choice,data,element); // one-off events (Phase 6 registry)
+    if (SPECIAL_EVENTS[special]?.choose(choice,data,element) === false) con2 = false; // one-off events (Phase 6 registry); false = not finished
     element.style.border = "7px solid black";
     
     if (Object.hasOwn(data,"choices") && Object.hasOwn(data.choices[choice],"actiontext")) {
