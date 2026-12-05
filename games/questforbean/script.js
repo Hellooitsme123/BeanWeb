@@ -3863,6 +3863,211 @@ function shiftBonusAtk(card,side) {
     if (card.rearguard) bonus += Math.round((card.atk ?? 0) * card.rearguard/100 * slotsBehindFront(card,side));
     return bonus;
 }
+// -- SHOPS (Phase 5) --
+// 5 card slots + 3 relic slots, nothing twice. One reroll per shop for SHOP_REROLL_COST (unsold slots only).
+// Card removal in every shop: REMOVAL_BASE_COST, +REMOVAL_STEP per removal this run.
+const SHOP_CARD_SLOTS = 5;
+const SHOP_REROLL_COST = 50;
+const REMOVAL_BASE_COST = 75;
+const REMOVAL_STEP = 25;
+const INSATIABLE_REROLLS = 5;
+var shopOffers = {}; // slot element id -> the card copy it offers
+var shopData = {};
+var shopRerollAt = null; // the location index where this shop's reroll was used
+function shopCardSlots() {
+    return [...document.querySelectorAll(".asp-main.asp-card")].filter((el) => !el.parentElement.classList.contains("hide"));
+}
+function setShopCardSlots(n) {
+    document.querySelectorAll(".asp-main.asp-card").forEach((el,i) => el.parentElement.classList.toggle("hide", i >= n));
+}
+function canPay(cost) {
+    return p1.coins >= cost || startmod == "greg"; // Greg can go into debt
+}
+function markSold(element) {
+    element.setAttribute("data-sold","1");
+    element.removeAttribute("data-card");
+    element.removeAttribute("data-relic");
+    let tag = byId(element.id.replace("-main","-tag"));
+    if (tag) tag.innerHTML = "SOLD";
+    element.classList.add("sold");
+}
+function buyShopCard(element) {
+    let card = shopOffers[element.id];
+    if (!card || element.hasAttribute("data-sold")) return false;
+    if (ownsUnique(card.name)) return false; // one copy only, and nothing is charged
+    let cost = Number(element.getAttribute("data-cost"));
+    if (!canPay(cost)) return false;
+    p1.coins -= cost;
+    addToDeck("p1",structuredClone(card),["setcard"]); // exactly the version you saw
+    markSold(element);
+    updateAdventureScreen();
+    return true;
+}
+function buyShopRelic(element) {
+    let relic = element.getAttribute("data-relic");
+    if (!relic || element.hasAttribute("data-sold") || Object.hasOwn(p1.relics,relic)) return false;
+    let cost = Number(element.getAttribute("data-cost"));
+    if (!canPay(cost)) return false;
+    p1.coins -= cost;
+    addRelic("p1",relic);
+    markSold(element);
+    updateAdventureScreen();
+    return true;
+}
+function fillShopRelicSlot(element,data,picked) {
+    element.classList.remove("hide","sold");
+    element.removeAttribute("data-sold");
+    element.style.border = "";
+    let tempLootTable = "standard";
+    if (tryAccess(data,"relicloottable") && Object.hasOwn(relicLootTables,tryAccess(data,"relicloottable"))) {
+        tempLootTable = data.relicloottable;
+    }
+    let relicName = relicPick(tempLootTable,false,picked);
+    if (!relicName) { element.classList.add("hide"); element.removeAttribute("data-relic"); return; } // you own everything in this pool
+    picked.push(relicName);
+    let relic = structuredClone(relics[relicName]);
+    element.setAttribute('data-relic',relic.name);
+    let cost = relicCosts[relic.name];
+    element.setAttribute("data-cost",cost);
+    byId(element.getAttribute("id").replace("-main","-tag")).innerHTML = cost+" Coda Coins";
+    displayRelic(element,relic);
+}
+function showShopReroll() {
+    let btn = byId("reroll");
+    btn.innerHTML = `Reroll shop (${SHOP_REROLL_COST} coda coins)`;
+    btn.style.display = shopRerollAt == curlocationindex ? "none" : "block";
+    byId("shop-remove").innerHTML = `Remove a card (${removalCost()} coda coins)`;
+    byId("shop-remove-panel").classList.add("hide");
+}
+/** One reroll per shop: new cards/relics in the slots you didn't buy. */
+function rerollShop() {
+    if (shopRerollAt == curlocationindex) return false;
+    if (!canPay(SHOP_REROLL_COST)) return false;
+    p1.coins -= SHOP_REROLL_COST;
+    shopRerollAt = curlocationindex;
+    unlockCounters.total_rerolls += 1;
+    if (unlockCounters.total_rerolls >= INSATIABLE_REROLLS) addUnlock("a2");
+    let cardsKept = shopCardSlots().filter((el) => el.hasAttribute("data-sold")).map((el) => shopOffers[el.id]?.name).filter(Boolean);
+    let relicsKept = [...document.querySelectorAll(".asp-main.asp-relic")].filter((el) => el.hasAttribute("data-sold")).map((el) => el.getAttribute("data-relic")).filter(Boolean);
+    if (Object.hasOwn(curspecials,"buycard")) {
+        let picked = [...cardsKept];
+        shopCardSlots().filter((el) => !el.hasAttribute("data-sold")).forEach((el) => fillShopCardSlot(el,curspecials.buycard,picked));
+    }
+    if (Object.hasOwn(curspecials,"buyrelic")) {
+        let picked = [...relicsKept];
+        [...document.querySelectorAll(".asp-main.asp-relic")].filter((el) => !el.hasAttribute("data-sold")).forEach((el) => fillShopRelicSlot(el,curspecials.buyrelic,picked));
+    }
+    showShopReroll();
+    updateAdventureScreen();
+    return true;
+}
+function removalCost() {
+    return REMOVAL_BASE_COST + REMOVAL_STEP*(p1.removals ?? 0);
+}
+function canRemove(key) {
+    let card = p1.deck[key];
+    return card && Object.keys(p1.deck).length > 1 && card.name != DINO;
+}
+/** Shop card removal: lists your deck in the shop; click a card to remove it. */
+function openRemovalPanel() {
+    let panel = byId("shop-remove-panel");
+    if (!panel.classList.contains("hide")) { panel.classList.add("hide"); return; }
+    let cost = removalCost();
+    if (!canPay(cost)) { panel.innerHTML = `<p>You need ${cost} Coda Coins.</p>`; panel.classList.remove("hide"); return; }
+    panel.innerHTML = `<p>Remove which card? (${cost} Coda Coins)</p>` + Object.keys(p1.deck).map((key) =>
+        `<button type="button" class="remove-pick" data-key="${key}" ${canRemove(key) ? "" : "disabled"}>${p1.deck[key].formal}${p1.deck[key].level ? ` [${p1.deck[key].level}]` : ""}</button>`).join(" ");
+    panel.classList.remove("hide");
+}
+function removeFromDeckForCoins(key) {
+    let cost = removalCost();
+    if (!canRemove(key) || !canPay(cost)) return false;
+    p1.coins -= cost;
+    p1.removals = (p1.removals ?? 0) + 1;
+    delete p1.deck[key];
+    showShopReroll();
+    updateAdventureScreen();
+    return true;
+}
+byId("shop-remove")?.addEventListener("click",openRemovalPanel);
+byId("shop-remove-panel")?.addEventListener("click",(e) => {
+    let pick = e.target.closest(".remove-pick");
+    if (pick && !pick.disabled) removeFromDeckForCoins(pick.getAttribute("data-key"));
+});
+/** Fills one shop card slot (Phase 5): a fresh copy, rolled stats, price. `picked` = names already in this shop. */
+function fillShopCardSlot(element,data,picked) {
+    let tempLootTable = "standard";
+    if (tryAccess(data,"cardloottable") && Object.hasOwn(cardLootTables,tryAccess(data,"cardloottable"))) {
+        tempLootTable = data.cardloottable;
+    }
+    // its own copy: the stat rolls below used to change the shared shopcards template for the rest of the run
+    let card = structuredClone(shopcards[lootPick(tempLootTable,picked)]);
+    picked.push(card.name); // nothing twice in one shop
+    let chance = randNum(1,10);
+    if (chance >= 6) { // 50% chance of getting stat buff
+        let chance2 = randNum(1,10);
+        if (chance2 > 0) { // guaranteed to increase stats by 1-1.4x
+            if (Object.hasOwn(card,"atk")) {
+                card.atk *= randNum(10,14)/10;
+                card.atk = Math.round(card.atk);
+            }
+            if (Object.hasOwn(card,"heal")) {
+                card.heal *= randNum(10,14)/10;
+                card.heal = Math.round(card.heal);
+            }
+        } 
+        if (chance2 > 4) { // 60% chance of decreasing cooldown from 1-2
+            let prevcool = card.cool;
+            card.cool -= randNum(1,2);
+            if (card.cool < 1 && prevcool != 0) {
+                card.cool = 1;
+            }
+            card.hp *= randNum(10,14)/10; // further applies buff
+            card.hp = Math.round(card.hp);
+        }
+        if (chance2 > 7) { // 30% chance of decreasing mana use
+            let prevuse = card.manause;
+            if (card.manause >= 1) {
+                card.manause -= randNum(1,3)/2;
+            }
+            // ensures manause stays above 0.5 (cannot make below)
+            if (prevuse >= 0.5 && card.manause < 0.5) {
+                card.manause = 0.5;
+            }
+        }
+    }
+    //element.innerHTML = `<h2>${card.formal}</h2>`;
+    element.setAttribute("data-card",card.name);
+    let cost = Math.round(Math.log(card.hp)**1.3)*3;
+    console.log(cost);
+    if (Object.hasOwn(card,"atk")) {
+        if (card.cool != 0 && card.manause != 0) {
+            cost +=((card.atk/card.cool)*5)/(Math.log(card.manause*20)/1.8);
+        } else {
+            cost += card.atk*2;
+        }
+        console.log(cost);
+    }
+    if (Object.hasOwn(card,"heal")) {
+        cost += (card.heal)/card.manause;
+        if (card.name == "bubblemancer") {
+            cost *= 1.2;
+        }
+    }
+    
+    if (card.type == "Support" || card.type == "Action") {
+        cost *= Math.log((card.manause+2)*2);
+    }
+    cost = Math.round(cost);
+    element.setAttribute("data-cost",cost);
+    
+    byId(element.getAttribute("id").replace("-main","-tag")).innerHTML = cost+" Coda Coins";
+    displayCard(element,card);
+    shopOffers[element.id] = card;
+    element.removeAttribute("data-sold");
+    element.classList.remove("sold");
+    element.style.border = "";
+    byId(element.id+"-cardwrapper") && (byId(element.id+"-cardwrapper").style.border = "");
+}
 // -- UNIQUE RELICS (Phase 5) --
 /** A weighted relic pick that leaves out relics you own (and names in `exclude`). null if nothing is left. */
 function relicPick(tableName,inverse = false,exclude = []) {
@@ -6011,6 +6216,8 @@ document.querySelectorAll(".startmods[data-character]").forEach((el) => {
 applyCharacterLocks();
 function setStartMod(mod) {
     p1.ultimate = {key: mod, charge: 0, cooldownUntil: 0}; // Phase 4.12: innate character ultimate
+    shopRerollAt = null; // Phase 5: a new run's shops each get their reroll back
+    p1.removals = 0;
     p1.battlesFought = 0;
     
     if (mod == "nephew") {
@@ -6160,6 +6367,7 @@ function handleSpecial(special) {
         }
     }
     if (special == "gaincard" && textfinished == true) {
+        byId("reroll").innerHTML = "Reroll (15 coda coins)";
         // New Way
         offerwrapper.style.display = "flex";
         cardoffer.classList.remove("hide");
@@ -6203,15 +6411,19 @@ function handleSpecial(special) {
         embtn.innerHTML = "Choose Card";
         emtitle.innerHTML = "Choose Card";
         
-        let shopUniques = []; // Phase 4.14c: a Unique card shows at most once per shop
-        Array.from(document.getElementsByClassName("asp-main")).forEach(function(element) {
-            if (element.classList.contains("asp-card")) {
+        let shopUniques = []; // names already offered here (Uniques and everything else: no repeats)
+        setShopCardSlots(3); // a free pick stays "1 of 3"
+        shopCardSlots().forEach(function(element) {
+            {
                 let tempLootTable = "standard";
                 if (tryAccess(data,"cardloottable") && Object.hasOwn(cardLootTables,tryAccess(data,"cardloottable"))) {
                     tempLootTable = data.cardloottable;
                 }
-                let card = shopcards[lootPick(tempLootTable,shopUniques)]; // gets card from loot table, then gets version in shopcards
-                if (card.unique) shopUniques.push(card.name);
+                let card = structuredClone(shopcards[lootPick(tempLootTable,shopUniques)]); // its own copy (rolls used to change the shared template)
+                shopUniques.push(card.name);
+                shopOffers[element.id] = card;
+                element.removeAttribute("data-sold");
+                element.classList.remove("sold");
                 card.effects = {};
                 let chance = randNum(1,3); // 1/3 chance of increasing stats
                 if (chance > 2) {
@@ -6267,103 +6479,17 @@ function handleSpecial(special) {
         embtnWrap.style.display = "block";
         embtn.innerHTML = "Open Shop";
         emtitle.innerHTML = "Buy Card";
-        let shopUniques = []; // Phase 4.14c: a Unique card shows at most once per shop
-        Array.from(document.getElementsByClassName("asp-main")).forEach(function(element) {
-            if (element.classList.contains("asp-card")) {
-                let tempLootTable = "standard";
-                if (tryAccess(data,"cardloottable") && Object.hasOwn(cardLootTables,tryAccess(data,"cardloottable"))) {
-                    tempLootTable = data.cardloottable;
-                }
-                let card = shopcards[lootPick(tempLootTable,shopUniques)]; // gets card from loot table, then gets version in shopcards
-                if (card.unique) shopUniques.push(card.name);
-                let chance = randNum(1,10);
-                if (chance >= 6) { // 50% chance of getting stat buff
-                    let chance2 = randNum(1,10);
-                    if (chance2 > 0) { // guaranteed to increase stats by 1-1.4x
-                        if (Object.hasOwn(card,"atk")) {
-                            card.atk *= randNum(10,14)/10;
-                            card.atk = Math.round(card.atk);
-                        }
-                        if (Object.hasOwn(card,"heal")) {
-                            card.heal *= randNum(10,14)/10;
-                            card.heal = Math.round(card.heal);
-                        }
-                    } 
-                    if (chance2 > 4) { // 60% chance of decreasing cooldown from 1-2
-                        let prevcool = card.cool;
-                        card.cool -= randNum(1,2);
-                        if (card.cool < 1 && prevcool != 0) {
-                            card.cool = 1;
-                        }
-                        card.hp *= randNum(10,14)/10; // further applies buff
-                        card.hp = Math.round(card.hp);
-                    }
-                    if (chance2 > 7) { // 30% chance of decreasing mana use
-                        let prevuse = card.manause;
-                        if (card.manause >= 1) {
-                            card.manause -= randNum(1,3)/2;
-                        }
-                        // ensures manause stays above 0.5 (cannot make below)
-                        if (prevuse >= 0.5 && card.manause < 0.5) {
-                            card.manause = 0.5;
-                        }
-                    }
-                }
-                //element.innerHTML = `<h2>${card.formal}</h2>`;
-                element.setAttribute("data-card",card.name);
-                let cost = Math.round(Math.log(card.hp)**1.3)*3;
-                console.log(cost);
-                if (Object.hasOwn(card,"atk")) {
-                    if (card.cool != 0 && card.manause != 0) {
-                        cost +=((card.atk/card.cool)*5)/(Math.log(card.manause*20)/1.8);
-                    } else {
-                        cost += card.atk*2;
-                    }
-                    console.log(cost);
-                }
-                if (Object.hasOwn(card,"heal")) {
-                    cost += (card.heal)/card.manause;
-                    if (card.name == "bubblemancer") {
-                        cost *= 1.2;
-                    }
-                }
-                
-                if (card.type == "Support" || card.type == "Action") {
-                    cost *= Math.log((card.manause+2)*2);
-                }
-                cost = Math.round(cost);
-                element.setAttribute("data-cost",cost);
-                
-                byId(element.getAttribute("id").replace("-main","-tag")).innerHTML = cost+" Coda Coins";
-                displayCard(element,card);
-            }
-            
-        });
-        if (rerolls <= 0) {
-            byId("reroll").style.display = "none";
-        } else {
-            byId("reroll").style.display = "block";
-        }
+        setShopCardSlots(SHOP_CARD_SLOTS);
+        let picked = [];
+        shopCardSlots().forEach((element) => fillShopCardSlot(element,data,picked));
+        shopData = data;
+        showShopReroll();
     }
     if (special == "buyrelic") {
         let shopRelics = []; // Phase 5: no relic twice in one shop
-        Array.from(document.getElementsByClassName("asp-main")).forEach(function(element) {
-            if (element.classList.contains("asp-relic")) {
-                let tempLootTable = "standard";
-                if (tryAccess(data,"relicloottable") && Object.hasOwn(relicLootTables,tryAccess(data,"relicloottable"))) {
-                    tempLootTable = data.relicloottable;
-                }
-                let relicName = relicPick(tempLootTable,false,shopRelics);
-                if (!relicName) { element.classList.add("hide"); return; } // you own everything in this pool
-                shopRelics.push(relicName);
-                let relic = structuredClone(relics[relicName]);
-                element.setAttribute('data-relic',relic.name);
-                let cost = relicCosts[relic.name];
-                element.setAttribute("data-cost",cost);
-                byId(element.getAttribute("id").replace("-main","-tag")).innerHTML = cost+" Coda Coins";
-                displayRelic(element,relic);
-            }
-        });
+        document.querySelectorAll(".asp-main.asp-relic").forEach((element) => fillShopRelicSlot(element,data,shopRelics));
+        shopData = data;
+        showShopReroll();
         // ! SPECIAL EVENT DEPRECATED, MOVE TO THE OPEN SHOP AREA
         // TODO: HANDLE THE BUYING
         /*let specialdiv = specialEvent.createWrapper("relics");
@@ -7471,12 +7597,16 @@ function sCondition(special) {
 }
 Array.from(document.getElementsByClassName("reroll")).forEach(function(element) {
     element.addEventListener('click', function() {
+        if (curspecials && (Object.hasOwn(curspecials,"buycard") || Object.hasOwn(curspecials,"buyrelic"))) {
+            rerollShop(); // Phase 5: shops have their own single reroll
+            return;
+        }
         if (rerolls > 0 && (p1.coins >= 15 || startmod == "greg")) {
             p1.coins -= 15;
             rerolls -= 1;
             rerolled = true;
             unlockCounters.total_rerolls += 1;
-            if (unlockCounters.total_rerolls >= 15) {
+            if (unlockCounters.total_rerolls >= INSATIABLE_REROLLS) {
                 addUnlock("a2");
             }
             /*Array.from(document.getElementsByClassName("specialcard")).forEach(function(element) {
@@ -7623,31 +7753,11 @@ function handleSpecialCard(element) {
         element.style.border = "7px solid black";
     }
     if (special == "buycard" && element.hasAttribute("data-card") && element.hasAttribute("data-cost")) {
-        let card = element.getAttribute("data-card");
-        if (ownsUnique(card)) return false; // Phase 4.14c: one copy only, and you don't pay for nothing
-        if (p1.coins >= Number(element.getAttribute("data-cost")) || startmod == "greg") {
-            p1.coins -= Number(element.getAttribute("data-cost"));
-        } else {
-            return false;
-        }
-        addToDeck("p1",card);
-        updateAdventureScreen();
-        element.style.border = "7px solid black";
+        buyShopCard(element);
     }
     console.log(element.getAttribute('data-relic'),element.getAttribute('data-cost'),element.style.border,p1.coins,element.getAttribute('data-cost'))
     if (special == "buyrelic" && element.hasAttribute("data-relic") && element.hasAttribute("data-cost")) {
-        let relic = element.getAttribute("data-relic");
-        if (Object.hasOwn(p1.relics,relic)) return false; // Phase 5: already yours, nothing charged
-        if (p1.coins >= Number(element.getAttribute("data-cost")) || startmod == "greg") {
-            p1.coins -= Number(element.getAttribute("data-cost"));
-        } else {
-            return false;
-        }
-        addRelic("p1",relic);
-        updateAdventureScreen();
-        element.removeAttribute('data-relic');
-        
-        element.style.border = "7px solid black";
+        buyShopRelic(element);
     }
     if (special == "mystery" && p1.coins >= 120 && speciallock < 3) {
         p1.coins -= 120;
@@ -7966,8 +8076,9 @@ Array.from(document.getElementsByClassName("asp-main")).forEach(function(element
                 return false;
             }
             let num = Object.keys(curspecials).includes("choosecard");
-            let card = element.getAttribute("data-card");
-            addToDeck("p1",card);
+            let offer = shopOffers[element.id];
+            if (offer) addToDeck("p1",structuredClone(offer),["setcard"]); // exactly the version shown
+            else addToDeck("p1",element.getAttribute("data-card"));
             updateAdventureScreen();
             if (num == 1) {
                 speciallock = true;
@@ -7978,27 +8089,10 @@ Array.from(document.getElementsByClassName("asp-main")).forEach(function(element
             byId(element.id+"-cardwrapper").style.border = "7px solid black";
         }
         if (Object.keys(curspecials).includes("buycard") == true && element.hasAttribute("data-card") && element.hasAttribute("data-cost")) {
-            let card = element.getAttribute("data-card");
-            if (p1.coins >= Number(element.getAttribute("data-cost")) || startmod=="greg") {
-                p1.coins -= Number(element.getAttribute("data-cost"));
-            } else {
-                return false;
-            }
-            addToDeck("p1",card);
-            updateAdventureScreen();
-            byId(element.id+"-cardwrapper").style.border = "7px solid black";
+            buyShopCard(element);
         }
         if (Object.keys(curspecials).includes("buyrelic") == true && element.hasAttribute("data-relic") && element.hasAttribute("data-cost")) {
-            let relic = element.getAttribute("data-relic");
-            if (Object.hasOwn(p1.relics,relic)) return false; // Phase 5: already yours, nothing charged
-            if (p1.coins >= Number(element.getAttribute("data-cost")) || startmod=="greg") {
-                p1.coins -= Number(element.getAttribute("data-cost"));
-            } else {
-                return false;
-            }
-            addRelic("p1",relic);
-            updateAdventureScreen();
-            element.style.border = "7px solid black";
+            buyShopRelic(element);
         }
     });
 });

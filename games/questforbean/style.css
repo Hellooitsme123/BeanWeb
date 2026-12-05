@@ -1207,3 +1207,8 @@ button:hover {
     width:50%;
     display:inline;
 }
+/* Phase 5: shops (sold slots, card removal) */
+.asp-main.sold { opacity: 0.4; filter: grayscale(0.8); pointer-events: none; }
+#shop-remove { margin-left: 8px; }
+#shop-remove-panel { margin: 8px auto; max-width: 700px; text-align: center; }
+#shop-remove-panel .remove-pick { margin: 3px; }
