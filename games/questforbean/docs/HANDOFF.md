@@ -39,6 +39,7 @@ Read this, then `MASTER_PLAN.md` (current phase section, fresh) and `BALANCE.md`
 - Battle screen (Phase 6): `update()` = `reapDeadCards` → `applyBoardPassives` (board-dependent rules go here) → `renderBattleHeader` → `checkBattleEnd` → `buildBoardSlots` → `renderBoardCards` (`renderBoardCard` + `bindBoardCard`) → `renderConsumables`. Still batched by `batchRender`.
 - Travel buttons: never compare `travelbtn.innerHTML`; set `setTravelAction(...)` / `setAltTravelAction(...)` and call `travel()` / `altTravel()` (or pass an action).
 - Cards entering play: `drawNextCard` / `drawStartingCard` / `placeCard` (summons, clones; board-entry effects in `onCardEntersBoard`) / `addToDeck` / `addToBattleDeck` / `addToEnemyDeck`. Don't add new `drawCard(...)` flag calls.
+- Save/load: new run-wide state must be added to `serializeRun` and `restoreRun` (and bump `SAVE_VERSION` if old saves can't be read).
 - Turn end (`turnover`): add a boss ability to `BOSS_TURN_ABILITIES`, a status effect's per-turn effect to `EFFECT_TICKS` (end-of-effect to `EFFECT_EXPIRES`), a card's per-turn ability to `CARD_TURN_TICKS`, a relic's to `relicHooks.<name>.onTurnover`.
 - Live text in relic/item descriptions: `.LIVE{name}` + a function in `LIVE_TEXT` (never eval).
 - 3.5b: data.js `balanceRules` (summonCaps, cometSplash, huntersMarkPlayerDamage); `summonCapped`, `evacuate`.

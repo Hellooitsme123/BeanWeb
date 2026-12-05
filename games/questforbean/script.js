@@ -1823,6 +1823,7 @@ function checkDead() {
         //window.setTimeout(enterAdventureScreen,200);
         gametitle.innerHTML = "You Lose..";
         playbtn.innerHTML = "RESTART";
+        clearSavedRun(); // the run is over
         openBtn.forEach((btn) => {
             btn.style.display = "none"; // for...in also hit NodeList props like "length" and threw
         });
@@ -2563,6 +2564,7 @@ function endBattle(outcome) {
         if (enemy.name == "janjo" && arrHas(Object.keys(p1.deck),"flamethrower")) {
             addUnlock("c1");
         } 
+        saveRun(); // after the rewards; nextLoc already set the next stop
     }
     if (outcome == 2) {
         resetBattleUI();
@@ -2570,6 +2572,7 @@ function endBattle(outcome) {
         sob = 2;
         //window.setTimeout(enterAdventureScreen,200);
         gametitle.innerHTML = "You Lose..";
+        clearSavedRun(); // the run is over
         playbtn.style.display ="none";
         //playbtn.innerHTML = "RESTART";
         byId("changelog-btn").style.display = "none";
@@ -6098,6 +6101,145 @@ function applyCharacterLocks() {
 loadedUnlocks = storedUnlocks();
 currentUnlocks = loadedUnlocks;
 if (byId("unlocks-txt")) byId("unlocks-txt").value = loadedUnlocks;
+// -- SAVE / LOAD (Phase 6) --
+// The run is saved to localStorage when you arrive at a location (before you use anything there) and after
+// a won battle. Reloading the page and pressing CONTINUE RUN returns you to that point. A battle in progress
+// isn't saved: you go back to the location the fight started from. A save file (download/upload) is the
+// same JSON plus your unlocks, for when the browser's storage is cleared.
+const SAVE_STORAGE_KEY = "questforbean.run";
+const SAVE_VERSION = 1;
+/** The current run as a plain object. */
+function serializeRun() {
+    return {
+        game: "questforbean",
+        version: SAVE_VERSION,
+        savedAt: new Date().toISOString(),
+        p1: structuredClone(Game.p1),
+        state: {
+            startmod, currentmode, customtype,
+            locationsarr: locationsarr.slice(), curlocationindex, curlocationpart, curlocationstage,
+            curlocation: curlocation?.name,
+            nextUid, unlockCounters: structuredClone(unlockCounters),
+            shopRerollAt, relicChosenAt, skipped, skippedAlt,
+        },
+    };
+}
+/** A save object is usable: right game and version, and every location it names exists. */
+function validSave(save) {
+    let st = save?.state;
+    return save?.game == "questforbean" && save.version == SAVE_VERSION && save.p1?.deck && Array.isArray(st?.locationsarr)
+        && st.locationsarr.every((n) => locations[n]) && locations[st.curlocation] != undefined;
+}
+function saveRun() {
+    try { localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(serializeRun())); } catch (e) {}
+    refreshSaveUI();
+}
+/** The stored save, or null if there is none or it can't be used (a broken save is ignored, never fatal). */
+function storedSave() {
+    try {
+        let save = JSON.parse(localStorage.getItem(SAVE_STORAGE_KEY));
+        return validSave(save) ? save : null;
+    } catch (e) {
+        return null;
+    }
+}
+function clearSavedRun() {
+    try { localStorage.removeItem(SAVE_STORAGE_KEY); } catch (e) {}
+    refreshSaveUI();
+}
+/** Puts a save's run back into the game state. */
+function restoreRun(save) {
+    let st = save.state;
+    Game.p1 = structuredClone(save.p1);
+    startmod = st.startmod;
+    currentmode = st.currentmode ?? "Normal";
+    customtype = st.customtype ?? "";
+    locationsarr = st.locationsarr.slice();
+    curlocationindex = st.curlocationindex;
+    curlocationpart = st.curlocationpart;
+    curlocationstage = st.curlocationstage;
+    curlocation = locations[st.curlocation];
+    nextUid = Math.max(nextUid, st.nextUid ?? 1);
+    Object.assign(unlockCounters, st.unlockCounters ?? {});
+    shopRerollAt = st.shopRerollAt ?? null;
+    relicChosenAt = st.relicChosenAt ?? null;
+    skipped = !!st.skipped;
+    skippedAlt = !!st.skippedAlt;
+    resetStoryText();
+    rerolled = false;
+    speciallock = false;
+    speciallock2 = false;
+}
+/** CONTINUE RUN: back to the saved location. */
+function continueSavedRun() {
+    let save = storedSave();
+    if (!save) return refreshSaveUI();
+    if (!unlocksLoaded) loadUnlocks();
+    restoreRun(save);
+    sob = 2;
+    fullSD(menuscreen,adventurescreen,"none","block");
+    ultrawrapimg.src = "img/background/"+curlocation.locimg;
+    document.body.style.overflowY = "scroll";
+    document.body.style.height = null;
+    document.body.style.width = null;
+    window.setTimeout(enterAdventureScreen,200);
+}
+/** One line describing a save, for the menu. */
+function describeSave(save) {
+    let who = document.querySelector(`.startmods[data-character="${save.state.startmod}"] h2`)?.textContent ?? save.state.startmod;
+    let when = new Date(save.savedAt).toLocaleString();
+    return `${who} at ${locations[save.state.curlocation].formal}: ${save.p1.health}/${save.p1.maxhealth} health, ${save.p1.coins} Coda Coins, ${Object.keys(save.p1.deck).length} cards (saved ${when})`;
+}
+function refreshSaveUI() {
+    let save = storedSave();
+    byId("continue-run")?.classList.toggle("hide", !save || sob != 1);
+    if (byId("save-status")) byId("save-status").textContent = save ? describeSave(save) : "No saved run.";
+    byId("download-save")?.toggleAttribute("disabled", !save);
+    byId("delete-save")?.toggleAttribute("disabled", !save);
+}
+/** Downloads the last autosave (plus your unlocks) as a .json file. */
+function downloadSaveFile() {
+    let save = storedSave();
+    if (!save) return;
+    save.unlocks = loadedUnlocks;
+    let blob = new Blob([JSON.stringify(save,null,1)], {type: "application/json"});
+    let link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = `questforbean-save-${save.savedAt.slice(0,10)}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(link.href);
+}
+/** Reads a save file: it becomes the stored save, and its unlocks are added to yours. */
+function loadSaveFile(file) {
+    file.text().then((text) => {
+        let save;
+        try { save = JSON.parse(text); } catch (e) { save = null; }
+        if (!validSave(save)) {
+            if (byId("save-status")) byId("save-status").textContent = "That file isn't a Quest for Bean save (or it's from another version).";
+            return;
+        }
+        if (typeof save.unlocks == "string") {
+            let mine = new Set(loadedUnlocks.split(";").filter(Boolean));
+            save.unlocks.split(";").filter((id) => unlocks[id]).forEach((id) => mine.add(id));
+            loadedUnlocks = [...mine].map((id) => id+";").join("");
+            currentUnlocks = loadedUnlocks;
+            if (byId("unlocks-txt")) byId("unlocks-txt").value = loadedUnlocks;
+            saveUnlocks();
+            applyCharacterLocks();
+        }
+        delete save.unlocks;
+        try { localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(save)); } catch (e) {}
+        refreshSaveUI();
+    });
+}
+byId("continue-run")?.addEventListener("click", continueSavedRun);
+byId("download-save")?.addEventListener("click", downloadSaveFile);
+byId("save-file-btn")?.addEventListener("click", downloadSaveFile);
+byId("load-save")?.addEventListener("change", (e) => { if (e.target.files[0]) loadSaveFile(e.target.files[0]); e.target.value = ""; });
+byId("delete-save")?.addEventListener("click", () => { if (confirm("Delete your saved run?")) clearSavedRun(); });
+refreshSaveUI();
 // -- ULTIMATE UI (Phase 4.12b) -- built here so index.html / style.css don't need to change
 function ultimatePortraitHTML(def) {
     if (def.img) return `<img class="ult-face" src="${def.img}" alt="">`;
@@ -6629,6 +6771,7 @@ function enterAdventureScreen() {
     resetLocationUI();
     if (applySkipOutcome()) return; // the skip swapped in another location and already drew it
     claimArrivalRewards();
+    if (claimOncePerVisit("autosave")) saveRun(); // once per stop, before anything there is used
     setProceedPrompt();
     runLocationSpecials();
     setTravelButtons();
@@ -7109,6 +7252,8 @@ playbtn.addEventListener("click",function() {
         window.setTimeout(enterAdventureScreen,200);
     }
     if (sob == 1) {
+        if (storedSave() && !confirm("Start a new run? Your saved run will be replaced when you reach the first location.")) return;
+        byId("continue-run")?.classList.add("hide");
         createLocations();
         sob = 2;
         fullSD(menuscreen,modescreen,"none","flex");
@@ -7729,6 +7874,7 @@ function reachCoda() {
     nextLoc();
     resetStoryText();
     rerolled = false;
+    saveRun();
 }
 function beginLocationFight() {
     startBattle(curlocation.proceedspecial.split("|")[1]);

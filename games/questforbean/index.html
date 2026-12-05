@@ -127,6 +127,7 @@
             </div>
             <h4 id="inventoryspecialtext"></h4>
             <button type="button" id="magnify" class="open-modal-btn" data-target="magnify-overlay">🔍</button>
+            <button type="button" id="save-file-btn" title="Download your save (from when you arrived here)">💾</button>
             <h4 id="playerpower" class="hide">Power: 0</h4>
             <h3>Inventory</h3>
             <div id="plrinventory">
@@ -299,9 +300,15 @@
                     Unlocks
                 </button>
             </div>
+            <div class="open-modal-btn-wrapper">
+                <button id="saves-btn" class="open-modal-btn" data-target="saves-modal-overlay">
+                    Saves
+                </button>
+            </div>
             <button id="play">
                 PLAY
             </button>
+            <button id="continue-run" class="hide">CONTINUE RUN</button>
         </div>
         <p id="versiontext">v0.5 - NIGHTMARISHLY</p>
     </div>
@@ -648,6 +655,27 @@
                 </div>
             </div>
         </div>
+        </div>
+    </div>
+    <div class="modal-overlay hide" id="saves-modal-overlay">
+        <div class="modal-wrapper" id="saves-modal-wrapper">
+            <div class="close-btn-wrapper">
+                <button class="close-modal-btn" data-target="saves-modal-overlay">
+                    Close
+                </button>
+            </div>
+            <div class="modal-content saves-content">
+                <h1>Saves</h1>
+                <hr>
+                <p>Your run saves itself when you arrive at a location and after you win a battle. CONTINUE RUN on the menu takes you back there.</p>
+                <h3>Saved run</h3>
+                <p id="save-status">No saved run.</p>
+                <h3>Save file</h3>
+                <p>Clearing your browser's history or site data deletes the save. Download a save file (it also keeps your unlocks) to bring it back later.</p>
+                <button type="button" id="download-save">Download save file</button>
+                <label class="load-save-label">Load save file <input type="file" id="load-save" accept=".json,application/json"></label>
+                <button type="button" id="delete-save">Delete saved run</button>
+            </div>
         </div>
     </div>
     <div id="unlock-notif" class="hide">
