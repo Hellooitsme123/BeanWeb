@@ -5676,8 +5676,8 @@ function useUltimate() {
 }
 // -- ULTIMATE UI (Phase 4.12b) -- built here so index.html / style.css don't need to change
 function ultimatePortraitHTML(def,size) {
-    if (def.img) return `<img src="${def.img}" alt="" style="width:${size}px;height:${size}px;object-fit:cover;border-radius:8px;">`;
-    return `<div style="width:${size}px;height:${size}px;border-radius:8px;display:flex;align-items:center;justify-content:center;background:#3a3550;color:#fff;font-weight:bold;font-size:${Math.round(size/2)}px;">${def.character[0]}</div>`;
+    if (def.img) return `<img src="${def.img}" alt="" style="width:${size}px;height:${size}px;object-fit:cover;border-radius:6px;vertical-align:middle;">`;
+    return `<span style="width:${size}px;height:${size}px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;background:#3a3550;color:#fff;font-weight:bold;font-size:${Math.round(size/2)}px;">${def.character[0]}</span>`;
 }
 function ultimatePipsHTML(def) {
     let u = p1.ultimate;
@@ -5705,7 +5705,7 @@ function renderUltimatePanel() {
     if (!panel) {
         panel = document.createElement("div");
         panel.id = "ultimate-panel";
-        document.querySelector("#player-div .player-bar")?.appendChild(panel);
+        document.querySelector("#player-div .player-bar")?.insertAdjacentElement("afterend",panel); // below the bar: the bar's free space is for modifiers/effects
         panel.addEventListener("click",(e) => { if (e.target.closest("#ultimate-btn")) useUltimate(); });
     }
     let status = ultimateStatus();
@@ -5713,11 +5713,10 @@ function renderUltimatePanel() {
     panel.classList.toggle("ready",status.ready);
     panel.title = `${def.formal}: ${def.desc}\n${ultimateRuleText(def)}`;
     panel.innerHTML = `
-        <div class="ult-portrait">${ultimatePortraitHTML(def,44)}</div>
-        <div class="ult-body">
-            <div class="ult-name">${def.formal}</div>
-            <div class="ult-pips">${ultimatePipsHTML(def)}<span class="ult-status">${status.ready ? "READY" : status.reason}</span></div>
-        </div>
+        <span class="ult-portrait">${ultimatePortraitHTML(def,24)}</span>
+        <span class="ult-name">${def.formal}</span>
+        <span class="ult-pips">${ultimatePipsHTML(def)}</span>
+        <span class="ult-status">${status.ready ? "READY" : status.reason}</span>
         <button type="button" id="ultimate-btn" ${canClick ? "" : "disabled"}>UNLEASH</button>`;
 }
 /** Read-only line for the backpack screen. */
@@ -5730,7 +5729,7 @@ function ultimateSummaryHTML() {
         let left = Math.max(0, u.cooldownUntil - ((p1.battlesFought ?? 0) + 1));
         state = left > 0 ? `recharging: ${left} more battle${left > 1 ? "s" : ""}` : "ready next battle";
     }
-    return `<div class="ult-summary" title="${def.desc}">${ultimatePortraitHTML(def,28)}<span><b>Ultimate: ${def.formal}</b> — ${state}</span></div>`;
+    return `<p class="ult-summary" title="${def.desc}">${ultimatePortraitHTML(def,22)} <b>Ultimate: ${def.formal}</b> — ${state}</p>`;
 }
 // character select: show each character's ultimate
 document.querySelectorAll(".startmods[data-character]").forEach((el) => {
@@ -5740,20 +5739,20 @@ document.querySelectorAll(".startmods[data-character]").forEach((el) => {
 (function ultimateStyles() {
     let style = document.createElement("style");
     style.textContent = `
-#ultimate-panel { display:flex; align-items:center; gap:8px; margin-top:6px; padding:5px 8px; border-radius:10px; background:rgba(30,26,46,0.75); color:#eee; font-size:13px; cursor:default; max-width:340px; }
-#ultimate-panel.ready { box-shadow:0 0 0 2px rgba(255,200,60,0.9), 0 0 14px rgba(255,200,60,0.6); }
-#ultimate-panel .ult-portrait { flex:none; }
-#ultimate-panel.ready .ult-portrait { filter:drop-shadow(0 0 6px rgba(255,200,60,0.9)); }
-#ultimate-panel .ult-body { flex:1; min-width:0; }
+#player-div { margin-top: 0; } /* no gap under YOUR TURN; the ultimate panel sits under the player bar */
+#ultimate-panel { display:flex; align-items:center; gap:8px; box-sizing:border-box; width:408px; height:32px; margin-top:4px; padding:2px 6px; border:2px solid black; border-radius:4px; background:rgb(58,52,78); color:#eee; font-size:13px; box-shadow:3px 3px 2px rgb(35,29,29); cursor:default; white-space:nowrap; overflow:hidden; }
+#ultimate-panel.ready { border-color:#ffc83c; box-shadow:3px 3px 2px rgb(35,29,29), 0 0 10px rgba(255,200,60,0.7); }
+#ultimate-panel .ult-portrait { flex:none; line-height:0; }
+#ultimate-panel.ready .ult-portrait { filter:drop-shadow(0 0 4px rgba(255,200,60,0.9)); }
 #ultimate-panel .ult-name { font-weight:bold; letter-spacing:0.5px; }
-#ultimate-panel .ult-pips { display:flex; align-items:center; gap:4px; flex-wrap:wrap; }
-.ult-pip { width:10px; height:10px; border-radius:50%; border:1.5px solid #ffc83c; display:inline-block; }
+#ultimate-panel .ult-pips { display:inline-flex; align-items:center; gap:3px; }
+.ult-pip { width:9px; height:9px; border-radius:50%; border:1.5px solid #ffc83c; display:inline-block; box-sizing:border-box; }
 .ult-pip.full { background:#ffc83c; }
 .ult-extra { color:#ffc83c; font-weight:bold; }
-.ult-status { margin-left:4px; opacity:0.85; }
-#ultimate-btn { font-weight:bold; padding:4px 10px; border-radius:8px; cursor:pointer; }
+.ult-status { flex:1; opacity:0.85; overflow:hidden; text-overflow:ellipsis; }
+#ultimate-btn { flex:none; font-weight:bold; padding:1px 8px; border-radius:6px; cursor:pointer; }
 #ultimate-btn:disabled { opacity:0.45; cursor:not-allowed; }
-.ult-summary { display:flex; align-items:center; gap:8px; justify-content:center; margin:4px 0; }
+.ult-summary { display:block; margin:4px 0; }
 .ult-select { font-size:13px; }`;
     document.head.appendChild(style);
 })();
