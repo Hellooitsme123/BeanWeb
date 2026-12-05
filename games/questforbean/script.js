@@ -1257,7 +1257,7 @@ const CARD_TILE_SIZES = {
     tile:        {w: 140, h: 160}, // hand picks, shop, loot, backpack, data tabs
     tileNarrow:  {w: 126, h: 144}, // the same on screens up to NARROW_SCREEN wide
     board:       {w: 126, h: 144}, // the battle board (its grid cells are 136×164)
-    boardNarrow: {w: 119, h: 136},
+    boardNarrow: {w: 124, h: 142}, // the smallest that keeps every stat line on one row (frame 134×162)
 };
 const NARROW_SCREEN = "(max-width:950px)";
 function cardTileSize(elem) {
