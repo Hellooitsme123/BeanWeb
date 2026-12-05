@@ -10,7 +10,28 @@ var battletitle = byId("battletitle");
 var turnbtn = byId("turn");
 var modebtn = byId("mode");
 var modetext = byId("curmode");
-var currentmode = "Normal";
+// -- RUN STATE (Phase 6) --
+// Everything that belongs to one run (besides the player, Game.p1) lives in Run. Save/load stores Run whole, and a new
+// run is `Run = newRun()`. Add new run-wide state HERE, not as a loose global, and it is saved automatically.
+// Each field is also a global name (getter/setter below), so code can keep writing `curlocationindex` or `locationsarr = ...`.
+function newRun() {
+    return {
+        startmod: undefined,                // character
+        currentmode: "Normal",              // difficulty
+        customtype: "",                     // custom challenge
+        locationsarr: [],                   // the stops of the current stage
+        curlocationindex: 0,
+        curlocationpart: 1,
+        curlocationstage: "adventureStart",
+        stageReturns: {},                   // where side stages return to, by "part.stage"
+        shopRerollAt: null,                 // location index where this shop's reroll was used
+        relicChosenAt: null,                // location index where the boss relic was taken
+        skipped: false,                     // the last stop was skipped (the next one may show its alt text)
+        skippedAlt: false,
+    };
+}
+var Run = newRun();
+Object.keys(Run).forEach((name) => Object.defineProperty(globalThis,name,{get: () => Run[name], set: (v) => { Run[name] = v; }, configurable: true}));
 var whichturn = byId("whichturn");
 var drawbtn = byId("draw");
 var discardbtn = byId("discard");
@@ -56,8 +77,6 @@ var adventurescreen = byId("adventure");
 var curvolume = 0.4;
 var gamescreen = byId("game");
 var sob = 1; // start or battle? 1 = start | 2 = battle
-var skipped = false;
-var skippedAlt = false;
 var ultrawrap = byId("ultrawrapper");
 var ultrawrapimg= byId("ultrawrapperimg");
 var invspecial = byId("inventoryspecialtext");
@@ -99,13 +118,11 @@ var rerolls = 0;
 var rerolled = false;
 var shopmult = 1;
 // new run vars
-var startmod;
 var unlocksLoaded = false;
 // CARD MODES
 var cardmode = 1; // 1 == use, 2 == select;
 var togglecardmode = byId("togglecardmode");
 var customselect = byId("customoptions");
-var customtype = "";
 var deathmode = "";
 var deathModeLevel = 0;
 const DEATH_MODE_START = 12; // turns (each side's turn counts), so 6 rounds
@@ -351,13 +368,9 @@ var locationplacing = {
     }
 };
 var keywords = ["anyshops","mysteryloc","mysteryloc2","mysteryloc3","mysteryloc4","mysteryfight","mysteryfight2","testfight","gregevent"];
-var locationsarr = [];
-var curlocationindex = 0;
 // TODO: VERY IMPORTANT! SWAPPING CURLOCATIONSTAGE.
 // curlocationstage is now the stage like 1.adventureStart
 // curlocationpart is now 1, 2, etc. like Coda
-var curlocationstage ="adventureStart";
-var curlocationpart = 1;
 var curlocation;
 
 /**
@@ -424,8 +437,6 @@ function logPoint(type,success=null) {
 function visitLocation(name) {
     return structuredClone(locations[name]);
 }
-/** Where to go back to when a side stage ends, by "part.stage" (run state; saved). */
-var stageReturns = {};
 function nextLoc() {
     if (curlocation.name == "zeend") {
         curlocation = visitLocation("home");
@@ -3698,7 +3709,6 @@ const REMOVAL_STEP = 25;
 const INSATIABLE_REROLLS = 5;
 var shopOffers = {}; // slot element id -> the card copy it offers
 var shopData = {};
-var shopRerollAt = null; // the location index where this shop's reroll was used
 const SHOP_RELIC_SLOTS = 3;
 function shopCardSlots() {
     return [...document.querySelectorAll(".asp-main.asp-card")];
@@ -3782,7 +3792,6 @@ function fillShopRelicSlot(element,data,picked) {
     displayRelic(element,relic);
 }
 // -- BOSS RELIC CHOICE (Phase 5) --
-var relicChosenAt = null; // location index where the boss relic was taken
 /** A free relic slot: `include` (a boss's signature relic) if given and not owned, otherwise a pick from the table. */
 function fillChoiceRelicSlot(element,data,picked,include = null) {
     element.classList.remove("hide","sold");
@@ -6159,11 +6168,9 @@ function serializeRun() {
         savedAt: new Date().toISOString(),
         p1: structuredClone(Game.p1),
         state: {
-            startmod, currentmode, customtype,
-            locationsarr: locationsarr.slice(), curlocationindex, curlocationpart, curlocationstage,
+            ...structuredClone(Run),
             curlocation: curlocation?.name,
             nextUid, unlockCounters: structuredClone(unlockCounters),
-            shopRerollAt, relicChosenAt, skipped, skippedAlt, stageReturns: structuredClone(stageReturns),
         },
     };
 }
@@ -6194,21 +6201,12 @@ function clearSavedRun() {
 function restoreRun(save) {
     let st = save.state;
     Game.p1 = structuredClone(save.p1);
-    startmod = st.startmod;
-    currentmode = st.currentmode ?? "Normal";
-    customtype = st.customtype ?? "";
-    locationsarr = st.locationsarr.slice();
-    curlocationindex = st.curlocationindex;
-    curlocationpart = st.curlocationpart;
-    curlocationstage = st.curlocationstage;
+    let run = newRun(); // fields missing from an older save keep their new-run defaults
+    Object.keys(run).forEach((k) => { if (st[k] !== undefined && st[k] !== null) run[k] = structuredClone(st[k]); });
+    Run = run;
     curlocation = visitLocation(st.curlocation);
-    stageReturns = structuredClone(st.stageReturns ?? {});
     nextUid = Math.max(nextUid, st.nextUid ?? 1);
     Object.assign(unlockCounters, st.unlockCounters ?? {});
-    shopRerollAt = st.shopRerollAt ?? null;
-    relicChosenAt = st.relicChosenAt ?? null;
-    skipped = !!st.skipped;
-    skippedAlt = !!st.skippedAlt;
     resetStoryText();
     rerolled = false;
     speciallock = false;
@@ -7291,13 +7289,7 @@ function setMenuAction(action) {
 /** A fresh run: new player, new map, then mode and character select (first PLAY and RESTART both come here). */
 function startNewRun() {
     Game.p1 = newPlayer();
-    locationsarr = [];
-    curlocationindex = 0;
-    curlocationpart = 1;
-    curlocationstage = "adventureStart";
-    stageReturns = {};
-    skipped = false;
-    skippedAlt = false;
+    Run = newRun();
     resetStoryText();
     rerolled = false;
     rerolls = 0;
