@@ -14,7 +14,7 @@ Read this, then `MASTER_PLAN.md` (current phase section, fresh) and `BALANCE.md`
 - Balance number changes (BALANCE.md ⚠️/🔻/🔧 items) wait for **Phase 3.5b, after Phase 4**. Decided-but-not-built 3.5b items are listed in BALANCE.md (Solar Prism/Robot max 3, Reaper one death mark, Cannoneer splash no stun, Bus "Evacuate" + Exhaust, Dark Ritual ≥50 health, Deafening Scream scaling ×2 then +25%/use, grid only).
 
 ## Next goals (in order)
-1. **Phase 5**, one item per commit, in plan order. Done: relics are unique, shop limits (5 cards/3 relics, 1 reroll for 50, removal 75+25). Next: prices by rarity (removal price already rises), money sinks, flat-stat relic reworks, Red Star Shrine, boss relic choice, rest stop, behavior upgrades, R-14 on touch.
+1. **Phase 5**, one item per commit, in plan order. Done: relics are unique, shop limits (5 cards/3 relics, 1 reroll for 50, removal 75+25). prices by rarity (+ income ×0.75). Next: money sinks (removal already rises; add paid upgrades; reroll is fixed at 1×50 per the user), money sinks, flat-stat relic reworks, Red Star Shrine, boss relic choice, rest stop, behavior upgrades, R-14 on touch.
 2. Step 15 was skipped by the user. Phase 3.5b (number tuning) is still pending; the user went straight to Phase 5.
 3. Open: the user picks enemy decks for the 9 new step-14 cards; the Cheese Dino unlock event; boss ultimates (Lord K); Rusty Watch's secret needs a new idea; Radiant Fists L1 has no code.
 4. User edits not to stage: `data.js` Jester sound line, `sounds/`, `index.html` (stage only your own hunks), `.mcp.json`, `.vscode/mcp.json`.
@@ -34,6 +34,7 @@ Read this, then `MASTER_PLAN.md` (current phase section, fresh) and `BALANCE.md`
 - Unique/loot (14c): `unique`, `ownsUnique`, `lootPick`; payoffs `beanbarrage`, `grandfeast` (`healAll`).
 - Relics (Phase 5): `relicPick` (skips owned/shown), `addRelic` refunds half price for an owned relic (no stacking).
 - Shops (Phase 5): `fillShopCardSlot`, `fillShopRelicSlot`, `shopOffers`, `buyShopCard`/`buyShopRelic`, `rerollShop`, `openRemovalPanel`/`removeFromDeckForCoins`; constants `SHOP_*`, `REMOVAL_*`, `INSATIABLE_REROLLS`.
+- Prices (Phase 5): data.js `cardRarity`, `CARD_PRICES`, `RELIC_PRICES`, `RARITY_NAMES`; script `cardPrice`, `relicPrice`, `varyPrice`, `BATTLE_COIN_MULT`.
 - Turn flow: exposure (`card.exposed`, cleared by `clearExposure` at a side's turn start, also clears `moved`); `swapCards`; enemy turn = `planEnemyTurn()` (pure) executed by `oppChoice`; intents via `showIntent`/`describeIntent`/`attackTargets` (`ENEMY_TARGETING`, `isPriorityAction`, `HIGH_IMPACT_ACTIONS`); death mode constants `DEATH_MODE_START/EVERY/ATK`.
 - Difficulty: `DIFFICULTY` table, `difficultyScale`, `applyCardDifficulty`.
 - Docs: `docs/CARDS.md` is generated: edit `docs/card-mechanics.js`, run `node docs/gen-cards-md.js` from `games/questforbean`.

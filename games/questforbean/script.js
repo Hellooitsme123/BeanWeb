@@ -1833,7 +1833,7 @@ function addRelic(player,relic,changes=null) {
     if (Object.hasOwn(plr.relics,relic)) {
         // Phase 5: relics are unique (no more attrincrease stacking). A fixed reward you already own pays half its price instead.
         if (player == "p1") {
-            let refund = Math.round((relicCosts[relic] ?? 50)/2);
+            let refund = Math.round(relicPrice(relic,false)/2);
             plr.coins += refund;
             if (typeof invspecial != "undefined" && invspecial) invspecial.innerHTML = `You already have ${relics[relic].formal}: +${refund} Coda Coins instead.`;
         }
@@ -2792,8 +2792,9 @@ function endBattle(outcome) {
         playbtn.innerHTML = "CONTINUE";
         byId("changelog-btn").style.display = "none";
         let enemy = enemies[p2.name];
-        p1.coins += Math.round((randNum(7,15)/10)*(enemy.health/10));
-        p1.coins += enemy.coinsgive;
+        // Phase 5: ×BATTLE_COIN_MULT so a typical shop affords about 1.5 wanted items at rarity prices
+        p1.coins += Math.round((randNum(7,15)/10)*(enemy.health/10)*BATTLE_COIN_MULT);
+        p1.coins += Math.round(enemy.coinsgive*BATTLE_COIN_MULT);
         console.log("hello",p1.coins,enemy.coinsgive)
         if (Object.hasOwn(p1.relics,"coinsack")) {
             p1.coins += Math.round((randNum(10,20)/10)*(enemy.health/10)*p1.relics.coinsack.attr);
@@ -3863,6 +3864,23 @@ function shiftBonusAtk(card,side) {
     if (card.rearguard) bonus += Math.round((card.atk ?? 0) * card.rearguard/100 * slotsBehindFront(card,side));
     return bonus;
 }
+// -- PRICES (Phase 5) -- by rarity tier (tables in data.js), ±PRICE_VARIANCE in shops, rounded to 5
+const PRICE_VARIANCE = 0.10;
+const BATTLE_COIN_MULT = 0.75;
+function cardRarityOf(name) {
+    return cardRarity[name] ?? 3;
+}
+function varyPrice(base) {
+    return Math.max(5, Math.round(base*(1 - PRICE_VARIANCE + Math.random()*2*PRICE_VARIANCE)/5)*5);
+}
+function cardPrice(card,vary = true) {
+    let base = CARD_PRICES[cardRarityOf(card.name ?? card)];
+    return vary ? varyPrice(base) : base;
+}
+function relicPrice(name,vary = true) {
+    let base = RELIC_PRICES[relics[name]?.rarity] ?? RELIC_PRICES[3];
+    return vary ? varyPrice(base) : base;
+}
 // -- SHOPS (Phase 5) --
 // 5 card slots + 3 relic slots, nothing twice. One reroll per shop for SHOP_REROLL_COST (unsold slots only).
 // Card removal in every shop: REMOVAL_BASE_COST, +REMOVAL_STEP per removal this run.
@@ -3927,9 +3945,9 @@ function fillShopRelicSlot(element,data,picked) {
     picked.push(relicName);
     let relic = structuredClone(relics[relicName]);
     element.setAttribute('data-relic',relic.name);
-    let cost = relicCosts[relic.name];
+    let cost = relicPrice(relic.name); // Phase 5: by rarity tier, ±10%
     element.setAttribute("data-cost",cost);
-    byId(element.getAttribute("id").replace("-main","-tag")).innerHTML = cost+" Coda Coins";
+    byId(element.getAttribute("id").replace("-main","-tag")).innerHTML = `${RARITY_NAMES[relic.rarity] ?? ""} · ${cost} Coda Coins`;
     displayRelic(element,relic);
 }
 function showShopReroll() {
@@ -4037,30 +4055,10 @@ function fillShopCardSlot(element,data,picked) {
     }
     //element.innerHTML = `<h2>${card.formal}</h2>`;
     element.setAttribute("data-card",card.name);
-    let cost = Math.round(Math.log(card.hp)**1.3)*3;
-    console.log(cost);
-    if (Object.hasOwn(card,"atk")) {
-        if (card.cool != 0 && card.manause != 0) {
-            cost +=((card.atk/card.cool)*5)/(Math.log(card.manause*20)/1.8);
-        } else {
-            cost += card.atk*2;
-        }
-        console.log(cost);
-    }
-    if (Object.hasOwn(card,"heal")) {
-        cost += (card.heal)/card.manause;
-        if (card.name == "bubblemancer") {
-            cost *= 1.2;
-        }
-    }
-    
-    if (card.type == "Support" || card.type == "Action") {
-        cost *= Math.log((card.manause+2)*2);
-    }
-    cost = Math.round(cost);
+    let cost = cardPrice(card); // Phase 5: by rarity tier, ±10%
     element.setAttribute("data-cost",cost);
     
-    byId(element.getAttribute("id").replace("-main","-tag")).innerHTML = cost+" Coda Coins";
+    byId(element.getAttribute("id").replace("-main","-tag")).innerHTML = `${RARITY_NAMES[cardRarityOf(card.name)]} · ${cost} Coda Coins`;
     displayCard(element,card);
     shopOffers[element.id] = card;
     element.removeAttribute("data-sold");
