@@ -146,6 +146,7 @@ already covered as R-B above; two independent `eval("...")`-based `.EXEC{...}` t
 resolvers for relic tooltips, `script.js:1592-1631` and `~5670-5727`.)
 
 ### R-13. Bootstrap code depends on function-hoisting order across 1300+ lines
+*Resolved (Phase 6): start-up work is in named functions called from `init()` at the end of script.js (the start-up HTML was compared with the old code: identical).*
 `script.js:568-638` (top-level, runs during initial script execution) calls `drawCard()`
 (defined at `script.js:1934`) and `changePropertiesByQuery()` (defined at `script.js:582`, just
 above — fine). This works today only because `function drawCard(...) {...}` declarations are

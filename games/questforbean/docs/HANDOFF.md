@@ -41,6 +41,7 @@ Read this, then `MASTER_PLAN.md` (current phase section, fresh) and `BALANCE.md`
 - Cards entering play: `drawNextCard` / `drawStartingCard` / `placeCard` (summons, clones; board-entry effects in `onCardEntersBoard`) / `addToDeck` / `addToBattleDeck` / `addToEnemyDeck`. Don't add new `drawCard(...)` flag calls.
 - Menu button: `setMenuAction("newrun"|"continue"|"restart")`, never compare `playbtn.innerHTML`. `curlocation` is a per-visit copy (`visitLocation`): edit it freely, never `locations[...]`. Selections: `selectedUids` (by card); `selectedCards` is computed slot ids.
 - Special events: a new one-off event is an entry in `SPECIAL_EVENTS` (options + `choose`), plus `special: {name: {}}` on its location.
+- Start-up: code that must run at load goes in a function called from `init()` at the end of script.js, never as loose top-level statements.
 - Run state: add new run-wide state as a field in `newRun()` (it is then a global name, reset on a new run, and saved). Don't add loose `var`s for run state. Bump `SAVE_VERSION` only if old saves can't be read.
 - Using a card: when you change a card, move its `card.name == "..."` checks out of `useCardNow` into `CARD_ABILITIES.<name>` (hooks `beforeAttack` / `onHit` / `afterHit` / `use`; see the comment above the registry) and add a check for it.
 - Turn end (`turnover`): add a boss ability to `BOSS_TURN_ABILITIES`, a status effect's per-turn effect to `EFFECT_TICKS` (end-of-effect to `EFFECT_EXPIRES`), a card's per-turn ability to `CARD_TURN_TICKS`, a relic's to `relicHooks.<name>.onTurnover`.

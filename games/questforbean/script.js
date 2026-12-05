@@ -1,5 +1,6 @@
-if (randNum(1,100) == 100) {
-    byId("menu").style.backgroundImage = "url('img/background/background2.png')";
+/** 1 in 100: the rare menu background. */
+function pickMenuBackground() {
+    if (randNum(1,100) == 100) byId("menu").style.backgroundImage = "url('img/background/background2.png')";
 }
 // battle
 var p1txt = byId("p1");
@@ -508,17 +509,17 @@ function setLoc(type,data) {
 }
 // LOCATIONSMAXXING //
 // UNIMPORTANCE //
-var shopcards = structuredClone(cards);
-// add special attributes
-for (let i = 0; i < Object.keys(cards).length; i++) {
-    let card = cards[Object.keys(cards)[i]];
-    let card2 = shopcards[Object.keys(shopcards)[i]];
-    card.level = 0;
-    card.effects = {};
-    card.cardmods = [];
-    card2.level = 0;
-    card2.effects = {};
-    card2.cardmods = [];
+var shopcards; // a copy of the card templates for shops and rewards (prepareCardTemplates)
+/** Every card template starts at level 0 with no effects or foils; shopcards is their shop copy. */
+function prepareCardTemplates() {
+    shopcards = structuredClone(cards);
+    for (let template of [cards, shopcards]) {
+        Object.values(template).forEach((card) => {
+            card.level = 0;
+            card.effects = {};
+            card.cardmods = [];
+        });
+    }
 }
 function changePropertiesByQuery(obj,query) {
     if (query.split("?").length > 1) {
@@ -548,28 +549,30 @@ function changeAttribute(obj,attribute,func) {
     obj[attribute] = func(obj[attribute]);
     return obj;
 }
-// ENEMY DECK CREATION
-for (let k =0; k < Object.keys(enemies).length; k++) {
-    let zeopp = enemies[Object.keys(enemies)[k]];
-    zeopp.maxhealth = zeopp.health;
-    for (let i = 0; i<zeopp.simpledeck.length; i++) {
-        let query = zeopp.simpledeck[i];
-        let cardName = query.split("?")[0];
-        let tempCard = structuredClone(cards[cardName]);
-        tempCard.level = 0;
-        // prevents the card's stats from actually being affected
-        tempCard = changePropertiesByQuery(tempCard,query);
+/** Enemy decks and relics from their data (simpledeck "name?query" entries, simplerelics). */
+function buildEnemyDecks() {
+    for (let k =0; k < Object.keys(enemies).length; k++) {
+        let zeopp = enemies[Object.keys(enemies)[k]];
+        zeopp.maxhealth = zeopp.health;
+        for (let i = 0; i<zeopp.simpledeck.length; i++) {
+            let query = zeopp.simpledeck[i];
+            let cardName = query.split("?")[0];
+            let tempCard = structuredClone(cards[cardName]);
+            tempCard.level = 0;
+            // prevents the card's stats from actually being affected
+            tempCard = changePropertiesByQuery(tempCard,query);
 
-        addToEnemyDeck(zeopp,tempCard);
-        zeopp.battledeck = structuredClone(zeopp.deck);
-    }
-    zeopp.relics = {};
-    for (let i =0; i <tryAccess(zeopp,"simplerelics",[]).length; i++) {
-        let query = zeopp.simplerelics[i];
-        let relicName = query.split("?")[0];
-        let tempRelic = structuredClone(relics[relicName]);
-        tempRelic = changePropertiesByQuery(tempRelic,query);
-        zeopp.relics[relicName] = tempRelic;
+            addToEnemyDeck(zeopp,tempCard);
+            zeopp.battledeck = structuredClone(zeopp.deck);
+        }
+        zeopp.relics = {};
+        for (let i =0; i <tryAccess(zeopp,"simplerelics",[]).length; i++) {
+            let query = zeopp.simplerelics[i];
+            let relicName = query.split("?")[0];
+            let tempRelic = structuredClone(relics[relicName]);
+            tempRelic = changePropertiesByQuery(tempRelic,query);
+            zeopp.relics[relicName] = tempRelic;
+        }
     }
 }
 
@@ -1108,67 +1111,70 @@ function addMod(player,mod,attr) {
         Game[player].mods.push(mod+"{"+attr.toString()+"}")
     }
 }
-for (let i = 0; i < Object.keys(cards).length;i++) {
-    let para = document.createElement("p");
-    para.innerHTML = "<h3>"+cards[Object.keys(cards)[i]].formal+":</h3><p>"+cards[Object.keys(cards)[i]].desc+"</p><h4>Attributes</h4>";
-    Object.keys(cards[Object.keys(cards)[i]]).forEach(function (key) {
-        let val = cards[Object.keys(cards)[i]][key];
-        let keyindex = keynames.indexOf(key);
-        let formalkeyname = keyformal[keyindex];
-        if (key != "funnyname" && key != "desc" && key != "img") {
-            para.innerHTML += formalkeyname+": "+val+"<br>";
-        }
-        // use val
-    });
+/** The data tabs (cards, locations, relics, enemies) of the info window. */
+function buildDataTabs() {
+    for (let i = 0; i < Object.keys(cards).length;i++) {
+        let para = document.createElement("p");
+        para.innerHTML = "<h3>"+cards[Object.keys(cards)[i]].formal+":</h3><p>"+cards[Object.keys(cards)[i]].desc+"</p><h4>Attributes</h4>";
+        Object.keys(cards[Object.keys(cards)[i]]).forEach(function (key) {
+            let val = cards[Object.keys(cards)[i]][key];
+            let keyindex = keynames.indexOf(key);
+            let formalkeyname = keyformal[keyindex];
+            if (key != "funnyname" && key != "desc" && key != "img") {
+                para.innerHTML += formalkeyname+": "+val+"<br>";
+            }
+            // use val
+        });
     
-    byId("cardstab").appendChild(para);
-    let img = document.createElement("img");
-    img.src = "img/cards/"+cards[Object.keys(cards)[i]].name+".png";
-    img.width = "140";
-    img.height = "160";
-    byId("cardstab").appendChild(img);
-}
-for (let i = 0; i < Object.keys(locations).length;i++) {
-    let para = document.createElement("p");
-    para.innerHTML = "<h3>"+locations[Object.keys(locations)[i]].formal+":</h3><p>"+locations[Object.keys(locations)[i]].desc+"</p><h4>Attributes</h4>";
-    Object.keys(locations[Object.keys(locations)[i]]).forEach(function (key) {
-        let val = locations[Object.keys(locations)[i]][key];
-        para.innerHTML += key+": "+val+"<hr style='opacity:0.1;margin:4px;'>";
-        // use val
-    });
+        byId("cardstab").appendChild(para);
+        let img = document.createElement("img");
+        img.src = "img/cards/"+cards[Object.keys(cards)[i]].name+".png";
+        img.width = "140";
+        img.height = "160";
+        byId("cardstab").appendChild(img);
+    }
+    for (let i = 0; i < Object.keys(locations).length;i++) {
+        let para = document.createElement("p");
+        para.innerHTML = "<h3>"+locations[Object.keys(locations)[i]].formal+":</h3><p>"+locations[Object.keys(locations)[i]].desc+"</p><h4>Attributes</h4>";
+        Object.keys(locations[Object.keys(locations)[i]]).forEach(function (key) {
+            let val = locations[Object.keys(locations)[i]][key];
+            para.innerHTML += key+": "+val+"<hr style='opacity:0.1;margin:4px;'>";
+            // use val
+        });
     
-    byId("locationstab").appendChild(para);
+        byId("locationstab").appendChild(para);
     
-}
-for (let i = 0; i < Object.keys(relics).length;i++) {
-    let para = document.createElement("p");
-    para.innerHTML = "<h3>"+relics[Object.keys(relics)[i]].formal+":</h3><p>"+relics[Object.keys(relics)[i]].desc+"</p><h4>Attributes</h4>";
-    Object.keys(relics[Object.keys(relics)[i]]).forEach(function (key) {
-        let val = relics[Object.keys(relics)[i]][key];
-        para.innerHTML += key+": "+val+"<hr style='opacity:0.1;margin:4px;'>";
-        // use val
-    });
+    }
+    for (let i = 0; i < Object.keys(relics).length;i++) {
+        let para = document.createElement("p");
+        para.innerHTML = "<h3>"+relics[Object.keys(relics)[i]].formal+":</h3><p>"+relics[Object.keys(relics)[i]].desc+"</p><h4>Attributes</h4>";
+        Object.keys(relics[Object.keys(relics)[i]]).forEach(function (key) {
+            let val = relics[Object.keys(relics)[i]][key];
+            para.innerHTML += key+": "+val+"<hr style='opacity:0.1;margin:4px;'>";
+            // use val
+        });
     
-    byId("relicstab").appendChild(para);
+        byId("relicstab").appendChild(para);
     
-}
-for (let i = 0; i < Object.keys(enemies).length;i++) {
-    let para = document.createElement("p");
-    para.innerHTML = "<h3>"+enemies[Object.keys(enemies)[i]].formal+":</h3><h4>Attributes</h4>";
-    Object.keys(enemies[Object.keys(enemies)[i]]).forEach(function (key) {
-        let val = enemies[Object.keys(enemies)[i]][key];
-        if (Object.prototype.toString.call(val) == '[object Array]') {
-            val = val.toString();
-        }
-        if (Object.prototype.toString.call(val) == '[object Object]') {
-            val = "{object}";
-        }
-        para.innerHTML += key+": "+val+"<hr style='opacity:0.1;margin:4px;'>";
-        // use val
-    });
+    }
+    for (let i = 0; i < Object.keys(enemies).length;i++) {
+        let para = document.createElement("p");
+        para.innerHTML = "<h3>"+enemies[Object.keys(enemies)[i]].formal+":</h3><h4>Attributes</h4>";
+        Object.keys(enemies[Object.keys(enemies)[i]]).forEach(function (key) {
+            let val = enemies[Object.keys(enemies)[i]][key];
+            if (Object.prototype.toString.call(val) == '[object Array]') {
+                val = val.toString();
+            }
+            if (Object.prototype.toString.call(val) == '[object Object]') {
+                val = "{object}";
+            }
+            para.innerHTML += key+": "+val+"<hr style='opacity:0.1;margin:4px;'>";
+            // use val
+        });
     
-    byId("enemiestab").appendChild(para);
+        byId("enemiestab").appendChild(para);
     
+    }
 }
 function showStats(player) {
     let healthBar = byId("health-bar-"+player);
@@ -2095,9 +2101,10 @@ function drawCard(player,specific = false,choice = null,otherargs = ["None"]) {
     return placeCard(player,choice,{query:arrFirst(args,"query"),freshMods:args.includes("ignoreReload")});
 }
 
-Array.from(document.getElementsByClassName("card")).forEach(function(element) {
-    element.innerHTML = "loading...";
-});
+/** Board placeholders until the first battle draws them. */
+function showBoardPlaceholders() {
+    Array.from(document.getElementsByClassName("card")).forEach((element) => element.innerHTML = "loading...");
+}
 /**
  * Returns a formatted version of the effect, like values or names
  * @param {"FlatEffect"|"Attributes"} type FlatEffect - Gets the name. Attributes - returns the attributes as an array 
@@ -5832,9 +5839,12 @@ function applyCharacterLocks() {
         if (locked) el.insertAdjacentHTML("afterbegin",`<p class="lock-note">🔒 Locked</p>`);
     });
 }
-loadedUnlocks = storedUnlocks();
-currentUnlocks = loadedUnlocks;
-if (byId("unlocks-txt")) byId("unlocks-txt").value = loadedUnlocks;
+/** Unlocks earned in earlier runs (localStorage). */
+function loadStoredUnlocks() {
+    loadedUnlocks = storedUnlocks();
+    currentUnlocks = loadedUnlocks;
+    if (byId("unlocks-txt")) byId("unlocks-txt").value = loadedUnlocks;
+}
 // -- SAVE / LOAD (Phase 6) --
 // The run is saved to localStorage when you arrive at a location (before you use anything there) and after
 // a won battle. Reloading the page and pressing CONTINUE RUN returns you to that point. A battle in progress
@@ -5963,7 +5973,6 @@ byId("download-save")?.addEventListener("click", downloadSaveFile);
 byId("save-file-btn")?.addEventListener("click", downloadSaveFile);
 byId("load-save")?.addEventListener("change", (e) => { if (e.target.files[0]) loadSaveFile(e.target.files[0]); e.target.value = ""; });
 byId("delete-save")?.addEventListener("click", () => { if (confirm("Delete your saved run?")) clearSavedRun(); });
-refreshSaveUI();
 // -- ULTIMATE UI (Phase 4.12b) -- built here so index.html / style.css don't need to change
 function ultimatePortraitHTML(def) {
     if (def.img) return `<img class="ult-face" src="${def.img}" alt="">`;
@@ -6020,16 +6029,17 @@ function ultimateSummaryHTML() {
     }
     return `<p class="ult-summary" title="${def.desc}">${ultimatePortraitHTML(def)} <b>Ultimate: ${def.formal}</b> — ${state}</p>`;
 }
-// character select: show each character's ultimate
-document.querySelectorAll(".startmods[data-character]").forEach((el) => {
-    let def = ultimates[el.getAttribute("data-character")];
-    if (def) el.insertAdjacentHTML("beforeend",`<p class="ult-select"><b>Ultimate: ${def.formal}</b> — ${def.desc} <i>(${ultimateRuleText(def)})</i></p>`);
-    if (el.getAttribute("data-character") == "cheesedino") {
-        let dino = cards[DINO];
-        el.insertAdjacentHTML("beforeend",`<p class="ult-select"><b>Signature card: ${dino.formal}</b> — ${dino.ability.formal}: ${dino.ability.desc} <i>(+1 charge per Cheese Dino card you use: Cleaver, Deadstep, himself; needs ${dino.ability.chargeuse}; ${dino.hp} hp; when he dies he loses ${DINO_DEATH_CHARGE} charge and returns to your draw pile after ${DINO_RESPAWN_TURNS} turns)</i></p>`);
-    }
-});
-applyCharacterLocks();
+/** Character select: each character's ultimate (and Cheese Dino's signature card). */
+function describeCharacters() {
+    document.querySelectorAll(".startmods[data-character]").forEach((el) => {
+        let def = ultimates[el.getAttribute("data-character")];
+        if (def) el.insertAdjacentHTML("beforeend",`<p class="ult-select"><b>Ultimate: ${def.formal}</b> — ${def.desc} <i>(${ultimateRuleText(def)})</i></p>`);
+        if (el.getAttribute("data-character") == "cheesedino") {
+            let dino = cards[DINO];
+            el.insertAdjacentHTML("beforeend",`<p class="ult-select"><b>Signature card: ${dino.formal}</b> — ${dino.ability.formal}: ${dino.ability.desc} <i>(+1 charge per Cheese Dino card you use: Cleaver, Deadstep, himself; needs ${dino.ability.chargeuse}; ${dino.hp} hp; when he dies he loses ${DINO_DEATH_CHARGE} charge and returns to your draw pile after ${DINO_RESPAWN_TURNS} turns)</i></p>`);
+        }
+    });
+}
 function setStartMod(mod) {
     p1.ultimate = {key: mod, charge: 0, cooldownUntil: 0}; // Phase 4.12: innate character ultimate
     shopRerollAt = null; // Phase 5: a new run's shops each get their reroll back
@@ -7602,9 +7612,10 @@ function annotateText(element) {
         } while (element.innerHTML.includes(annot.replace("~~{","")) && tries < 20);
     }
 }
-Array.from(document.getElementsByClassName("modal-content")).forEach(function(element) {
-    annotateText(element)
-});
+/** Turns the .bold{...} style markup in the info windows (changelog, data tabs, saves) into formatting. */
+function annotateModals() {
+    Array.from(document.getElementsByClassName("modal-content")).forEach((element) => annotateText(element));
+}
 /* other stuff */
 var backpackactive = true;
 byId("backpack-toggle").addEventListener("click",function(e) {
@@ -7684,7 +7695,6 @@ Array.from(document.getElementsByClassName("cheat-btn")).forEach(function(elemen
         updateAdventureScreen();
     });
 });
-dragElement(document.getElementById("cheat-menu"));
 
 function dragElement(elmnt) {
   var pos1 = 0, pos2 = 0, pos3 = 0, pos4 = 0;
@@ -7806,4 +7816,23 @@ function responsive() {
         enemyDiv.style.position = "relative";
     }
 }
-responsive();
+
+// -- START-UP (R-13) --
+// Everything that runs game code at load is called from here, at the very end of the file, so every function and
+// const above exists first (it used to rely on function hoisting across thousands of lines). Event listeners are
+// still attached where they are defined: their handlers only run later.
+function init() {
+    pickMenuBackground();
+    prepareCardTemplates();
+    buildEnemyDecks();
+    buildDataTabs();
+    showBoardPlaceholders();
+    loadStoredUnlocks();
+    refreshSaveUI();
+    describeCharacters();
+    applyCharacterLocks();
+    annotateModals(); // after the data tabs exist, as before
+    dragElement(document.getElementById("cheat-menu"));
+    responsive();
+}
+init();
