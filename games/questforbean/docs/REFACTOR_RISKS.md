@@ -10,6 +10,7 @@ rewrite — see §Refactor Order at the bottom for an incremental, behavior-pres
 ## Confirmed bugs (not just risk — verifiably wrong behavior)
 
 ### R-A. Restarting after death can crash on the very next `update()`
+*Resolved (Phase 6): RESTART calls `startNewRun()` (fresh `newPlayer()`, new map, character select).*
 `playbtn`'s click handler's `"RESTART"` branch (`script.js:6698-6717`) replaces `Game.p1` with a
 literal that omits `effects`, `skills`, `inventoryorder`, `items`, `drawarr`, `drawarrindex`, and
 `agility` — all present in the original `Game.p1` definition (`script.js:93-116`). The very next

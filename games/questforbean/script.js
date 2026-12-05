@@ -15,7 +15,30 @@ var whichturn = byId("whichturn");
 var drawbtn = byId("draw");
 var discardbtn = byId("discard");
 var focused;
-var selectedCards = [];
+var selectedUids = []; // selected board cards, by uid (selectedCards gives their current slot ids)
+/** Selected cards as slot ids ("c2", "o1"), worked out from their uids, so a selection follows its card when the board shifts. */
+Object.defineProperty(globalThis,"selectedCards",{
+    get: () => selectedUids.map(slotIdOf).filter(Boolean).sort(compareSlotIds),
+    set: (ids) => { selectedUids = [...new Set((ids ?? []).map(uidOfSlot).filter(Boolean))]; },
+    configurable: true,
+});
+/** The slot id ("c1".."cN" for you, "o1".."oN" for the enemy) a card is in right now, or null. */
+function slotIdOf(uid) {
+    for (let [side,prefix] of [["p1","c"],["p2","o"]]) {
+        let i = grid(side).findIndex((c) => c.uid == uid);
+        if (i >= 0) return prefix+(i+1);
+    }
+    return null;
+}
+/** The uid of the card in a slot id, or null. */
+function uidOfSlot(id) {
+    let side = {c: "p1", o: "p2"}[String(id)[0]];
+    return side ? cardAt(side,Number(String(id).slice(1))-1)?.uid ?? null : null;
+}
+/** Your slots first, then the enemy's, each front to back. */
+function compareSlotIds(a,b) {
+    return a[0] == b[0] ? Number(a.slice(1)) - Number(b.slice(1)) : (a[0] == "c" ? -1 : 1);
+}
 var turns = 0;
 var unselectbtn = byId("endselect");
 var eventText = byId("battle-event");
@@ -370,7 +393,7 @@ function buildLocationSequence(part, stage) {
 }
 function createLocations() {
     locationsarr.push(...buildLocationSequence(curlocationpart, curlocationstage));
-    curlocation = locations[locationsarr[curlocationindex]];
+    curlocation = visitLocation(locationsarr[curlocationindex]);
     byId("locationsarr_show").innerHTML = locationsarr.join(" ");
 }
 
@@ -397,14 +420,20 @@ function logPoint(type,success=null) {
         
     }
 }
+/** The location you're at, as this visit's own copy: specials and story changes during a visit never touch the map data. */
+function visitLocation(name) {
+    return structuredClone(locations[name]);
+}
+/** Where to go back to when a side stage ends, by "part.stage" (run state; saved). */
+var stageReturns = {};
 function nextLoc() {
     if (curlocation.name == "zeend") {
-        curlocation = locations.home;
+        curlocation = visitLocation("home");
         curlocationpart = 1;
         curlocationstage = "adventureStart"; // stage keys have no part prefix
         locationsarr = buildLocationSequence(curlocationpart, curlocationstage);
         curlocationindex = 0;
-        curlocation = locations[locationsarr[0]];
+        curlocation = visitLocation(locationsarr[0]);
     }
     if (curlocationindex+1 < locationsarr.length) {
         curlocationindex++;
@@ -432,7 +461,7 @@ function nextLoc() {
                 locationsarr[curlocationindex] = "cheesedinofan";
             }
         }
-        curlocation = locations[locationsarr[curlocationindex]];
+        curlocation = visitLocation(locationsarr[curlocationindex]);
     } else {
         console.log(locationplacing[curlocationpart].stages[curlocationstage]);
         if (tryAccess(locationplacing[curlocationpart].stages[curlocationstage],"nextStage")) {
@@ -441,21 +470,22 @@ function nextLoc() {
             curlocationstage = stageIntent.split(".")[1];
             locationsarr = buildLocationSequence(curlocationpart, curlocationstage);
             curlocationindex = 0;
-            curlocation = locations[locationsarr[0]];
+            curlocation = visitLocation(locationsarr[0]);
         } else if (tryAccess(locationplacing[curlocationpart].stages[curlocationstage],"substage")) {
             let stageIntent = locationplacing[curlocationpart].stages[curlocationstage].successor.split(".");
             curlocationpart = stageIntent[0];
             curlocationstage = stageIntent[1];
-            let locationData = locationplacing[curlocationpart].stages[curlocationstage];
-            curlocationindex = locationData.oldindex+1 ?? 0; // travel so it doesnt lead to the area that led to the substage
-            locationsarr = locationData.oldarr; // REQUIRED
+            let back = stageReturns[curlocationpart+"."+curlocationstage];
+            delete stageReturns[curlocationpart+"."+curlocationstage];
+            curlocationindex = (back?.index ?? -1) + 1; // continue after the stop that led into the side stage
+            locationsarr = back?.arr ?? buildLocationSequence(curlocationpart, curlocationstage);
             if (curlocationindex >= locationsarr.length) {
                 console.log("RETURNING",curlocationpart,curlocationstage);
                 nextLoc();
                 return; // makes sure the location isnt set after the next loc is conducted
             }
             console.log("why no return?");
-            curlocation = locations[locationsarr[curlocationindex]];
+            curlocation = visitLocation(locationsarr[curlocationindex]);
         }
     }
     byId("locationsarr_show").innerHTML = locationsarr.join(" ");
@@ -465,18 +495,12 @@ function setLoc(type,data) {
     if (type == "addstage") {
         // For 'addstage', data[0] is the curlocation index, and data[1] is the stage
         // Addstage is adding a part to the current location array. This means a substage or aan extra path.
-        let index = data[0];
-        data[1] = randItem(data[1]);
-        let stageIntent = data[1].split(".");
-        oldpart = curlocationpart;
-        oldstage = curlocationstage;
+        let stage = Array.isArray(data[1]) ? randItem(data[1]) : data[1]; // (it used to overwrite the choice data with its pick)
+        let stageIntent = stage.split(".");
+        stageReturns[curlocationpart+"."+curlocationstage] = {arr: structuredClone(locationsarr), index: curlocationindex};
         curlocationpart = stageIntent[0];
         curlocationstage = stageIntent[1];
         let temparr = buildLocationSequence(curlocationpart, curlocationstage);
-        let oldarr = structuredClone(locationsarr);
-        let oldindex = curlocationindex;
-        locationplacing[oldpart].stages[oldstage].oldarr = oldarr;
-        locationplacing[oldpart].stages[oldstage].oldindex = oldindex;
 
         /*let part1 = locationsarr.slice(0,index+1);
         let part2 = locationsarr.slice(index+1,locationsarr.length);
@@ -1822,7 +1846,7 @@ function checkDead() {
         sob = 2;
         //window.setTimeout(enterAdventureScreen,200);
         gametitle.innerHTML = "You Lose..";
-        playbtn.innerHTML = "RESTART";
+        setMenuAction("restart");
         clearSavedRun(); // the run is over
         openBtn.forEach((btn) => {
             btn.style.display = "none"; // for...in also hit NodeList props like "length" and threw
@@ -2394,7 +2418,7 @@ function buildBoardSlots() {
         if (!byId(tip.id.replace("-tooltip", ""))) tip.remove(); // its card is gone
         else tip.style.visibility = "hidden"; // its card element was just rebuilt, so the old mouseleave listener is gone
     });
-    selectedCards = selectedCards.filter((x) => byId(x));
+    selectedUids = selectedUids.filter((uid) => slotIdOf(uid)); // drop cards that left the board
 }
 /** Fills every board slot: card face, state classes, enemy intents, listeners. */
 function renderBoardCards() {
@@ -2545,7 +2569,7 @@ function endBattle(outcome) {
         sob = 2;
         //window.setTimeout(enterAdventureScreen,200);
         gametitle.innerHTML = "Victory!";
-        playbtn.innerHTML = "CONTINUE";
+        setMenuAction("continue");
         byId("changelog-btn").style.display = "none";
         let enemy = enemies[p2.name];
         // Phase 5: ×BATTLE_COIN_MULT so a typical shop affords about 1.5 wanted items at rarity prices
@@ -2573,8 +2597,7 @@ function endBattle(outcome) {
         //window.setTimeout(enterAdventureScreen,200);
         gametitle.innerHTML = "You Lose..";
         clearSavedRun(); // the run is over
-        playbtn.style.display ="none";
-        //playbtn.innerHTML = "RESTART";
+        setMenuAction("restart"); // (the button used to be hidden here, so a lost battle had no way to restart)
         byId("changelog-btn").style.display = "none";
     }
     // ITEMS
@@ -4229,6 +4252,7 @@ function damageCard(card,attacked,damage,stropp,strmain,opts = {}) {
     } else {
         playAudio("sounds/sword.mp3");
     }
+    if (Object.hasOwn(attacked.effects ?? {},"phased") && damage > 0) return 0; // Phased: immune to damage
     if (shieldLeft(attacked) > 0 && damage > 0) {
         attacked.shieldLeft = shieldLeft(attacked) - 1;
         showEventText(`${attacked.formal}'s shield blocked the hit!`,"block");
@@ -4806,7 +4830,10 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                         zeattacked = getFirstCards(opponent.inventory,selectOpp,1,false);
                         attacked = Number(selectOpp[0].replace(/[co]/,""))-1;
                     }
-                    console.log(attacked);
+                    // Phased: the attack passes through the main target (no damage, no effects from this attack)
+                    let wasPhased = Object.hasOwn(zeattacked.effects,"phased");
+                    let phasedHp = zeattacked.hp;
+                    let phasedEffects = wasPhased ? structuredClone(zeattacked.effects) : null;
                     // heal attacked if current card is confused
                     if (Object.hasOwn(card.effects,"confused")) {
                         zeattacked.hp += card.atk*2;
@@ -4947,7 +4974,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                             user.mana -= 1.5;
                             showEventText("Solar Beam!","critical");
                         }
-                        opponent.health -= beamDamage;
+                        opponent.health -= applyMitigation(user,opponent,beamDamage);
                     }
                     if (card.name == "radiantfists") {
                         addEffect(zeattacked,"predicted",{s:card.stat,t:1,parrier:card.uid,healOnParry:card.level >= 2 ? 15 : 0},true,{s:0.5,t:1});
@@ -4975,8 +5002,6 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     
                     /* MAIN DAMAGE (deals damage to opponent themselves) */
 
-                    predamagehp = zeattacked.hp;
-                    preeffects = zeattacked.effects;
                     let line = reachPool(stropp); // non-action cards, before the hit shifts anything
                     let at = line.indexOf(zeattacked);
                     if (!differentAttack) damageCard(card,zeattacked,card.atk+extraatk,stropp,strmain,{overflow: true});
@@ -5033,7 +5058,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                                 }
                                 if (superCharge) { // add manasteal
                                     manaSteal += 1;
-                                    chosen.hp -= 8;
+                                    damageCard(card,chosen,8,stropp,strmain);
                                 }
                             } else {
                                 // if no card to shock, deal 20 damage
@@ -5066,7 +5091,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     if (card.name == "weakener") {
                         // steals attack, if not takes 30 hp
                         let chosen;
-                        weakenAmount = 1;
+                        let weakenAmount = 1;
                         if (card.level >= 1 && randNum(1,5) == 5) {
                             showEventText("Weakening Wave!","critical");
                             weakenAmount = 5;
@@ -5101,26 +5126,13 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                         
                     }
                     if (card.name == "teslacoil") {
-                        for (let i = 0; i < Object.keys(opponent.inventory).length; i++) {
-                            // shocks every card, dealing 1/7 of coil's attack with extra shock.
-                            let tempchosen = cardAt(stropp,i);
-                            tempchosen.hp -= Math.ceil(card.atk/7);
-                            // 3.5b: the shock only lands on the main target and its neighbours (the spread damage still hits all)
-                            let mainAt = grid(stropp).indexOf(zeattacked);
-                            if (mainAt >= 0 && Math.abs(i - mainAt) <= 1) tempchosen = addEffect(tempchosen,"shock",{s:1,t:1},true);
-                            /*if (tempchosen.effects.some(str => str.includes("Shock")) == true) {
-                                let zeval = tempchosen.effects.filter(str => str.includes("Shock"))[0];
-                                let index = tempchosen.effects.indexOf(zeval);
-                                let args = formateffect("Attributes",zeval);
-                                args[0] = Number(args[0]);
-                                args[0] += 1;
-                                args[1] += 1;
-                                tempchosen.effects[index] = "Shock{"+args[0]+","+args[1]+"}";
-                            }
-                            if (tempchosen.effects.some(str => str.includes("Shock")) == false) {
-                                tempchosen.effects.push("Shock{1,1}");
-                            }*/
-                        }
+                        // every enemy card takes 1/7 of the coil's atk; 3.5b: only the main target and its neighbours get shocked
+                        let line = grid(stropp).slice();
+                        let mainAt = line.indexOf(zeattacked);
+                        line.forEach((c,i) => {
+                            damageCard(card,c,Math.ceil(card.atk/7),stropp,strmain);
+                            if (mainAt >= 0 && Math.abs(i - mainAt) <= 1 && indexOfCard(stropp,c) >= 0) addEffect(c,"shock",{s:1,t:1},true);
+                        });
                         let zapped = getFirstCards(opponent.inventory,selectOpp,card.level >= 1 ? 4 : 2,true); // L1 Arc Surge: zaps 4
                         console.log(zapped);
                         for (let chosen of zapped) {
@@ -5144,7 +5156,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                         let substr = "Burning";
                         // deals extra damage if player has flametouch
                         if (arrHas(user.mods,"FlameTouch")) {
-                            zeattacked.hp -= 7;
+                            damageCard(card,zeattacked,7,stropp,strmain);
                         }
                         // add burning effect to enemy
                         if (card.level < 2) {
@@ -5327,11 +5339,10 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                         user.health += add/1;
                         user.health = Math.round(user.health);
                     }
-                    // IF CURRENT ATTACKED CARD IS PHASED, TAKE NO DAMAGE
-                    if (Object.hasOwn(zeattacked.effects,"phased")) {
-                        console.log(zeattacked.hp,predamagehp,);
-                        zeattacked.hp = predamagehp;
-                        zeattacked.effects = preeffects;
+                    if (wasPhased) {
+                        zeattacked.hp = phasedHp;
+                        zeattacked.effects = phasedEffects; // a real copy (it used to "restore" the same object)
+                        clearStatMods(zeattacked,(m) => typeof m.until == "string" && m.until.startsWith("effect:") && !phasedEffects[m.until.slice(7)]);
                     }
                 }
                 console.log(card);
@@ -5878,15 +5889,15 @@ document.addEventListener("keydown",function(event) {
 });
 function selectCard(element) {
     // -- NEW MULTI-SELECT
-    if (!selectedCards.includes(element.id)) {
-        selectedCards.push(element.id);
+    let uid = uidOfSlot(element.id);
+    if (!uid) return;
+    if (!selectedUids.includes(uid)) {
+        selectedUids.push(uid);
         byId(element.id+"-cardwrapper").style.border = "3px solid blue";
     } else {
-        selectedCards.splice(selectedCards.indexOf(element.id),1);
+        selectedUids = selectedUids.filter((u) => u != uid);
         unborder(element.id);
     }
-    selectedCards.sort();
-    console.log(selectedCards);
     /* if (focused != element) {
         if (focused != null) {
             unborder(focused.id);
@@ -6152,7 +6163,7 @@ function serializeRun() {
             locationsarr: locationsarr.slice(), curlocationindex, curlocationpart, curlocationstage,
             curlocation: curlocation?.name,
             nextUid, unlockCounters: structuredClone(unlockCounters),
-            shopRerollAt, relicChosenAt, skipped, skippedAlt,
+            shopRerollAt, relicChosenAt, skipped, skippedAlt, stageReturns: structuredClone(stageReturns),
         },
     };
 }
@@ -6190,7 +6201,8 @@ function restoreRun(save) {
     curlocationindex = st.curlocationindex;
     curlocationpart = st.curlocationpart;
     curlocationstage = st.curlocationstage;
-    curlocation = locations[st.curlocation];
+    curlocation = visitLocation(st.curlocation);
+    stageReturns = structuredClone(st.stageReturns ?? {});
     nextUid = Math.max(nextUid, st.nextUid ?? 1);
     Object.assign(unlockCounters, st.unlockCounters ?? {});
     shopRerollAt = st.shopRerollAt ?? null;
@@ -6797,6 +6809,7 @@ function handleSpecial(special) {
 // -- ADVENTURE SCREEN: entering a location (Phase 6: split into steps) --
 /** Shows the current location: text, rewards, specials, travel buttons, then the backpack. */
 function enterAdventureScreen() {
+    if (curlocation === locations[curlocation.name]) curlocation = visitLocation(curlocation.name); // never edit the map data
     adventurescreen.style.opacity = 1;
     adventurescreen.style.display = "block";
     showLocationText();
@@ -6846,7 +6859,7 @@ function applySkipOutcome() {
         if (skipalt == "none") locationsarr.splice(curlocationindex,1);
         else locationsarr.splice(curlocationindex,1,skipalt);
         skippedAlt = true;
-        curlocation = locations[locationsarr[curlocationindex]];
+        curlocation = visitLocation(locationsarr[curlocationindex]);
         enterAdventureScreen();
         return true;
     }
@@ -7250,7 +7263,7 @@ swapbtn.addEventListener('click',function() {
     let a = cardAt("p1",Number(mine[0].replace("c",""))-1);
     let b = cardAt("p1",Number(mine[1].replace("c",""))-1);
     if (swapCards("p1",a,b)) {
-        selectedCards = selectedCards.filter((id) => !mine.includes(id));
+        selectedUids = selectedUids.filter((uid) => uid != a.uid && uid != b.uid);
         update();
     }
 });
@@ -7267,31 +7280,47 @@ unselectbtn.addEventListener('click',function() {
     
 })
 
+// -- MENU BUTTON (Phase 6: an explicit action instead of reading its label) --
+var menuAction = "newrun";
+const MENU_LABELS = {newrun: "PLAY", continue: "CONTINUE", restart: "RESTART"};
+function setMenuAction(action) {
+    menuAction = action;
+    playbtn.innerHTML = MENU_LABELS[action];
+    playbtn.style.display = "";
+}
+/** A fresh run: new player, new map, then mode and character select (first PLAY and RESTART both come here). */
+function startNewRun() {
+    Game.p1 = newPlayer();
+    locationsarr = [];
+    curlocationindex = 0;
+    curlocationpart = 1;
+    curlocationstage = "adventureStart";
+    stageReturns = {};
+    skipped = false;
+    skippedAlt = false;
+    resetStoryText();
+    rerolled = false;
+    rerolls = 0;
+    selectedUids = [];
+    gametitle.innerHTML = "QUEST FOR BEAN";
+    byId("changelog-btn").style.display = "";
+    openBtn.forEach((btn) => btn.style.display = "");
+    byId("continue-run")?.classList.add("hide");
+    createLocations();
+    sob = 2;
+    setMenuAction("continue");
+    fullSD(menuscreen,modescreen,"none","flex");
+}
 playbtn.addEventListener("click",function() {
-    if (unlocksLoaded == false) {
-        loadUnlocks();
-    }
-    
-    if (sob == 2 && debouncetimer > 30) {
-        if (playbtn.innerHTML == "RESTART") {
-            curlocation = locations.home;
-            Game.p1 = newPlayer();
-            p1 = Game.p1;
-            addToDeck("p1","spearman");
-            addToDeck("p1","spearman");
-        }
-        fullSD(menuscreen,adventurescreen,"none","block");
-        window.setTimeout(enterAdventureScreen,200);
-    }
-    if (sob == 1) {
+    if (unlocksLoaded == false) loadUnlocks();
+    if (menuAction == "newrun") {
         if (storedSave() && !confirm("Start a new run? Your saved run will be replaced when you reach the first location.")) return;
-        byId("continue-run")?.classList.add("hide");
-        createLocations();
-        sob = 2;
-        fullSD(menuscreen,modescreen,"none","flex");
+        return startNewRun();
     }
-    
-    
+    if (debouncetimer <= 30) return;
+    if (menuAction == "restart") return startNewRun();
+    fullSD(menuscreen,adventurescreen,"none","block");
+    window.setTimeout(enterAdventureScreen,200);
 });
 // startBattle("andreas");
 Array.from(document.getElementsByClassName("modes")).forEach(function(element) {
@@ -7901,7 +7930,7 @@ function reachCoda() {
     fullSD(adventurescreen,menuscreen,"none","block");
     sob = 2;
     gametitle.innerHTML = "Coda At Last!";
-    playbtn.innerHTML = "CONTINUE";
+    setMenuAction("continue");
     byId("changelog-btn").style.display = "none";
     nextLoc();
     resetStoryText();
