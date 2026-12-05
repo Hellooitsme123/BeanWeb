@@ -12,7 +12,7 @@ const RULES = `## How cards work (engine rules)
 
 **damageCard** (every proper hit): plays the card's sound, applies **predicted**, Divine Shield redirect, then *mitigation* (attacker's player **strength** ×(100+m)%, defender's player **block** absorbs, defender's **defense** blocks the first hit fully then reduces by m%), then adjacent **beartrap** halves it and counters. Kill effects run once, on the killing hit. Dead cards go through \`killCard\` (guarded revive to 30 hp; Diamond Foil 1/4 chance to lose the card from your deck).
 
-**Direct hp damage.** Some abilities subtract hp directly instead of using damageCard (noted per card). Those skip block/defense/strength, sounds, and on-kill effects.
+**Overflow.** Cards with \`overflow\` (Charger, Juggernaut; enemy copies too): when the **main hit** kills, the damage left over (after block/defense) carries to the next targetable non-action card behind the victim, as a normal hit (block/defense apply again, kills count, no on-hit effects). Carries **once**; never reaches the player; nothing carries if the victim is revived (guarded). Ability hits (bash, splash, discharge) don't overflow. Tooltip shows OVERFLOW.\n\n**Direct hp damage.** Some abilities subtract hp directly instead of using damageCard (noted per card). Those skip block/defense/strength, sounds, and on-kill effects.
 
 **Default Healing.** You choose the target: click the heal card (it glows green), then click one of your cards or your player bar (click the heal card again, an enemy card, or press Esc to cancel). Enemy heal cards (and old select-mode use) heal the selected card; else the first Attack card; else the lowest-hp card; else the player (capped at max health). Card heals cap at the card's max hp; overflow becomes block for you (lasts until your next turn ends). Poisoned cards can't be healed (the heal is wasted). Pink Lily item: +10% / +50% heal.
 
@@ -85,6 +85,7 @@ const M = {
     `Each soul on your grid raises an L1+ Spirit Staff's range (range = souls + 2, max 4).`,
   ],
   juggernaut: [
+    `**Overflow** on its main hit (both brute hits for enemies).`,
     `Default attack, plus a **bash** on the first 4 enemy slots: 10 damage each (damageCard) and stuns slot 1; an empty slot hits the player for 20 (mitigated).`,
     `L1: 1/5 chance of **Ultra Slam**: 30 bash damage and stuns the first 2.`,
     `With **Divine Shield** relic: hits on your other cards are redirected to the Juggernaut / Ethereal Guardian (if it dies, the original target regains half).`,
@@ -95,6 +96,7 @@ const M = {
     `L1: 1/6 chance of **Firebomb**: 4 different enemy cards take 10 and catch fire.`,
   ],
   charger: [
+    `**Overflow** on its main hit (the stored-atk blast).`,
     `Every turn on the grid: +stat atk (15, +5/level; capped at +90) and +10 max hp (capped at +50).`,
     `When used: a default attack with the stored atk, +0.5× atk per Energy Capsule on your grid (max +1.5×). Then it **discharges**: atk returns to base, it shocks the first 2 enemy cards, and has a 50% chance to stun the first; empty slots hit the player for atk/5 (mitigated).`,
     `L1+: 1/5 chance of **Super Charge**: 10 targets, all shocked, each takes 8 direct hp, and you steal mana from the opponent (targets/4, rounded to 0.5).`,

@@ -1503,6 +1503,9 @@ function displayCard(elem,card) {
         if (card.exposed) {
             zehtml += `<p style="font-size:13px;color:#c22;margin:0;"><b>EXPOSED</b>: targeted first until its side's next turn</p>`;
         }
+        if (card.overflow) {
+            zehtml += `<p style="font-size:13px;color:#b60;margin:0;"><b>OVERFLOW</b>: a kill carries extra damage to the next card</p>`;
+        }
         if (card.moved) {
             zehtml += `<p style="font-size:13px;color:#555;margin:0;"><b>MOVED</b>: can't act until your next turn</p>`;
         }
@@ -3841,8 +3844,9 @@ function applyMitigation(user,opponent,damage) {
  * @param {Number} damage The damage dealt
  * @param {"p1" | "p2"} stropp The player who was the victim
  * @param {"p1" | "p2"} strmain The player who dealt the damage
+ * @param {{overflow?: Boolean}} opts overflow: this is a main hit, so a card with `overflow` carries its excess (Phase 4.10)
  */
-function damageCard(card,attacked,damage,stropp,strmain) {
+function damageCard(card,attacked,damage,stropp,strmain,opts = {}) {
     console.log(attacked,"hi");
     if (attacked == null || attacked == undefined) {
         return false;
@@ -3912,6 +3916,7 @@ function damageCard(card,attacked,damage,stropp,strmain) {
             }
         });
     }
+    let hpBeforeHit = attacked.hp;
     attacked.hp -= damage;
     let index = grid(stropp).indexOf(attacked)+1;
     let starter = stropp == "p1" ? "c" : "o";
@@ -3957,7 +3962,9 @@ function damageCard(card,attacked,damage,stropp,strmain) {
                 
             } 
         }
+        let pos = grid(stropp).indexOf(attacked);
         killCard(attacked,stropp);
+        if (opts.overflow) overflowDamage(card,attacked,damage - Math.max(hpBeforeHit,0),pos,stropp,strmain);
     } else if (attacked.hp > 0) {
         if (user == p1 && Object.hasOwn(p1.relics,"morningglory") && turns == 0) {
             p1.health -= 15;
@@ -3968,6 +3975,20 @@ function damageCard(card,attacked,damage,stropp,strmain) {
     }
     update();
     return endDamage;
+}
+/**
+ * Overflow (Phase 4.10): a card with `overflow` that kills with its main hit carries the excess damage
+ * to the next targetable non-action card behind the victim. Carries once; never reaches the player.
+ * The carried hit goes through damageCard (block/defense apply again, kills count), without on-hit effects.
+ * @param {Number} pos the victim's grid index before it died
+ */
+function overflowDamage(card,victim,extra,pos,stropp,strmain) {
+    if (!card.overflow || extra <= 0 || pos < 0) return;
+    if (grid(stropp).includes(victim)) return; // revived (guarded): nothing went through
+    let next = grid(stropp).slice(pos).find((c) => targetable(c,"Attack") && c.type != "Action");
+    if (!next) return;
+    showEventText(`Overflow! ${extra} carries to ${next.formal}`,"critical");
+    damageCard(card,next,extra,stropp,strmain);
 }
 /**
  * Gets the first cards in a player's inventory.
@@ -4505,11 +4526,11 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
 
                     predamagehp = zeattacked.hp;
                     preeffects = zeattacked.effects;
-                    if (!differentAttack) damageCard(card,zeattacked,card.atk+extraatk,stropp,strmain);
+                    if (!differentAttack) damageCard(card,zeattacked,card.atk+extraatk,stropp,strmain,{overflow: true});
                     // Brute targeting: the second card in line takes a full hit too
                     if (!differentAttack && targetUids.length > 1 && selectOpp.length == 0) {
                         let second = opponent.inventory[targetUids[1]];
-                        if (second && second != zeattacked) damageCard(card,second,card.atk+extraatk,stropp,strmain);
+                        if (second && second != zeattacked) damageCard(card,second,card.atk+extraatk,stropp,strmain,{overflow: true});
                     }
                     //zeattacked.hp -= card.atk+extraatk;
                     if (Object.hasOwn(zeattacked.effects,"bubbly")) {

@@ -2543,6 +2543,7 @@ var cards = {
     },
     juggernaut: {
         name: "juggernaut",
+        overflow: true, // Phase 4.10: a kill carries extra damage to the next card
         formal: "Juggernaut",
         atk: 70,
         hp: 100,
@@ -2646,6 +2647,7 @@ var cards = {
     },
     charger: {
         name: "charger",
+        overflow: true, // Phase 4.10: a kill carries extra damage to the next card
         formal: "Charger",
         atk: 50,
         hp: 30,
