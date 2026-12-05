@@ -1665,6 +1665,16 @@ var locations = {
         desc: "A large, dry, and scorching hot desert.",
         loretext: "Leaving the Filo town center, you began to see the gradual decrease from town to desert. Instead of the dry and windy fields that appeared before, this desert was incredibly hot, making you feel like you were being burned alive. The sky was turning a slight red, and signs of any life were disappearing.",
         proceedtext: "Continue Across the Desert",
+        nextloc: "redstarshrine", // Phase 5: the Red Star Shrine sits right before the Red Star fight
+        locimg:"crimsondesert.png",
+    },
+    "redstarshrine": {
+        name: "redstarshrine",
+        formal: "Red Star Shrine",
+        desc: "A shrine of black stone with a red star carved into its face.",
+        loretext: "Half buried in the crimson sand stands a shrine of black stone, a red star carved deep into its face. As you get closer, a voice that isn't quite yours whispers: power, for a price paid in blood.",
+        special: {"redstarshrine": {}},
+        proceedtext: "Walk away from the shrine",
         nextloc: "redstarburstappear",
         locimg:"crimsondesert.png",
     },
@@ -1696,7 +1706,7 @@ var locations = {
         loretext: "Wandering across the desert, you see a tiny, gray shape in the distance. After more walking, it became apparent that it was a strange rectangular shape, with hints of red with it. || Upon reaching the object, you realized that it was a mysterious pedestal, its use unknown. You felt a strange calling, noticing its red highlights suddenly glowing. With further observation, you realized that it was meant for two cards. || .bold{Sacrifice a card, upgrade the other}",
         special:{"sacrificecard":{}},
         proceedtext: "Continue Across the Desert",
-        nextloc: "redstarburstappear",
+        nextloc: "redstarshrine", // Phase 5: the Red Star Shrine sits right before the Red Star fight
         locimg:"crimsondesert.png",
     },
     "lostexplorer": {
@@ -1720,7 +1730,7 @@ var locations = {
         }}}},
         forceaction: true,
         proceedtext: "Continue Across the Desert",
-        nextloc: "redstarburstappear",
+        nextloc: "redstarshrine", // Phase 5: the Red Star Shrine sits right before the Red Star fight
         locimg:"crimsondesert.png",
     },
     "darkwaystone": {
@@ -4519,6 +4529,16 @@ var relicLootTable = {
 // cards only in other pools use that pool's weight). Cards not listed count as rare. Tune freely.
 var CARD_PRICES = {1: 50, 2: 75, 3: 150, 4: 225, 5: 300};
 var RELIC_PRICES = {1: 75, 2: 100, 3: 150, 4: 225, 5: 350}; // relics use their own rarity field
+// Phase 5: devil-deal pools. Each deal costs DEAL_MAX_HEALTH_COST max health (no guardrails: hit 0 and you die).
+// The Red Star Shrine uses "redstar"; a bigger devil-room pool can be added later.
+var DEAL_MAX_HEALTH_COST = 50;
+var dealPools = {
+    redstar: [
+        {kind: "relic", name: "redstarmedallion"},
+        {kind: "relic", name: "redstarstaff"},
+        {kind: "card", name: "cultistswarm"},
+    ],
+};
 var RARITY_NAMES = {1: "Common", 2: "Uncommon", 3: "Rare", 4: "Epic", 5: "Legendary"};
 var cardRarity = {
     spearman: 1,

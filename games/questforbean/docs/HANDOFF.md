@@ -14,7 +14,7 @@ Read this, then `MASTER_PLAN.md` (current phase section, fresh) and `BALANCE.md`
 - Balance number changes (BALANCE.md ⚠️/🔻/🔧 items) wait for **Phase 3.5b, after Phase 4**. Decided-but-not-built 3.5b items are listed in BALANCE.md (Solar Prism/Robot max 3, Reaper one death mark, Cannoneer splash no stun, Bus "Evacuate" + Exhaust, Dark Ritual ≥50 health, Deafening Scream scaling ×2 then +25%/use, grid only).
 
 ## Next goals (in order)
-1. **Phase 5**, one item per commit, in plan order. Done: relics are unique; shop limits (5 cards/3 relics, 1 reroll for 50, removal 75 +25); prices by rarity (+ battle coins ×0.75); money sinks (paid upgrades deferred to the behavior-upgrades item); flat-stat relic reworks. Next: keep-good-relics check (no code), Red Star Shrine, boss relic choice, rest stop, behavior upgrades (+ paid upgrades), R-14 on touch.
+1. **Phase 5**, one item per commit, in plan order. Done: relics are unique; shop limits (5 cards/3 relics, 1 reroll for 50, removal 75 +25); prices by rarity (+ battle coins ×0.75); money sinks (paid upgrades deferred to the behavior-upgrades item); flat-stat relic reworks (Coin Sack up to 50); dynamic shop slots (`slots`); Red Star Shrine. Next: boss relic choice, rest stop, behavior upgrades (+ paid upgrades), R-14 on touch.
 2. Step 15 was skipped by the user. Phase 3.5b (number tuning) is still pending; the user went straight to Phase 5.
 3. Open: the user picks enemy decks for the 9 new step-14 cards; the Cheese Dino unlock event; boss ultimates (Lord K); Rusty Watch's secret needs a new idea; Radiant Fists L1 has no code.
 4. User edits not to stage: `data.js` Jester and Mortar sound lines, `sounds/`, `index.html` (stage only your own hunks), `.mcp.json`, `.vscode/mcp.json`.
@@ -36,12 +36,14 @@ Read this, then `MASTER_PLAN.md` (current phase section, fresh) and `BALANCE.md`
 - Shops (Phase 5): slots built per event by `buildShopSlots(kind, n)` from the special's `slots` (default 5 cards / 3 relics); `onShopSlotClick`; `fillShopCardSlot`, `fillShopRelicSlot`, `shopOffers`, `buyShopCard`/`buyShopRelic`, `rerollShop`, `openRemovalPanel`/`removeFromDeckForCoins`; constants `SHOP_*`, `REMOVAL_*`, `INSATIABLE_REROLLS`.
 - Prices (Phase 5): data.js `cardRarity`, `CARD_PRICES`, `RELIC_PRICES`, `RARITY_NAMES`; script `cardPrice`, `relicPrice`, `varyPrice`, `BATTLE_COIN_MULT`.
 - Relic reworks (Phase 5): `capPlayerHealth`, `releaseCapsule`, `relicWinRewards`, `PARTY_HAT_TURNS`; Oak in `killCard`; Trash Can in `discard`.
+- Deals (Phase 5): data.js `dealPools`, `DEAL_MAX_HEALTH_COST`; script `takeDeal`, special `redstarshrine`.
 - Turn flow: exposure (`card.exposed`, cleared by `clearExposure` at a side's turn start, also clears `moved`); `swapCards`; enemy turn = `planEnemyTurn()` (pure) executed by `oppChoice`; intents via `showIntent`/`describeIntent`/`attackTargets` (`ENEMY_TARGETING`, `isPriorityAction`, `HIGH_IMPACT_ACTIONS`); death mode constants `DEATH_MODE_START/EVERY/ATK`.
 - Difficulty: `DIFFICULTY` table, `difficultyScale`, `applyCardDifficulty`.
 - Docs: `docs/CARDS.md` is generated: edit `docs/card-mechanics.js`, run `node docs/gen-cards-md.js` from `games/questforbean`.
 
 ## Testing
 - `healtest.mjs` (scratchpad, 12 checks: arm, target card/player, Esc/re-click/enemy-click cancel, cooldown, turn end) drives the heal flow the same way. Use Heal Bubble, not Heal Orb (single use); place cards with `drawCard("p1",true,name,["Test"])`.
+- `shrinetest.mjs` (scratchpad, 4 checks: offers/cost/take-all, owned not offered, death, routing).
 - `relicreworktest.mjs` (scratchpad, 6 checks: one per reworked relic).
 - `shoptest.mjs` (scratchpad, 7 checks: slots/no repeats/no template drift, buy once + exact copy, reroll once/unsold only, removal prices/limits, choosecard 3, Insatiable at 5). Open a shop in tests with `curlocation = locations.tallmart; curspecials = structuredClone(curlocation.special); textfinished = true; handleSpecial("buycard"); handleSpecial("buyrelic")`.
 - `relictest.mjs` (scratchpad, 3 checks: no stacking + refund, pools skip owned/shown, no double grant).

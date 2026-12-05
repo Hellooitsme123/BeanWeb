@@ -3843,6 +3843,19 @@ function shiftBonusAtk(card,side) {
     if (card.rearguard) bonus += Math.round((card.atk ?? 0) * card.rearguard/100 * slotsBehindFront(card,side));
     return bonus;
 }
+// -- DEVIL DEALS (Phase 5) -- pay DEAL_MAX_HEALTH_COST max health; your health is capped to the new max. No guardrails.
+function takeDeal(option,deal) {
+    if (!deal || option.classList.contains("taken")) return false;
+    if (deal.kind == "relic" && Object.hasOwn(p1.relics,deal.name)) return false;
+    p1.maxhealth -= DEAL_MAX_HEALTH_COST;
+    p1.health = Math.min(p1.health, p1.maxhealth);
+    if (deal.kind == "relic") addRelic("p1",deal.name);
+    else addToDeck("p1",deal.name);
+    option.classList.add("taken");
+    option.querySelector(".deal-cost").innerHTML = "Taken";
+    updateAdventureScreen(); // checkDead: 0 health or less ends the run
+    return true;
+}
 // -- RELIC REWORKS (Phase 5) --
 const PARTY_HAT_TURNS = 5; // win within your first 5 turns
 /** Relic effects when you win a battle (after its coins are paid out). */
@@ -6591,6 +6604,17 @@ function handleSpecial(special) {
         specialEvent.addOption("<h2>Run Quickly</h2><p>Get out of the car's way, damaging cards in the process.</p>",1,special,specialdiv);
         specialEvent.addOption("<h2>Stay Still</h2><p>The car can't hurt you, right?</p>",2,special,specialdiv);
     }
+    if (special == "redstarshrine") { // Phase 5: Red Star deals paid with max health
+        let specialdiv = specialEvent.createWrapper(special);
+        specialEvent.setTitle("The shrine offers:",specialdiv);
+        dealPools.redstar.forEach((deal,i) => {
+            if (deal.kind == "relic" && Object.hasOwn(p1.relics,deal.name)) return; // relics are unique
+            let def = deal.kind == "relic" ? relics[deal.name] : cards[deal.name];
+            let blurb = deal.kind == "relic" ? def.advdesc : (def.advdesc ?? def.desc);
+            let opt = specialEvent.addOption(`<h2>${def.formal}</h2><p>${blurb}</p><p class="deal-cost">−${DEAL_MAX_HEALTH_COST} max health</p>`,i,special,specialdiv);
+            opt.classList.add("deal");
+        });
+    }
     if (special == "beancandispenser") { // give 50 health for 20 coda coins
         let specialdiv = specialEvent.createWrapper(special);
         specialEvent.addOption("<h2>Bean Dispenser</h2><p>+50 health, but at the cost of 20 coda coins. Capped at max health.</p>",1,special,specialdiv);;
@@ -7831,6 +7855,7 @@ function handleSpecialCard(element) {
         
         updateAdventureScreen();
     }
+    if (special == "redstarshrine") takeDeal(element,dealPools.redstar[choice]);
     if (special == "beancandispenser" && p1.coins >= 30) {
         p1.coins -= 30;
         p1.health += 50;

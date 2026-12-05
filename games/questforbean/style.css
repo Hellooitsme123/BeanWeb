@@ -1212,3 +1212,7 @@ button:hover {
 #shop-remove { margin-left: 8px; }
 #shop-remove-panel { margin: 8px auto; max-width: 700px; text-align: center; }
 #shop-remove-panel .remove-pick { margin: 3px; }
+/* Phase 5: Red Star Shrine deals */
+.specialcard.deal { border-color: #8b0000; }
+.specialcard.deal .deal-cost { color: #b00; font-weight: bold; }
+.specialcard.deal.taken { opacity: 0.45; pointer-events: none; }
