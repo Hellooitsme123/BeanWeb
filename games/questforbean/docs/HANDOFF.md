@@ -35,6 +35,7 @@ Read this, then `MASTER_PLAN.md` (current phase section, fresh) and `BALANCE.md`
 - Relics (Phase 5): `relicPick` (skips owned/shown), `addRelic` refunds half price for an owned relic (no stacking).
 - Shops (Phase 5): slots built per event by `buildShopSlots(kind, n)` from the special's `slots` (default 5 cards / 3 relics); `onShopSlotClick`; `fillShopCardSlot`, `fillShopRelicSlot`, `shopOffers`, `buyShopCard`/`buyShopRelic`, `rerollShop`, `openRemovalPanel`/`removeFromDeckForCoins`; constants `SHOP_*`, `REMOVAL_*`, `INSATIABLE_REROLLS`.
 - Prices (Phase 5): data.js `cardRarity`, `CARD_PRICES`, `RELIC_PRICES`, `RARITY_NAMES`; script `cardPrice`, `relicPrice`, `varyPrice`, `BATTLE_COIN_MULT`.
+- Adventure screen (Phase 6): `updateAdventureScreen` = `renderAdventureStats` + `renderTileTable` ×3 + `deckPower`; backpack clicks go to `backpackActions[focusedSpecial]` (add a service there).
 - 3.5b: data.js `balanceRules` (summonCaps, cometSplash, huntersMarkPlayerDamage); `summonCapped`, `evacuate`.
 - Relic registry (R-14): `relicHooks` + `runRelicHooks(event, …)` (onBattleStart, onWin, onDiscard, onCardDeath, onAttack, onOverheal, onUpdate). When editing any other relic, move it in. `capPlayerHealth` feeds `onOverheal`.
 - Deals (Phase 5): data.js `dealPools`, `DEAL_MAX_HEALTH_COST`; script `takeDeal`, special `redstarshrine`.
@@ -47,6 +48,7 @@ Read this, then `MASTER_PLAN.md` (current phase section, fresh) and `BALANCE.md`
 
 ## Testing
 - `healtest.mjs` (scratchpad, 12 checks: arm, target card/player, Esc/re-click/enemy-click cancel, cooldown, turn end) drives the heal flow the same way. Use Heal Bubble, not Heal Orb (single use); place cards with `drawCard("p1",true,name,["Test"])`.
+- `backpacktest.mjs` (scratchpad, 7 checks: tables, destroy/unlock, energizer, diamond foil, duplicate, Lavender upgrade, sacrifice pedestal).
 - `balancetest.mjs` (scratchpad, 17 checks for the 3.5b changes).
 - `pathtest.mjs` (scratchpad, 6 checks incl. a test fork card `zfork`), `levelcompat.mjs` (every ?level= in data matches the old lib.levelUp).
 - `bosstest.mjs` (scratchpad, 4 checks: choice + signature, owned signature replaced, Janjo rerolls, all 10 bosses).

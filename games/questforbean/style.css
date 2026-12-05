@@ -756,7 +756,7 @@ td {
 hr {
     border: 1px solid black;
 }
-#inventorytable {
+.backpack-table { /* deck, relic and item tables in the backpack (Phase 6) */
     border: none;
 }
 .inventorytablecard {

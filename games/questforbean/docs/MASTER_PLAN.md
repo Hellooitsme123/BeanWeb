@@ -226,6 +226,7 @@ Do in this order and playtest after each. Decisions made since the first version
 ## Phase 6 — Later / nice to have
 
 - [ ] Rendering cleanup (R-7, R-10, `update()`/`updateAdventureScreen()` split into compute → DOM → listeners). Slot IDs (`c1..cN`) are position-based; switch to uids once Phase 2 is done.
+  - *Started:* `updateAdventureScreen` (376 → 25 lines): `renderAdventureStats`, `backpackRowLength`, `renderTileTable` (one builder for deck/relic/item tables; clears the stable container instead of swapping tables — R-7 fixed; unique table ids + `.backpack-table`), `deckPower`, `onBackpackCardClick` + `backpackActions` (one function per backpack service). Fixed: Massacre (`a1`) never unlocked (compared the whole `unlockCounters` object to 3). Next: `enterAdventureScreen` (262 lines), then `update()`.
 - [ ] `travel()` branches on the button's label text. Replace with an explicit state variable.
 - [ ] Replace the `.EXEC{}` `eval()` relic tooltip system (duplicated in two places) with plain functions.
 - [ ] Per-card registry for `useCard`'s ~60 branches: **extract on touch**, one card at a time, never all at once.

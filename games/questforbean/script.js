@@ -7232,10 +7232,35 @@ function enterAdventureScreen() {
     
     
 }
+// -- ADVENTURE SCREEN (Phase 6: split into stats / tables / backpack actions) --
+/** Redraws the backpack side of the adventure screen: stats, deck, relics, items. */
 function updateAdventureScreen() {
     checkDead();
     runRelicHooks("onUpdate");
-    let totalpower = 0;
+    renderAdventureStats();
+    let rowlen = backpackRowLength();
+    let deckKeys = Object.keys(p1.deck);
+    inventorytable = renderTileTable(inventorydiv,"inventorytable",deckKeys,rowlen,(td,key,i) => {
+        td.id = "inventorytablecard-"+i;
+        td.className = "inventorytablecard";
+        td.setAttribute("data-card",key);
+        displayCard(td,p1.deck[key]);
+        td.addEventListener("click",() => onBackpackCardClick(key));
+    });
+    relictable = renderTileTable(relicdiv,"relicstable",Object.keys(p1.relics),rowlen,(td,key) => {
+        td.style.width = "120px";
+        td.style.height = "120px";
+        displayRelic(td,p1.relics[key]);
+    });
+    itemtable = renderTileTable(itemdiv,"itemstable",Object.keys(p1.items),rowlen,(td,key) => {
+        td.style.width = "120px";
+        td.style.height = "120px";
+        displayItem(td,p1.items[key]);
+    });
+    playerpower = deckPower(p1.deck);
+    powertxt.innerHTML = "POWER: "+playerpower;
+}
+function renderAdventureStats() {
     statsdiv.innerHTML = `
     <p>
         ${p1.health}/${p1.maxhealth} Health | ${p1.coins} Coda Coins
@@ -7245,370 +7270,194 @@ function updateAdventureScreen() {
     </p>
     `;
     statsdiv.insertAdjacentHTML("beforeend",ultimateSummaryHTML());
-    let rowlen = 4;
-    if (window.matchMedia("(max-width:950px)").matches) {
-        rowlen = 3;
-    }
-    if (screen.width/screen.height < 1.5) {
-        rowlen = 3;
-    }
-    // -- DISPLAY INVENTORY CARDS
-    if (inventorytable != null) {
-        inventorytable.remove();
-    }
-    inventorytable = document.createElement('table');
-    inventorytable.id = "inventorytable";
-    inventorydiv.appendChild(inventorytable);
-    let remainder = Object.keys(p1.deck).length % 4;
-    let finaltr;
-    
-    for (let j = 0; j < Math.ceil(Object.keys(p1.deck).length/rowlen); j++) {
-        let zerow = document.createElement('tr');
-        if (j-Math.ceil(Object.keys(p1.deck).length/rowlen) == 1) {
-            finaltr = zerow;
-        }
-        inventorytable.appendChild(zerow);
-        for (let i = 0; i < rowlen; i++) {
-            if ((j*rowlen)+i > Object.keys(p1.deck).length-1) {
-                break;
-            }
-            let card = document.createElement('td'); // ? TESTING
-            card.id = "inventorytablecard-"+Number((j*rowlen)+i);
-            let curcard = p1.deck[Object.keys(p1.deck)[(j*rowlen)+i]];
-            displayCard(card,curcard);
-            card.setAttribute("data-card",Object.keys(p1.deck)[(j*rowlen)+i]);
-            card.setAttribute("data-usetimes",0);
-            card.className = "inventorytablecard";
-            zerow.appendChild(card);
-            totalpower += Math.round(Math.log(curcard.hp)*Math.max(Math.log(ifNo(curcard.maxammo,1)*2),1)*Math.max(Math.log(ifNo(curcard.atk,1)*2),1)*Math.max(Math.log(ifNo(curcard.heal,1)*2),1)/Math.max(Math.log(ifNo(curcard.cool,1)*2),1)/Math.max(Math.log(ifNo(curcard.manause,1)*2),1));
-        }
-    }
-    playerpower = totalpower;
-    powertxt.innerHTML = "POWER: "+playerpower;
-    // RELICS
-    if (relictable != null) {
-        relictable.remove();
-    }
-    
-    relictable = document.createElement('table');
-    relictable.id = "inventorytable";3
-    relicdiv.appendChild(relictable);
-    let remainder2 = Object.keys(p1.deck).length % 4;
-    let finaltr2;
-    for (let j = 0; j < Math.ceil(Object.keys(p1.relics).length/rowlen); j++) {
-        let zerow = document.createElement('tr');
-        if (j-Math.ceil(Object.keys(p1.relics).length/rowlen) == 1) {
-            finaltr2 = zerow;
-        }
-        relictable.appendChild(zerow);
-        for (let i = 0; i < rowlen; i++) {
-            if ((j*rowlen)+i > Object.keys(p1.relics).length-1) {
-                break;
-            }
-            let relic = document.createElement('td');
-            
-            relic.style.width = "120px";
-            relic.style.height = "120px";
-            
-            let currelic = p1.relics[Object.keys(p1.relics)[(j*rowlen)+i]];
-            displayRelic(relic,currelic);
-            zerow.appendChild(relic);
-            //relic.appendChild(relictooltip);
-        }
-    }
-    // ITEMS
-    if (itemtable != null) {
-        itemtable.remove();
-    }
-    
-    itemtable = document.createElement('table');
-    itemtable.id = "itemstable";
-    itemdiv.appendChild(itemtable);
-    
-    let finaltr3;
-    for (let j = 0; j < Math.ceil(Object.keys(p1.items).length/rowlen); j++) {
-        let zerow = document.createElement('tr');
-        if (j-Math.ceil(Object.keys(p1.items).length/rowlen) == 1) {
-            finaltr3 = zerow;
-        }
-        itemtable.appendChild(zerow);
-        for (let i = 0; i < rowlen; i++) {
-            if ((j*rowlen)+i > Object.keys(p1.items).length-1) {
-                break;
-            }
-            let item = document.createElement('td');
-            item.style.width = "120px";
-            item.style.height = "120px";
-            let curitem = p1.items[Object.keys(p1.items)[(j*rowlen)+i]];
-            displayItem(item,curitem);
-            // Replaced the display Item method
-            /*
-            item.innerHTML = "<span class='title'>"+curitem.formal+":</span>";
-            item.innerHTML += "<br><hr><span class='desc'>"+curitem.desc+"</span>";
-            let tempimg;
-            if (curitem.img != "") {
-                tempimg = "url(img/items/"+curitem.name+".png)";  
-                item.style.backgroundSize = "120px 120px";
-            } else {
-                tempimg = "url()";
-                item.style.backgroundSize = "120px 120px";
-            }
-            item.style.backgroundSize = "120px 120px";
-            item.style.backgroundImage = tempimg;
-            item.className = "tooltipholder";
-            let itemtooltip = document.createElement("span");
-            itemtooltip.className = "tooltip";
-            zerow.appendChild(item);
-            let zehtml = `<h3 style="font-size:22px;margin:0;">${curitem.formal}</h3><p style="font-size:14px;">${curitem.desc}<br><br>${curitem.advdesc}<br><br>${curitem.attrname}: ${curitem.attr.toString()}</p>`;
-            itemtooltip.innerHTML = zehtml;
-            item.appendChild(itemtooltip);*/
-            zerow.appendChild(item);
-        }
-    }
-    Array.from(document.getElementsByClassName("inventorytablecard")).forEach(function(element) {
-        element.addEventListener('click', function() {
-            if (magnify_on) {
-                magnify(p1.deck[element.getAttribute("data-card")]);
-                return;
-            }
-            let card = p1.deck[element.getAttribute("data-card")];
-            if (focusedSpecial == "shopupgrade") {
-                upgradeForCoins(element.getAttribute("data-card"));
-                return;
-            }
-            if (focusedSpecial == "shopremove") {
-                removeFromDeckForCoins(element.getAttribute("data-card"));
-                return;
-            }
-            if (focusedSpecial == "destroycard") {
-                if (Object.keys(p1.deck).length == 1){
-                    invspecial.innerHTML = "ONLY ONE CARD LEFT";
-                    return false;
-                }
-                if (Object.hasOwn(curlocation,"specialmax")) {
-                    if (speciallock == curlocation.specialmax) {
-                        invspecial.innerHTML = "MAX DESTROYS REACHED";
-                        return false;
-                    }
-                    if (typeof speciallock == "boolean") {
-                        speciallock = 1;
-                    } else {
-                        speciallock++;
-                    }
-                }
-                let card = p1.deck[element.getAttribute("data-card")];
-                if (curlocation.name == "behindtallmart") {
-                    p1.coins += 15;
-                }
-                if (curlocation.name == "roadtocoda4") {
-                    if (speciallock == true) {
-                        return false;
-                    }
-                    speciallock = true;
-                    p1.coins += randNum(10,40);
-                    if (randNum(1,2) == 1) {
-                        p1.health += 30;
-                    } else {
-                        p1.health -= 30;
-                    }
-                    capPlayerHealth();
-                    
-                }
-                invspecial.innerHTML = "CARD DESTROYED!";
-                if (card.name == "spearman") {
-                    unlockCounters.a1 += 1;
-                    if (unlockCounters == 3) {
-                        
-                        addUnlock("a1");
-                    }
-                }
-                delete p1.deck[element.getAttribute("data-card")];
-                updateAdventureScreen();
-            }
-            if (focusedSpecial == "upgcard") {
-                if (curlocation.name == "unclerictorappear") {
-                    if (speciallock < 3) {
-                        // Phase 5: through the upgrade-path engine (a forked card shows a chooser)
-                        offerUpgrade(p1.deck[element.getAttribute("data-card")],(node) => node.cost,payStrict,() => {
-                            speciallock = typeof speciallock == "boolean" ? 1 : speciallock + 1; // max 3 here
-                        });
-                    } else {
-                        invspecial.innerHTML = "MAX CARD UPGRADES REACHED";
-                    }
-                }
-                if (curlocation.name == "cosmeticshop") {
-                    if (speciallock2 < 2) {
-                        // speciallock means you cannot upgrade more than twice (or once if a card has been bought)
-                        if (speciallock == true && speciallock2 == 1) {
-                            invspecial.innerHTML = "MAX CARD UPGRADES REACHED";
-                            return false;
-                        } 
-                        if (typeof speciallock2 == "boolean") {
-                            speciallock2 = 1;
-                        } else {
-                            speciallock2++;
-                        }
-                        // buff stats by 1.1;
-                        let card = p1.deck[element.getAttribute("data-card")];
-                        card.hp *= 1.1;
-                        card.hp = Math.round(card.hp);
-                        if (Object.hasOwn(card,"atk")) {
-                            card.atk *= 1.1;
-                            card.atk = Math.round(card.atk);
-                        }
-                        if (Object.hasOwn(card,"heal")) {
-                            card.heal *= 1.1;
-                            card.heal = Math.round(card.heal);
-                        }
-                        invspecial.innerHTML = "CARD UPGRADED!";
-                        updateAdventureScreen();
-                    } else {
-                        embtnWrap.style.display = "none";
-                        invspecial.innerHTML = "MAX CARD UPGRADES REACHED";
-                    }
-                }
-                
-                if (curlocation.name == "jamodarcards2") {
-                    if (speciallock < 3) {
-                        // Phase 5: through the upgrade-path engine (a forked card shows a chooser)
-                        offerUpgrade(p1.deck[element.getAttribute("data-card")],(node) => node.cost,payStrict,() => {
-                            speciallock = typeof speciallock == "boolean" ? 1 : speciallock + 1; // max 3 here
-                        });
-                    } else {
-                        invspecial.innerHTML = "MAX CARD UPGRADES REACHED";
-                    }
-                }
-            }
-            if (focusedSpecial == "sacrificecard") {
-                if (curlocation.sacrificedcard != undefined) {
-                    // Phase 5: through the upgrade-path engine, at a fifth of the price
-                    offerUpgrade(p1.deck[element.getAttribute("data-card")],(node) => Math.round(node.cost/5),payStrict,() => {
-                        speciallock = typeof speciallock == "boolean" ? 1 : speciallock + 1;
-                        curlocation.sacrificedcard = undefined;
-                    });
-                } else {
-                    if (Object.keys(p1.deck).length < 2) {
-                        invspecial.innerHTML = "Can't sacrifice last card!";
-                        return;
-                    }
-                    let card = p1.deck[element.getAttribute("data-card")];
-                    curlocation.sacrificedcard = card;
-                    delete p1.deck[element.getAttribute("data-card")];
-                    invspecial.innerHTML = "CARD HAS BEEN SACRIFICED";
-                    updateAdventureScreen();
-                }
-            }
-            if (focusedSpecial == "gamble") {
-                if (p1.coins < 50) {
-                    invspecial.innerHTML = "INSUFFICIENT FUNDS";
-                    return false;
-                }
-                if (Object.keys(p1.deck).length == 1) {
-                    invspecial.innerHTML = "ONLY ONE CARD LEFT";
-                    return false;
-                }
-                let card = p1.deck[element.getAttribute("data-card")];
-                p1.coins -= 50;
-                let chance = randNum(1,5);
-                if (chance < 3) {
-                    card.hp *= 1.5;
-                    card.hp = Math.round(card.hp);
-                    if (Object.hasOwn(card,"atk")) {
-                        card.atk *= 1.5;
-                        card.atk = Math.round(card.atk);
-                    }
-                    if (Object.hasOwn(card,"heal")) {
-                        card.heal *= 1.5;
-                        card.heal = Math.round(card.heal);
-                    }
-                } else {
-                    delete p1.deck[element.getAttribute("data-card")];
-                }
-                updateAdventureScreen();
-            }
-            
-            if (focusedSpecial == "energizer" && p1.coins >= 150 && speciallock2 < 2) {
-                p1.coins -= 150;
-                if (typeof speciallock2 == "boolean") {
-                    speciallock2 = 1;
-                } else {
-                    speciallock2++;
-                }
-                let card = p1.deck[element.getAttribute("data-card")];
-                card.cool -= 2;
-                card.coolleft -= 2;
-                if (card.cool < 1) {
-                    card.cool = 1;
-                }
-                if (card.coolleft < 0) {
-                    card.coolleft = 0;
-                }
-                invspecial.innerHTML = "CARD ENERGIZED!";
-                updateAdventureScreen();
-            }
-            if (focusedSpecial == "infernalfoil" && speciallock == false && p1.deck[element.getAttribute("data-card")].cardmods.includes("infernalfoil") == false) {
-                if (p1.coins < 300) {
-                    invspecial.innerHTML = "Need 300 CC for Infernal Foil!";
-                    return false;
-                }
-                if (typeof speciallock == "number") {
-                    return false;
-                }
-                speciallock = true;
-                p1.coins -= 300;
-                let card = p1.deck[element.getAttribute("data-card")];
-                card.cardmods.push("infernalfoil");
-                invspecial.innerHTML = "Infernal Foil Applied!";
-                updateAdventureScreen();
-            }
-            if (focusedSpecial == "diamondfoil" && p1.coins >= 200 && speciallock == false && p1.deck[element.getAttribute("data-card")].cardmods.includes("diamondfoil") == false) {
-                speciallock = true;
-                p1.coins -= 200;
-                let card = p1.deck[element.getAttribute("data-card")];
-                card.cardmods.push("diamondfoil");
-                card.hp *= 5;
-                card.hp = Math.round(card.hp);
-                if (Object.hasOwn(card,"atk")) {
-                    card.atk *= 2;
-                    card.atk = Math.round(card.atk);
-                }
-                invspecial.innerHTML = "Diamond Foil Applied!";
-                updateAdventureScreen();
-            }
-            if (focusedSpecial == "duplicatecard" &&speciallock == false) {
-                speciallock = true;
-                p1.coins += 50;
-                let card = p1.deck[element.getAttribute("data-card")];
-                let names = element.getAttribute("data-card");
-                // gets the name
-                if (/\d/.test(names)) {
-                    names = names.substring(0,names.length-1);
-                }
-                let tries = 0;
-                let newname;
-                // adds a number at the end to avoid similar card names
-                do {
-                    newname = names+tries;
-                    tries++;
-                } while (Object.keys(p1.deck).includes(newname) == true && tries < 50);
-                p1.deck[newname] = structuredClone(card);
-                invspecial.innerHTML = "Card Duplicated!";
-                updateAdventureScreen();
-            }
-            if (focusedSpecial == "givecard" && speciallock == false) {
-                speciallock = true;
-                if (Object.keys(p1.deck).length < 2) {
-                    invspecial.innerHTML = "Can't give away last card!";
-                    return;
-                }
-                let card = p1.deck[element.getAttribute("data-card")];
-                delete p1.deck[element.getAttribute("data-card")];
-                invspecial.innerHTML = "CARD HAS BEEN GIVEN AWAY!";
-                updateAdventureScreen();
-            }
-        });
-    });
 }
+/** 4 tiles per row, 3 on narrow screens. */
+function backpackRowLength() {
+    return (window.matchMedia("(max-width:950px)").matches || screen.width/screen.height < 1.5) ? 3 : 4;
+}
+/**
+ * Builds a table of tiles (rowlen per row) inside `container`, replacing what was there.
+ * fillCell(td, key, index) fills each tile. Returns the table.
+ */
+function renderTileTable(container,id,keys,rowlen,fillCell) {
+    container.innerHTML = ""; // clear the stable container (it used to swap whole tables in and out: R-7)
+    let table = document.createElement("table");
+    table.id = id;
+    table.className = "backpack-table";
+    container.appendChild(table);
+    let row;
+    keys.forEach((key,i) => {
+        if (i % rowlen == 0) {
+            row = document.createElement("tr");
+            table.appendChild(row);
+        }
+        let td = document.createElement("td");
+        fillCell(td,key,i);
+        row.appendChild(td);
+    });
+    return table;
+}
+/** A rough "power" number for the deck (shown as POWER on the adventure screen when enabled). */
+function deckPower(deck) {
+    let log2 = (v) => Math.max(Math.log(v*2),1);
+    return Object.values(deck).reduce((total,c) => total + Math.round(
+        Math.log(c.hp)*log2(ifNo(c.maxammo,1))*log2(ifNo(c.atk,1))*log2(ifNo(c.heal,1))/log2(ifNo(c.cool,1))/log2(ifNo(c.manause,1))
+    ),0);
+}
+// -- BACKPACK ACTIONS -- clicking a deck card in the backpack: magnify, or the focused service (focusedSpecial)
+function onBackpackCardClick(key) {
+    if (magnify_on) {
+        magnify(p1.deck[key]);
+        return;
+    }
+    let action = backpackActions[focusedSpecial];
+    if (action && p1.deck[key]) action(key,p1.deck[key]);
+}
+/** Bumps a location's use counter (speciallock / speciallock2 start as false, then count up). */
+function countUse(lock) {
+    return typeof lock == "boolean" ? 1 : lock + 1;
+}
+function scaleCardStats(card,mult,{hp = mult, atk = mult, heal = mult} = {}) {
+    card.hp = Math.round(card.hp*hp);
+    if (Object.hasOwn(card,"atk")) card.atk = Math.round(card.atk*atk);
+    if (Object.hasOwn(card,"heal")) card.heal = Math.round(card.heal*heal);
+}
+const backpackActions = {
+    shopupgrade(key) { upgradeForCoins(key); },
+    shopremove(key) { removeFromDeckForCoins(key); },
+    destroycard(key,card) {
+        if (Object.keys(p1.deck).length == 1) {
+            invspecial.innerHTML = "ONLY ONE CARD LEFT";
+            return;
+        }
+        if (Object.hasOwn(curlocation,"specialmax")) {
+            if (speciallock == curlocation.specialmax) {
+                invspecial.innerHTML = "MAX DESTROYS REACHED";
+                return;
+            }
+            speciallock = countUse(speciallock);
+        }
+        if (curlocation.name == "behindtallmart") {
+            p1.coins += 15;
+        }
+        if (curlocation.name == "roadtocoda4") {
+            if (speciallock == true) return;
+            speciallock = true;
+            p1.coins += randNum(10,40);
+            p1.health += randNum(1,2) == 1 ? 30 : -30;
+            capPlayerHealth();
+        }
+        invspecial.innerHTML = "CARD DESTROYED!";
+        if (card.name == "spearman") {
+            unlockCounters.a1 += 1;
+            if (unlockCounters.a1 == 3) addUnlock("a1"); // compared the whole counters object to 3 before, so it never unlocked
+        }
+        delete p1.deck[key];
+        updateAdventureScreen();
+    },
+    upgcard(key,card) {
+        let paid = () => { speciallock = countUse(speciallock); }; // max 3 at Uncle Rictor's / Jamodar's
+        if (curlocation.name == "unclerictorappear" || curlocation.name == "jamodarcards2") {
+            if (speciallock < 3) offerUpgrade(card,(node) => node.cost,payStrict,paid);
+            else invspecial.innerHTML = "MAX CARD UPGRADES REACHED";
+        }
+        if (curlocation.name == "cosmeticshop") {
+            if (speciallock2 >= 2) {
+                embtnWrap.style.display = "none";
+                invspecial.innerHTML = "MAX CARD UPGRADES REACHED";
+                return;
+            }
+            // two upgrades, or one if you also bought a card here
+            if (speciallock == true && speciallock2 == 1) {
+                invspecial.innerHTML = "MAX CARD UPGRADES REACHED";
+                return;
+            }
+            speciallock2 = countUse(speciallock2);
+            scaleCardStats(card,1.1);
+            invspecial.innerHTML = "CARD UPGRADED!";
+            updateAdventureScreen();
+        }
+    },
+    sacrificecard(key,card) {
+        if (curlocation.sacrificedcard != undefined) {
+            // the pedestal then upgrades a card at a fifth of the price
+            offerUpgrade(card,(node) => Math.round(node.cost/5),payStrict,() => {
+                speciallock = countUse(speciallock);
+                curlocation.sacrificedcard = undefined;
+            });
+            return;
+        }
+        if (Object.keys(p1.deck).length < 2) {
+            invspecial.innerHTML = "Can't sacrifice last card!";
+            return;
+        }
+        curlocation.sacrificedcard = card;
+        delete p1.deck[key];
+        invspecial.innerHTML = "CARD HAS BEEN SACRIFICED";
+        updateAdventureScreen();
+    },
+    gamble(key,card) {
+        if (p1.coins < 50) { invspecial.innerHTML = "INSUFFICIENT FUNDS"; return; }
+        if (Object.keys(p1.deck).length == 1) { invspecial.innerHTML = "ONLY ONE CARD LEFT"; return; }
+        p1.coins -= 50;
+        if (randNum(1,5) < 3) scaleCardStats(card,1.5); // 2 in 5: ×1.5; otherwise the card is lost
+        else delete p1.deck[key];
+        updateAdventureScreen();
+    },
+    energizer(key,card) {
+        if (p1.coins < 150 || speciallock2 >= 2) return;
+        p1.coins -= 150;
+        speciallock2 = countUse(speciallock2);
+        card.cool = Math.max(1, card.cool - 2);
+        card.coolleft = Math.max(0, card.coolleft - 2);
+        invspecial.innerHTML = "CARD ENERGIZED!";
+        updateAdventureScreen();
+    },
+    infernalfoil(key,card) {
+        if (speciallock != false || card.cardmods.includes("infernalfoil")) return;
+        if (p1.coins < 300) { invspecial.innerHTML = "Need 300 CC for Infernal Foil!"; return; }
+        speciallock = true;
+        p1.coins -= 300;
+        card.cardmods.push("infernalfoil");
+        invspecial.innerHTML = "Infernal Foil Applied!";
+        updateAdventureScreen();
+    },
+    diamondfoil(key,card) {
+        if (p1.coins < 200 || speciallock != false || card.cardmods.includes("diamondfoil")) return;
+        speciallock = true;
+        p1.coins -= 200;
+        card.cardmods.push("diamondfoil");
+        scaleCardStats(card,1,{hp: 5, atk: 2, heal: 1});
+        invspecial.innerHTML = "Diamond Foil Applied!";
+        updateAdventureScreen();
+    },
+    duplicatecard(key,card) {
+        if (speciallock != false) return;
+        speciallock = true;
+        p1.coins += 50;
+        let base = /\d/.test(key) ? key.substring(0,key.length-1) : key; // strip a trailing number
+        let tries = 0;
+        let newname;
+        do {
+            newname = base+tries; // a free key like spearman0, spearman1, ...
+            tries++;
+        } while (Object.hasOwn(p1.deck,newname) && tries < 50);
+        p1.deck[newname] = structuredClone(card);
+        invspecial.innerHTML = "Card Duplicated!";
+        updateAdventureScreen();
+    },
+    givecard(key) {
+        if (speciallock != false) return;
+        speciallock = true;
+        if (Object.keys(p1.deck).length < 2) {
+            invspecial.innerHTML = "Can't give away last card!";
+            return;
+        }
+        delete p1.deck[key];
+        invspecial.innerHTML = "CARD HAS BEEN GIVEN AWAY!";
+        updateAdventureScreen();
+    },
+};
 /*function hideStat(element,show) {
     console.log("YES");
     let id = element.getAttribute("id");
