@@ -33,7 +33,7 @@ Read this, then `MASTER_PLAN.md` (current phase section, fresh) and `BALANCE.md`
 - Roles (14b): `grow` + `growCards`, `warDrum` flag, Bean Martyr in the Support branch.
 - Unique/loot (14c): `unique`, `ownsUnique`, `lootPick`; payoffs `beanbarrage`, `grandfeast` (`healAll`).
 - Relics (Phase 5): `relicPick` (skips owned/shown), `addRelic` refunds half price for an owned relic (no stacking).
-- Shops (Phase 5): `fillShopCardSlot`, `fillShopRelicSlot`, `shopOffers`, `buyShopCard`/`buyShopRelic`, `rerollShop`, `openRemovalPanel`/`removeFromDeckForCoins`; constants `SHOP_*`, `REMOVAL_*`, `INSATIABLE_REROLLS`.
+- Shops (Phase 5): slots built per event by `buildShopSlots(kind, n)` from the special's `slots` (default 5 cards / 3 relics); `onShopSlotClick`; `fillShopCardSlot`, `fillShopRelicSlot`, `shopOffers`, `buyShopCard`/`buyShopRelic`, `rerollShop`, `openRemovalPanel`/`removeFromDeckForCoins`; constants `SHOP_*`, `REMOVAL_*`, `INSATIABLE_REROLLS`.
 - Prices (Phase 5): data.js `cardRarity`, `CARD_PRICES`, `RELIC_PRICES`, `RARITY_NAMES`; script `cardPrice`, `relicPrice`, `varyPrice`, `BATTLE_COIN_MULT`.
 - Relic reworks (Phase 5): `capPlayerHealth`, `releaseCapsule`, `relicWinRewards`, `PARTY_HAT_TURNS`; Oak in `killCard`; Trash Can in `discard`.
 - Turn flow: exposure (`card.exposed`, cleared by `clearExposure` at a side's turn start, also clears `moved`); `swapCards`; enemy turn = `planEnemyTurn()` (pure) executed by `oppChoice`; intents via `showIntent`/`describeIntent`/`attackTargets` (`ENEMY_TARGETING`, `isPriorityAction`, `HIGH_IMPACT_ACTIONS`); death mode constants `DEATH_MODE_START/EVERY/ATK`.

@@ -3900,11 +3900,35 @@ const INSATIABLE_REROLLS = 5;
 var shopOffers = {}; // slot element id -> the card copy it offers
 var shopData = {};
 var shopRerollAt = null; // the location index where this shop's reroll was used
+const SHOP_RELIC_SLOTS = 3;
 function shopCardSlots() {
-    return [...document.querySelectorAll(".asp-main.asp-card")].filter((el) => !el.parentElement.classList.contains("hide"));
+    return [...document.querySelectorAll(".asp-main.asp-card")];
+}
+/**
+ * Builds n slots in the shop window (kind "card" -> #asp-1-flex, "relic" -> #asp-2-flex), like specials do:
+ * each event decides how many it shows with `slots` in its special data (cards default 5, relics 3).
+ * Ids stay shop-card-<i>-main / -tag (and shop-relic-...), so the rest of the shop code is unchanged.
+ */
+function buildShopSlots(kind,n) {
+    let box = byId(kind == "card" ? "asp-1-flex" : "asp-2-flex");
+    if (!box) return [];
+    box.innerHTML = "";
+    let made = [];
+    for (let i = 1; i <= n; i++) {
+        let id = `shop-${kind}-${i}`;
+        let slot = document.createElement("div");
+        slot.id = id;
+        slot.className = "asp-1";
+        slot.innerHTML = `<div id="${id}-main" class="asp-main asp-${kind}"></div><div id="${id}-tag" class="asp-tag"></div>`;
+        let main = slot.firstElementChild;
+        main.addEventListener("click",() => onShopSlotClick(main));
+        box.appendChild(slot);
+        made.push(main);
+    }
+    return made;
 }
 function setShopCardSlots(n) {
-    document.querySelectorAll(".asp-main.asp-card").forEach((el,i) => el.parentElement.classList.toggle("hide", i >= n));
+    buildShopSlots("card",n);
 }
 function canPay(cost) {
     return p1.coins >= cost || startmod == "greg"; // Greg can go into debt
@@ -6425,7 +6449,7 @@ function handleSpecial(special) {
         emtitle.innerHTML = "Choose Card";
         
         let shopUniques = []; // names already offered here (Uniques and everything else: no repeats)
-        setShopCardSlots(SHOP_CARD_SLOTS); // same 5 slots as a shop (user)
+        setShopCardSlots(tryAccess(data,"slots",SHOP_CARD_SLOTS)); // the event decides (default 5)
         shopCardSlots().forEach(function(element) {
             {
                 let tempLootTable = "standard";
@@ -6492,7 +6516,7 @@ function handleSpecial(special) {
         embtnWrap.style.display = "block";
         embtn.innerHTML = "Open Shop";
         emtitle.innerHTML = "Buy Card";
-        setShopCardSlots(SHOP_CARD_SLOTS);
+        setShopCardSlots(tryAccess(data,"slots",SHOP_CARD_SLOTS));
         let picked = [];
         shopCardSlots().forEach((element) => fillShopCardSlot(element,data,picked));
         shopData = data;
@@ -6500,7 +6524,7 @@ function handleSpecial(special) {
     }
     if (special == "buyrelic") {
         let shopRelics = []; // Phase 5: no relic twice in one shop
-        document.querySelectorAll(".asp-main.asp-relic").forEach((element) => fillShopRelicSlot(element,data,shopRelics));
+        buildShopSlots("relic",tryAccess(data,"slots",SHOP_RELIC_SLOTS)).forEach((element) => fillShopRelicSlot(element,data,shopRelics));
         shopData = data;
         showShopReroll();
         // ! SPECIAL EVENT DEPRECATED, MOVE TO THE OPEN SHOP AREA
@@ -8073,8 +8097,8 @@ Array.from(document.getElementsByClassName("specialcard")).forEach(function(elem
         handleSpecialCard(element);
     });
 });
-Array.from(document.getElementsByClassName("asp-main")).forEach(function(element) {
-    element.addEventListener("click",function() {
+/** Click on a shop / choose-card slot (Phase 5: slots are built per event by buildShopSlots). */
+function onShopSlotClick(element) {
         if (element.hasAttribute("data-specialset")) {
             curspecial1 = element.getAttribute("data-specialset");
         }
@@ -8102,7 +8126,9 @@ Array.from(document.getElementsByClassName("asp-main")).forEach(function(element
         if (Object.keys(curspecials).includes("buyrelic") == true && element.hasAttribute("data-relic") && element.hasAttribute("data-cost")) {
             buyShopRelic(element);
         }
-    });
+}
+Array.from(document.getElementsByClassName("asp-main")).forEach(function(element) {
+    element.addEventListener("click",() => onShopSlotClick(element));
 });
 function travel() {
     skipped = false;

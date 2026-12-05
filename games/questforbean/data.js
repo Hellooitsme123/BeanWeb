@@ -544,7 +544,7 @@ var locations = {
         desc: "A relaxing store smothered with pink, aesthetic vibes that provide a variety of cosmetics, just happening to offer free card upgrades on Monday afternoons.",
         loretext: "Walking down the road, you saw a pink, cottage store named 'Lavender's Cosmetic Shop'. Next to the entrance, you saw a sign that said that free card upgrades were offered on Monday afternoons. It just happened to be a Monday afternoon, so you decided it would be best to get a free card upgrade before fighting against others with possibly better decks in the tavern. || You entered the store, and all of a sudden your stress was gone. It was just too relaxing. You came in to the person at the cash register, and you began talking with her. || You: So, is it true that there are free card upgrades on Mondays? || Lavender: Yeah. Only the first 10 people get it though. Fortunately, you are one of the first 10 people here. || You: Cool! So, how do I get it? || Lavender: Just give me .bold{2 cards}, and I can .plus{slightly buff} them. You can also get .bold{1 new card and 1 card upgrade} instead. || Click a card to upgrade its stats by .bold{10%}, or choose a card to get for .bold{free.}",
         special:{
-            "choosecard": {cardloottable:"standard",cardgain:"",},
+            "choosecard": {cardloottable:"standard",cardgain:"",slots:3,}, // Phase 5: events choose how many cards they show (default 5)
             "upgcard": {},
         },
         cardloottable: "standard",
