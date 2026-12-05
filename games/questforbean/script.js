@@ -1667,6 +1667,17 @@ function displayCard(elem,card) {
         unborder(elem.id);
     }
 }
+/**
+ * Live parts of relic/item text: `.LIVE{name}` in data is replaced by LIVE_TEXT[name]().
+ * (Replaces the old `.EXEC{code}` eval: data text never runs as code.)
+ */
+const LIVE_TEXT = {
+    time: () => { let d = new Date(); return d.getHours()+":"+String(d.getMinutes()).padStart(2,"0"); }, // Rusty Watch
+    knowledge: () => Object.hasOwn(p1.relics,"knowledgejar") ? randItem(importantoknowledgo) : "", // Jar of Knowledge
+};
+function liveText(text) {
+    return String(text ?? "").replace(/\.LIVE\{(\w+)\}/g,(match,key) => LIVE_TEXT[key]?.() ?? "");
+}
 function displayRelic(elem,relic) {
     elem.style.width = "120px";
     elem.style.height = "120px";
@@ -1690,21 +1701,7 @@ function displayRelic(elem,relic) {
     if (tryAccess(p1.relics,"knowledgejar",false) != false) {
         secretdesc = `<br><i>${tryAccess(relic,"secretdesc",'')}</i>`;
     }
-    let zehtml = `<h3 style="font-size:22px;margin:0;">${relic.formal}</h3><p style="font-size:14px;">${relic.desc}<br><br>${relic.advdesc}<br><br>Current relic stats: ${relic.attr.toString()}${secretdesc}</p>`;
-    let tries = 0;
-    do {
-        console.log("YE");
-        if (zehtml.includes(".EXEC")) {
-            let zefunc = zehtml.splitTwo(".EXEC{","}");
-            let result = eval(zefunc);
-            if (result == "undefined" || result == undefined) {
-                result = "";
-            }
-            zehtml = zehtml.replace(".EXEC{"+zehtml.splitTwo(".EXEC{","}")+"}",result);
-        }
-        tries++;
-    } while (tries < 50 && zehtml.includes(".EXEC"));
-    relictooltip.innerHTML = zehtml;
+    relictooltip.innerHTML = `<h3 style="font-size:22px;margin:0;">${relic.formal}</h3><p style="font-size:14px;">${relic.desc}<br><br>${liveText(relic.advdesc)}<br><br>Current relic stats: ${relic.attr.toString()}${secretdesc}</p>`;
     elem.appendChild(relictooltip);
 }
 function displayItem(elem,item) {
@@ -1725,7 +1722,7 @@ function displayItem(elem,item) {
     elem.classList.add("tooltipholder");
     let itemtooltip = document.createElement("span");
     itemtooltip.className = "tooltip";
-    let zehtml = `<h3 style="font-size:22px;margin:0;">${item.formal}</h3><p style="font-size:14px;">${item.desc}<br><br>${item.advdesc}<br><br>${item.attrname}: ${item.attr.toString()}</p>`;
+    let zehtml = `<h3 style="font-size:22px;margin:0;">${item.formal}</h3><p style="font-size:14px;">${item.desc}<br><br>${liveText(item.advdesc)}<br><br>${item.attrname}: ${item.attr.toString()}</p>`;
     itemtooltip.innerHTML = zehtml;
     elem.appendChild(itemtooltip);
 }
@@ -1749,7 +1746,7 @@ function displayConsumable(elem,item) {
     elem.classList.add("tooltipholder");
     let itemtooltip = document.createElement("span");
     itemtooltip.className = "tooltip";
-    let zehtml = `<h3 style="font-size:22px;margin:0;">${item.formal}</h3><p style="font-size:14px;">${item.desc}<br><br>${item.advdesc}<br><br>${item.attrname}: ${item.attr.toString()}</p>`;
+    let zehtml = `<h3 style="font-size:22px;margin:0;">${item.formal}</h3><p style="font-size:14px;">${item.desc}<br><br>${liveText(item.advdesc)}<br><br>${item.attrname}: ${item.attr.toString()}</p>`;
     itemtooltip.innerHTML = zehtml;
     elem.appendChild(itemtooltip);
 }
@@ -6575,53 +6572,6 @@ function handleSpecial(special) {
         if (!Object.hasOwn(curspecials,"buycard")) addShopServices();
         shopData = data;
         showShopReroll();
-        // ! SPECIAL EVENT DEPRECATED, MOVE TO THE OPEN SHOP AREA
-        // TODO: HANDLE THE BUYING
-        /*let specialdiv = specialEvent.createWrapper("relics");
-        specialEvent.setTitle("RELICS",specialdiv);
-        for (let i =0; i<3; i++) {
-            let element = specialEvent.addOption("",i,"buyrelic",specialdiv);
-            let relic = relics[lib.weight(relicLootTables[tryAccess(data,"relicloottable","standard")],6)]; // new weighted method
-            console.log(relic);
-            let chance = randNum(1,10);
-            element.innerHTML = `<h2>${relic.formal}</h2>`;
-            element.setAttribute("data-relic",relic.name);
-            let cost = relicCosts[relic.name];
-            element.setAttribute("data-cost",cost);
-            element.classList.remove("tooltipholder");
-            
-            
-            let text = `<p>${relic.desc}<br>${relic.rarity} RARITY`;
-            text += ` | ${cost} COST`;
-            text += "</p>";
-            console.log(text);
-            element.innerHTML += text;
-            console.log(element.innerHTML);
-            let relictooltip = document.createElement("span");
-            relictooltip.style.width = "38%";
-            relictooltip.className = "tooltip";
-            let zehtml = `<h3 style="font-size:22px;margin:0;">${relic.formal}</h3><p style="font-size:14px;">${relic.desc}<br><br>${relic.advdesc}<br><br>Current relic stats: ${relic.attr.toString()}</p>`;
-            let tries = 0;
-            do {
-                console.log("YE");
-                if (zehtml.includes(".EXEC")) {
-                    let zefunc = zehtml.splitTwo(".EXEC{","}");
-                    let result = eval(zefunc);
-                    if (result == "undefined" || result == undefined) {
-                        result = "";
-                    }
-                    zehtml = zehtml.replace(".EXEC{"+zehtml.splitTwo(".EXEC{","}")+"}",result);
-                }
-                tries++;
-            } while (tries < 50 && zehtml.includes(".EXEC"));
-            relictooltip.innerHTML = zehtml;
-            element.appendChild(relictooltip);
-            element.classList.add("tooltipholder");
-        }
-        Array.from(document.getElementsByClassName("tooltip")).forEach(function(element2) {
-            element2.remove();
-        })
-        */
         if (rerolls <= 0) {
             byId("reroll").style.display = "none";
         } else {
@@ -6645,7 +6595,7 @@ function handleSpecial(special) {
         dealPools.redstar.forEach((deal,i) => {
             if (deal.kind == "relic" && Object.hasOwn(p1.relics,deal.name)) return; // relics are unique
             let def = deal.kind == "relic" ? relics[deal.name] : cards[deal.name];
-            let blurb = deal.kind == "relic" ? def.advdesc : (def.advdesc ?? def.desc);
+            let blurb = liveText(deal.kind == "relic" ? def.advdesc : (def.advdesc ?? def.desc));
             let opt = specialEvent.addOption(`<h2>${def.formal}</h2><p>${blurb}</p><p class="deal-cost">−${DEAL_MAX_HEALTH_COST} max health</p>`,i,special,specialdiv);
             opt.classList.add("deal");
         });
