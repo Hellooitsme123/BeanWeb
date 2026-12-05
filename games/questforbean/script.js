@@ -2429,6 +2429,8 @@ function update(reset = null) {
         }
     });
     selectedCards = selectedCards.filter((x) => byId(x));
+    if (pendingHeal != null && (turn != 1 || cardmode != 1 || !Game.p1.inventory[pendingHeal])) pendingHeal = null;
+    document.querySelector("#player-div .player-bar")?.classList.toggle("heal-target",pendingHeal != null);
     // -- DISPLAY CARDS
     // Intents: during your turn, the enemy's plan for its next turn (recomputed every update); during its turn, what's left of it
     let intentUids = turn == 1 ? planEnemyTurn().map((p) => p.card.uid) : enemyTurnPlan.slice();
@@ -2436,7 +2438,7 @@ function update(reset = null) {
         element.addEventListener('click', function() {
             if (turn == 1) {
                 if (cardmode == 1) {
-                    useCard(element);
+                    useModeClick(element);
                 }
                 if (cardmode == 2) {
                     selectCard(element);
@@ -2474,6 +2476,8 @@ function update(reset = null) {
             showIntent(element,curcard,intentUids.includes(curcard.uid));
         }
         element.classList.toggle("moved",!!curcard.moved);
+        element.classList.toggle("heal-pending",pendingHeal != null && curcard.uid == pendingHeal);
+        element.classList.toggle("heal-target",pendingHeal != null && id.includes("c") && curcard.uid != pendingHeal);
         if (selectedCards.includes(id)) {
             byId(id+"-cardwrapper").style.border = "3px solid blue";
         } else {
@@ -4120,6 +4124,11 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
             // your own selected card (used as the heal target). It used to read the enemy grid, off by one.
             selected = cardAt("p1",Number(selectMain[0].replace("c",""))-1);
         }
+        if (select == "plr") {
+            selected = "plr"; // targeted heal on yourself (Phase 4.8)
+        } else if (select != null) {
+            selected = Game.p1.inventory[select] ?? selected; // targeted heal: uid of your card
+        }
         /* else {
             selected = opponent.inventory[Object.keys(opponent.inventory)[0]];
         }*/
@@ -5356,6 +5365,69 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
     }
     update();
 }
+// -- TARGETED HEALING (Phase 4.8)
+// In use mode, clicking a usable Healing card arms it (pendingHeal = its uid). The next click picks the target:
+// one of your cards or your player bar. Clicking the heal card again, an enemy card, or pressing Escape cancels.
+var pendingHeal = null;
+/** Whether p1 could use this card right now (mirrors useCardNow's early checks, without side effects). */
+function canUseNow(card) {
+    if (!card) return false;
+    if (tryAccess(card.effects,"stunned") != false || tryAccess(card.effects,"frozen") != false) return false;
+    if (card.moved) return false;
+    if (p1.mana < card.manause) return false;
+    if (Object.hasOwn(card,"coolleft") && card.coolleft > 0 && !Object.hasOwn(card,"evadecool")) return false;
+    if (tryAccess(card,"activated") || tryAccess(card,"activating")) return false;
+    return true;
+}
+function cancelHeal(silent = false) {
+    if (pendingHeal == null) return;
+    pendingHeal = null;
+    if (!silent) showEventText("Heal cancelled.","danger");
+    update();
+}
+/** Uses the armed heal card on target: a card uid of yours, or "plr". */
+function fireHeal(target) {
+    let healer = Game.p1.inventory[pendingHeal];
+    pendingHeal = null;
+    if (!healer) { update(); return; }
+    let index = indexOfCard("p1",healer);
+    useCard(byId("c"+(index+1)),null,null,target,"p1");
+}
+function useModeClick(element) {
+    let id = element.id;
+    if (!id.startsWith("c")) { // enemy card
+        if (pendingHeal != null) cancelHeal();
+        return;
+    }
+    let card = cardAt("p1",Number(id.replace("c",""))-1);
+    if (!card) return;
+    if (pendingHeal != null) {
+        if (card.uid == pendingHeal) { cancelHeal(); return; }
+        fireHeal(card.uid);
+        return;
+    }
+    if (card.type == "Healing" && canUseNow(card)) {
+        pendingHeal = card.uid;
+        showEventText(`${card.formal}: choose one of your cards or yourself to heal (Esc cancels).`,"block");
+        update();
+        return;
+    }
+    useCard(element);
+}
+document.querySelector("#player-div .player-bar")?.addEventListener("click",function() {
+    if (pendingHeal != null && turn == 1) fireHeal("plr");
+});
+document.addEventListener("keydown",function(event) {
+    if (event.key == "Escape" && pendingHeal != null) cancelHeal();
+});
+(function healTargetStyles() { // kept here so style.css doesn't need to change
+    let style = document.createElement("style");
+    style.textContent = `
+.card.heal-pending { box-shadow: 0 0 0 3px rgba(60, 200, 90, 0.95), 0 0 14px rgba(60, 200, 90, 0.8); border-radius: 10px; }
+.card.heal-target { cursor: crosshair; outline: 2px dashed rgba(60, 200, 90, 0.8); outline-offset: 2px; border-radius: 10px; }
+.player-bar.heal-target { cursor: crosshair; outline: 2px dashed rgba(60, 200, 90, 0.8); outline-offset: 3px; border-radius: 6px; }`;
+    document.head.appendChild(style);
+})();
 function selectCard(element) {
     // -- NEW MULTI-SELECT
     if (!selectedCards.includes(element.id)) {

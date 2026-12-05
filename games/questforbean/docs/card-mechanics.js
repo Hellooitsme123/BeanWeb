@@ -14,7 +14,7 @@ const RULES = `## How cards work (engine rules)
 
 **Direct hp damage.** Some abilities subtract hp directly instead of using damageCard (noted per card). Those skip block/defense/strength, sounds, and on-kill effects.
 
-**Default Healing.** Heals your selected card; else your first Attack card; else your lowest-hp card; else you (the player, capped at max health). Card heals cap at the card's max hp; overflow becomes block for you (lasts until your next turn ends). Poisoned cards can't be healed (the heal is wasted). Pink Lily item: +10% / +50% heal.
+**Default Healing.** You choose the target: click the heal card (it glows green), then click one of your cards or your player bar (click the heal card again, an enemy card, or press Esc to cancel). Enemy heal cards (and old select-mode use) heal the selected card; else the first Attack card; else the lowest-hp card; else the player (capped at max health). Card heals cap at the card's max hp; overflow becomes block for you (lasts until your next turn ends). Poisoned cards can't be healed (the heal is wasted). Pink Lily item: +10% / +50% heal.
 
 **Stat changes during a battle** are modifiers on the grid card (the deck card is untouched): they last the battle, or until the status effect that caused them ends.
 
@@ -212,7 +212,7 @@ const M = {
   ],
   bubblemancer: [
     `Heals your selected card (or the default heal target) + 2 random others (+1 at L1 **Bubble Burst**): first removes bad effects (burning, bleeding, poison, shock, frozen, fear, stunned, confused, brittle, harness, death, predicted), then heals (capped, overflow → block) and gives stacking bubbly (s15, 2 turns). Works on poisoned cards.`,
-    `If it would heal you (no cards), heals you heal×3.`,
+    `If you target yourself, heals you heal×3 (no cleanse, no other cards).`,
     `Costs 20% more in shops.`,
   ],
 
