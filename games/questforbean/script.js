@@ -3963,6 +3963,7 @@ function showShopReroll() {
     btn.innerHTML = `Reroll shop (${SHOP_REROLL_COST} coda coins)`;
     btn.style.display = shopRerollAt == curlocationindex ? "none" : "block";
     byId("shop-remove").innerHTML = `Remove a card (${removalCost()} coda coins)`;
+    byId("shop-remove").style.display = "";
     byId("shop-remove-panel").classList.add("hide");
 }
 /** One reroll per shop: new cards/relics in the slots you didn't buy. */
@@ -6424,7 +6425,7 @@ function handleSpecial(special) {
         emtitle.innerHTML = "Choose Card";
         
         let shopUniques = []; // names already offered here (Uniques and everything else: no repeats)
-        setShopCardSlots(3); // a free pick stays "1 of 3"
+        setShopCardSlots(SHOP_CARD_SLOTS); // same 5 slots as a shop (user)
         shopCardSlots().forEach(function(element) {
             {
                 let tempLootTable = "standard";
@@ -6734,6 +6735,8 @@ function enterAdventureScreen() {
     embtnWrap.style.display = "none";
     clearChildren(byId("special-wrapper"));
     byId("reroll").style.display = "none";
+    byId("shop-remove").style.display = "none"; // only shops offer card removal (showShopReroll turns it on)
+    byId("shop-remove-panel").classList.add("hide");
     focusedSpecial = null;
 
     if (Object.hasOwn(curlocation,"skipallowed")) {
