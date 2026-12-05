@@ -1456,6 +1456,10 @@ function displayCard(elem,card) {
         if (Object.hasOwn(card,"atk")) {
             cardText.innerHTML += `<img src='https://cdn-icons-png.flaticon.com/512/9774/9774388.png' style='display:inline-block;width:10px;height:10px;transform:translateY(1px)'> ${card.atk ?? 0} &ensp;`;
         }
+        if (card.ability?.chargeuse) {
+            let ready = (card.charge ?? 0) >= card.ability.chargeuse;
+            cardText.innerHTML += `<span class="card-charge${ready ? " ready" : ""}">⚡${card.charge ?? 0}/${card.ability.chargeuse}</span>`;
+        }
         if (tryAccess(card,"coolleft") > 0) {
             let cooldownText = document.createElement("span");
             elem.append(cooldownText);
@@ -1537,8 +1541,11 @@ function displayCard(elem,card) {
         if (Object.hasOwn(card,"timer")) {
             zehtml += `<br> TIMER LEFT: ${card.timer}`;
         }
-        if (Object.hasOwn(card,"ability") && Object.hasOwn(card.ability,"charge")) {
-            zehtml += `<br> CHARGES: ${card.ability.charge}/${card.ability.chargeuse}`;
+        if (card.ability?.chargeuse) {
+            // the charge lives on the card itself (it used to read card.ability.charge, which never exists, so it never showed)
+            let ready = (card.charge ?? 0) >= card.ability.chargeuse;
+            zehtml += `<br> CHARGE: ${card.charge ?? 0}/${card.ability.chargeuse}${ready ? " — READY" : ""}`;
+            if (card.name == DINO) zehtml += `<br><span class="tip-tag">+1 per Cheese Dino card you use (Cleaver, Deadstep, himself)</span>`;
         }
         if (Object.hasOwn(card,"storedmana")) {
             zehtml += `<br> STORED MANA: ${card.storedmana}`;

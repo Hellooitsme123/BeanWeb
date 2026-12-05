@@ -683,6 +683,9 @@ background: #555;
 /* Phase 4.12c: locked characters (unlocks saved in localStorage) */
 .startmods.locked { filter: grayscale(1) brightness(0.7); cursor: not-allowed; }
 .lock-note { font-weight: bold; margin: 0; }
+/* Phase 4.12c: charge readout on cards with a charged ability (Cheese Dino) */
+.card-charge { color: #3d2f00; }
+.card-charge.ready { color: #ffd24a; text-shadow: 0 0 2px #000, 0 0 5px rgba(255, 200, 60, 0.9); }
 .tooltipholder:hover > .tooltip, .tooltipholder:hover > .card-tooltip {
     visibility: visible;
 }
