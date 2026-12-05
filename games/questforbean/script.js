@@ -2362,8 +2362,13 @@ function batchRender(fn) {
         }
     }
 }
+// -- BATTLE SCREEN (Phase 6: update() split into rules → board → listeners) --
+/**
+ * Redraws the battle screen. Board rules that depend on the current board (dead cards, Stonefish,
+ * Spirit Staff range, win/loss) run first, then the DOM is rebuilt once.
+ * @param {*} reset non-null when clearing the board (skips the win/loss check)
+ */
 function update(reset = null) {
-    // handle inventoryorder
     syncOrder("p1");
     syncOrder("p2");
     if (renderBatchDepth > 0) {
@@ -2371,317 +2376,136 @@ function update(reset = null) {
         renderPendingReset = renderPendingReset ?? reset;
         return;
     }
-    // handle consumable order
-    let entries = Object.entries(p1.items);
-    let filteredEntries = entries.filter((x) => {
-        let data = x[1];
-        if (tryAccess(data,"consumable") == true) {
-            return true;
-        } else {
-            return false;
-        }
-    });
-
-    p1.consumables = Object.fromEntries(filteredEntries);
+    reapDeadCards();
+    applyBoardPassives();
+    p1.consumables = Object.fromEntries(Object.entries(p1.items).filter(([, item]) => item?.consumable == true));
     showStats("p1");
     showStats("p2");
-
-    // MAIN
-    battletitle.innerHTML = "Fight Against "+p2.formal+" "+deathmode;
-    p1txt.innerHTML = "You: ";
-    p2txt.innerHTML = p2.formal+": "; /*p2.formal+": "+p2.health+" Health | "+p2.mana+" Mana | AI MODE "+aimode+" (for testing) |";*/
-    
-    discardbtn.innerHTML = "Discard ("+p1.discards+" left)";
-    if (turn == 1) {
-        whichturn.innerHTML = "YOUR TURN";
-    } else {
-        whichturn.innerHTML = "OPP TURN";
-    }
-    if (reset == null && adventurescreen.style.display == "none") {
-        if (p1.health <= 0) {
-            gametitle.innerHTML = "YOU LOSE!!!!";
-            endBattle(2);
-        }
-        if (p2.health <= 0) {
-            gametitle.innerHTML = "YOU WIN!!!!";
-            endBattle(1);
-        }
-    }
-    for (let i =0; i < grid("p1").length;i++) {
-        let card = cardAt("p1",i);
-        if (hasItem("p1","stonefish",1)) {
-            if (card.hp <= 40 && !Object.hasOwn(card.effects,"regeneration")) {
-                Object.hasOwn(card, "coolleft") && card.coolleft++;
-                addEffect(card,"regeneration",{s:20,t:2});
-            }
-        }
-    }
-    /*if (p1.health <= 0 || p2.health <= 0) {
-        whichturn.innerHTML = "<a href='.'>PLAY AGAIN</a>";
-        throw new Error('GAME ENDED');
-    }*/
-    // -- ADD CARD TABLE ELEMENT
-    p1table.innerHTML = "";
-    for (let i =0; i < Math.ceil(grid("p1").length); i++) {
-        let td = document.createElement("div");
-        td.classList.add("card");
-        let card = cardAt("p1",i);
-        td.id = "c"+(i+1);
-        
-        p1table.appendChild(td);   
-        
-        /*let row = document.createElement("tr");
-        row.classList.add("cardrow");
-        p1table.appendChild(row);
-        for (let j =0; j < 4; j++) {
-            let curindex = (i*4)+j;
-            if (curindex >= p1.inventoryorder.length) {
-                break;
-            }
-            let td = document.createElement("td");
-            td.classList.add("card");
-            let card = p1.inventory[p1.inventoryorder[curindex]];
-            td.id = "c"+(curindex+1);
-            row.appendChild(td);   
-        }*/
-    }
-    p2table.innerHTML = "";
-    for (let i =0; i < Math.ceil(grid("p2").length); i++) {
-        let td = document.createElement("div");
-        td.classList.add("card");
-        let card = cardAt("p2",i);
-        td.id = "o"+(i+1);
-        
-        p2table.appendChild(td);   
-    }
-    document.querySelectorAll(".card-tooltip").forEach((tip) => {
-        if (!byId(tip.id.replace("-tooltip", ""))) {
-            tip.remove(); // removes tooltips that dont have parents
-        } else {
-            tip.style.visibility = "hidden"; // its card element was just rebuilt, so the old mouseleave listener is gone
-        }
-    });
-    selectedCards = selectedCards.filter((x) => byId(x));
+    renderBattleHeader();
+    checkBattleEnd(reset);
+    buildBoardSlots();
     runRelicHooks("onUpdate"); // R-14: e.g. Life Capsule releases below 25%
     if (pendingHeal != null && (turn != 1 || cardmode != 1 || !Game.p1.inventory[pendingHeal])) pendingHeal = null;
     document.querySelector("#player-div .player-bar")?.classList.toggle("heal-target",pendingHeal != null);
     renderUltimatePanel();
-    // -- DISPLAY CARDS
+    renderBoardCards();
+    renderConsumables();
+}
+/** Cards that died outside an attack (burning, bleeding, decay...) go through the same death path. */
+function reapDeadCards() {
+    for (let side of ["p1","p2"]) {
+        for (let card of grid(side).slice()) {
+            if (card.hp <= 0) killCard(card,side);
+        }
+    }
+}
+/** Rules that follow the board as it is right now. */
+function applyBoardPassives() {
+    // Stonefish (item): a card under 40hp gets +1 cooldown and Regeneration 20 for 2 turns
+    if (hasItem("p1","stonefish",1)) {
+        grid("p1").forEach((card) => {
+            if (card.hp <= 40 && !Object.hasOwn(card.effects,"regeneration")) {
+                Object.hasOwn(card,"coolleft") && card.coolleft++;
+                addEffect(card,"regeneration",{s:20,t:2});
+            }
+        });
+    }
+    // Spirit Staff (upgraded): +1 range per Soul on its side, back to base when the souls are gone
+    for (let side of ["p1","p2"]) {
+        let souls = grid(side).filter((c) => c.name == "soul").length;
+        grid(side).forEach((card) => {
+            if (card.name != "spiritstaff" || !(card.level >= 1)) return;
+            card.baseRange ??= card.range;
+            card.range = card.baseRange + souls;
+        });
+    }
+}
+function renderBattleHeader() {
+    battletitle.innerHTML = "Fight Against "+p2.formal+" "+deathmode;
+    p1txt.innerHTML = "You: ";
+    p2txt.innerHTML = p2.formal+": ";
+    discardbtn.innerHTML = "Discard ("+p1.discards+" left)";
+    whichturn.innerHTML = turn == 1 ? "YOUR TURN" : "OPP TURN";
+}
+/** Ends the battle when either side's health hits 0 (only while the battle screen is up). */
+function checkBattleEnd(reset) {
+    if (reset != null || adventurescreen.style.display != "none") return;
+    if (p1.health <= 0) {
+        gametitle.innerHTML = "YOU LOSE!!!!";
+        endBattle(2);
+    }
+    if (p2.health <= 0) {
+        gametitle.innerHTML = "YOU WIN!!!!";
+        endBattle(1);
+    }
+}
+/** Board slot ids are position-based: c1..cN for you, o1..oN for the enemy. */
+const BOARD_SIDES = [["p1","c"],["p2","o"]];
+const boardTable = (side) => side == "p1" ? p1table : p2table;
+/** Rebuilds the empty slot elements, then tidies the tooltips and selection that pointed at the old ones. */
+function buildBoardSlots() {
+    for (let [side, prefix] of BOARD_SIDES) {
+        let table = boardTable(side);
+        table.innerHTML = "";
+        grid(side).forEach((card, i) => {
+            let slot = document.createElement("div");
+            slot.classList.add("card");
+            slot.id = prefix+(i+1);
+            table.appendChild(slot);
+        });
+    }
+    document.querySelectorAll(".card-tooltip").forEach((tip) => {
+        if (!byId(tip.id.replace("-tooltip", ""))) tip.remove(); // its card is gone
+        else tip.style.visibility = "hidden"; // its card element was just rebuilt, so the old mouseleave listener is gone
+    });
+    selectedCards = selectedCards.filter((x) => byId(x));
+}
+/** Fills every board slot: card face, state classes, enemy intents, listeners. */
+function renderBoardCards() {
     // Intents: during your turn, the enemy's plan for its next turn (recomputed every update); during its turn, what's left of it
     let intentUids = turn == 1 ? planEnemyTurn().map((p) => p.card.uid) : enemyTurnPlan.slice();
-    Array.from(document.getElementsByClassName("card")).forEach(function(element) {
-        element.addEventListener('click', function() {
-            if (turn == 1) {
-                if (cardmode == 1) {
-                    useModeClick(element);
-                }
-                if (cardmode == 2) {
-                    selectCard(element);
-                }
-                
-            }
-        
+    for (let [side, prefix] of BOARD_SIDES) {
+        grid(side).forEach((card, i) => {
+            let slot = byId(prefix+(i+1));
+            renderBoardCard(slot, card, side, intentUids);
+            bindBoardCard(slot, card, side);
         });
-        let card = element;
-        let id = element.getAttribute("id");
-        let index;
-        let curcard;
-        if (id.includes("c")) {
-            index = Number(id.replace("c",""))-1;
-            curcard = cardAt("p1",index);
-        } else {
-            index = Number(id.replace("o",""))-1;
-            curcard = cardAt("p2",index);
-        }
-        if (curcard == undefined) {
-            card.innerHTML = "NO CARD";
-            card.style.backgroundImage = null;  
-            return false;
-        }
-        //console.log(id,index,curcard);
-        if (curcard.hp <= 0) {
-            // cards that died outside an attack (burning, bleeding, decay...) go through the same death path
-            killCard(curcard,id.includes("c") ? "p1" : "p2");
-            update();
-            return false;
-        }
-        displayCard(element,curcard);
-        element.classList.toggle("exposed",!!curcard.exposed);
-        if (id.includes("o")) {
-            showIntent(element,curcard,intentUids.includes(curcard.uid));
-        }
-        element.classList.toggle("moved",!!curcard.moved);
-        element.classList.toggle("heal-pending",pendingHeal != null && curcard.uid == pendingHeal);
-        if (id.includes("c") && curcard.reach) {
-            element.addEventListener("mouseenter",() => showReach(curcard,true));
-            element.addEventListener("mouseleave",() => showReach(curcard,false));
-        }
-        element.classList.toggle("heal-target",pendingHeal != null && id.includes("c") && curcard.uid != pendingHeal);
-        if (selectedCards.includes(id)) {
-            byId(id+"-cardwrapper").style.border = "3px solid blue";
-        } else {
-            unborder(id);
-        }
-        /*let card = element;
-        let id = element.getAttribute("id");
-        let index;
-        let curcard;
-        if (id.includes("c")) {
-            index = Number(id.replace("c",""))-1;
-            curcard = p1.inventory[Object.keys(Game.p1.inventory)[index]];
-        } else {
-            index = Number(id.replace("o",""))-1;
-            curcard = p2.inventory[Object.keys(Game.p2.inventory)[index]];
-            
-        }
-        if (curcard != null && curcard != undefined) {
-            if (curcard.hp <= 0 && id.includes("c")) {
-                delete p1.inventory[Object.keys(Game.p1.inventory)[index]];
-                update();
-                return false;
-            }
-            if (curcard.hp <= 0 && id.includes("o")) {
-                delete p2.inventory[Object.keys(Game.p2.inventory)[index]];
-                update();
-                return false; 
-            }
-            card.innerHTML = "<span class='title'>"+curcard.formal+":</span><br>"+curcard.hp+" HP | ";
-            if (Object.hasOwn(curcard,"atk")) {
-                card.innerHTML += curcard.atk+" ATK | ";
-            }
-            if (Object.hasOwn(curcard,"heal")) {
-                card.innerHTML += curcard.heal+" HEAL | ";
-            }
-            if (Object.hasOwn(curcard,"coolleft")) {
-                if (Object.hasOwn(curcard,"uses") && curcard.uses != -1) {
-
-                } else {
-                    card.innerHTML += curcard.coolleft+" CD | ";
-                }
-                
-            }
-            if (Object.hasOwn(curcard,"ammo")) {
-                card.innerHTML += curcard.ammo+" AMMO | ";
-            }
-            if (Object.hasOwn(curcard,"uses") && Object.hasOwn(curcard,"ammo") == false) {
-                card.innerHTML += curcard.uses+" USES | ";
-            }
-            if (Object.hasOwn(curcard,"storedmana")) {
-                card.innerHTML += curcard.storedmana+" STORED MANA | ";
-            }
-            if (Object.hasOwn(curcard,"manause")) {
-                card.innerHTML += curcard.manause+" MU";
-            }
-            if (curcard.effects.length > 0) {
-                card.innerHTML += "<br>";
-                for (let i = 0; i < curcard.effects.length; i++) {
-                    let args = formateffect("Attributes",curcard.effects[i]);
-                    for (let z = 0; z < args.length; z++) {
-                        args[z] = Number(args[z]);
-                    }
-                    curcard.effects[i] = formateffect("FlatEffect",curcard.effects[i])+"{"+args+"}";
-                    card.innerHTML += formateffect("FlatEffect",curcard.effects[i])+" "+args[0];
-                    if (curcard.effects.length-i > 1) {
-                        card.innerHTML += " | ";
-                    }
-                }
-            }
-            card.innerHTML += "<br><hr><span class='desc'>"+curcard.desc+"</span>";
-            // CARD IMAGES //
-            let tempimg;
-            if (curcard.img != "") {
-                tempimg = "url(img/cards/"+curcard.name+".png)";  
-                card.style.backgroundSize = "140px 160px";
-                if (curcard.name == "oblivion" && curcard.manause == 1 && curcard.cool == 2) {
-                    tempimg = "url('img/cards/enragedoblivion.png')";
-                }
-                
-            } else {
-                tempimg = "url()";
-                card.style.backgroundSize = "140px 160px";
-            }
-            if (curObject.hasOwn(card.effects,"Camouflaged")) {
-                tempimg += ", url(img/foils/camofoil.png)";
-            }
-            if (curObject.hasOwn(card.effects,"Frozen")) {
-                tempimg += ", url(img/foils/frostfoil.png)";
-            }
-            if (curObject.hasOwn(card.effects,"Confused")) {
-                tempimg += ", url(img/foils/confusedfoil.png)";
-            }
-            if (curObject.hasOwn(card.effects,"Burning")) {
-                tempimg += ", url(img/foils/burningfoil.png)";
-            }
-            if (curObject.hasOwn(card.effects,"Stunned")) {
-                tempimg += ", url(img/foils/stunnedfoil.png)";
-            }
-            if (curObject.hasOwn(card.effects,"Guarded")) {
-                tempimg += ", url(img/foils/guardedfoil.png)";
-            }
-            if (curObject.hasOwn(card.effects,"Shock")) {
-                tempimg += ", url(img/foils/shockfoil.png)";
-            }
-            if (curObject.hasOwn(card.effects,"Fear")) {
-                tempimg += ", url(img/foils/fearfoil.png)";
-            }
-            if (curObject.hasOwn(card.effects,"Death")) {
-                tempimg += ", url(img/foils/deathfoil.png)";
-            }
-            card.style.backgroundSize = "140px 160px";
-            card.style.backgroundImage = tempimg;
-            if (Object.hasOwn(curcard,"maskeffect")) {
-                card.style.mask = "url(#"+curcard.maskeffect+")";
-            }
-            
-            
-        } else {
-            card.innerHTML = "NO CARD";
-            card.style.backgroundImage = null;  
-        }*/
-        
-    
+    }
+}
+function renderBoardCard(slot, card, side, intentUids) {
+    displayCard(slot,card);
+    slot.classList.toggle("exposed",!!card.exposed);
+    slot.classList.toggle("moved",!!card.moved);
+    slot.classList.toggle("heal-pending",pendingHeal != null && card.uid == pendingHeal);
+    slot.classList.toggle("heal-target",pendingHeal != null && side == "p1" && card.uid != pendingHeal);
+    if (side == "p2") showIntent(slot,card,intentUids.includes(card.uid));
+    if (selectedCards.includes(slot.id)) byId(slot.id+"-cardwrapper").style.border = "3px solid blue";
+    else unborder(slot.id);
+}
+function bindBoardCard(slot, card, side) {
+    slot.addEventListener("click",() => {
+        if (turn != 1) return;
+        if (cardmode == 1) useModeClick(slot);
+        if (cardmode == 2) selectCard(slot);
     });
-    // -- ADD CONSUMABLE ELEMENT TO TABLE
+    if (side == "p1" && card.reach) {
+        slot.addEventListener("mouseenter",() => showReach(card,true));
+        slot.addEventListener("mouseleave",() => showReach(card,false));
+    }
+}
+function renderConsumables() {
     consumabletable.innerHTML = "";
-    for (let i =0; i < Math.ceil(Object.keys(p1.consumables).length); i++) {
+    Object.keys(p1.consumables).forEach((key, i) => {
         let td = document.createElement("div");
         td.classList.add("consumable");
-        let item = p1.consumables[Object.keys(p1.consumables)[i]];
         td.id = "player-consumables-"+i;
-        td.setAttribute("data-consumable",Object.keys(p1.consumables)[i]);
+        td.setAttribute("data-consumable",key);
         consumabletable.appendChild(td);
-        displayConsumable(td,item);
-        td.addEventListener('click', function() {
-            if (turn == 1) {
-                useConsumable("p1",td.getAttribute("data-consumable"));
-            }
+        displayConsumable(td,p1.consumables[key]);
+        td.addEventListener("click",() => {
+            if (turn == 1) useConsumable("p1",key);
         });
-        /*let row = document.createElement("tr");
-        row.classList.add("cardrow");
-        p1table.appendChild(row);
-        for (let j =0; j < 4; j++) {
-            let curindex = (i*4)+j;
-            if (curindex >= p1.inventoryorder.length) {
-                break;
-            }
-            let td = document.createElement("td");
-            td.classList.add("card");
-            let card = p1.inventory[p1.inventoryorder[curindex]];
-            td.id = "c"+(curindex+1);
-            row.appendChild(td);
-        }*/
-    }
-    // -- HANDLE CARDS
-    let player = "p1";
-    let soulCount = grid(player).filter((c) => c.name == "soul").length;
-    if (soulCount > 0) {
-        // add range for every soul on board (counted Soul Keepers too when it matched key names)
-        grid(player).forEach((data) => {
-            if (data.name == "spiritstaff" && data.level >= 1) {
-                data.range = soulCount+2;
-            }
-        });
-    }
+    });
 }
 function resetBattleUI(){
     clearGrid("p1");
