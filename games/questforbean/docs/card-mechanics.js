@@ -52,7 +52,7 @@ const M = {
   spearman: [
     `Default attack.`,
     `L1: **every 3rd attack** is a Double Strike — a second full-atk hit through damageCard.`,
-    `L2: applies bleeding (s5, 2 turns) to the target.`,
+    `L2: applies bleeding (s10, 2 turns) to the target.`,
     `L3: gains strength (+10 atk per wrath card on your grid, 1 turn) when used.`,
     `With **Mammoth Tusk**: 3+ spearmen on the grid → an extra hit of 65% atk; fewer than 3 → the hit deals 25% less.`,
     `When a spearman dies and its owner has a **Bloodstained Spear**, every spearman gains +stat hp/atk.`,
@@ -60,13 +60,13 @@ const M = {
   wizard: [
     `**Rearguard 10.**`,
     `Default attack.`,
-    `L1: 1/3 chance to daze 3 random enemy cards: each takes atk/2 (damageCard) and gets **harness** (s = stat, 3 turns) — when they are used, you gain mana.`,
+    `L1: 1/4 chance to daze 3 random enemy cards: each takes atk/2 (damageCard) and gets **harness** (s = stat, 3 turns) — when they are used, you gain mana.`,
     `L3 **Soul Power**: also hits 1 extra card per Soul on your grid (max 2) for 50% atk.`,
   ],
   turret: [
     `Default attack, then gains +stat atk (stacks every shot this battle).`,
     `When its ammo runs out (reload): −2×stat atk. With 3 ammo that nets +stat atk per full cycle, so it ramps over a long battle.`,
-    `L1: 1/4 chance of **Triple Shot**: two extra full-atk hits 0.2s and 0.4s later.`,
+    `L1: 1/4 chance of **Triple Shot**: two extra hits at 50% atk, 0.2s and 0.4s later.`,
     `L2: regains 2 ammo per turn instead of 1.`,
   ],
   sniper: [
@@ -82,7 +82,7 @@ const M = {
   ],
   soul: [
     `**Advance 5.**`,
-    `Default attack. Summoned by Soul Keeper / Spirit Staff.`,
+    `Default attack. Summoned by Soul Keeper / Spirit Staff (max 4 on a grid: \`balanceRules.summonCaps\`).`,
     `After attacking, heals a Soul Keeper on your grid by stat.`,
     `Each soul on your grid raises an L1+ Spirit Staff's range (range = souls + 2, max 4).`,
   ],
@@ -107,7 +107,7 @@ const M = {
   solarprism: [
     `Default attack **plus** atk damage straight to the enemy player every use (direct).`,
     `L1: 1/3 chance of **Solar Beam**: the player hit becomes 50, for 1.5 extra mana (only if you can pay).`,
-    `Spawned by Dyson Sphere.`,
+    `Spawned by Dyson Sphere (max 3 on a grid: \`balanceRules.summonCaps\`).`,
   ],
   weakener: [
     `Default attack, then saps the first enemy Attack or Healing card: it loses 2×stat atk (or heal) for the battle, and Weakener gains +stat atk.`,
@@ -116,7 +116,7 @@ const M = {
   ],
   robot: [
     `**Armor 5.**`,
-    'Default attack. Spawned by Factory.',
+    'Default attack. Spawned by Factory (max 3 on a grid: `balanceRules.summonCaps`).',
     'While turns < 5: each attack gives you +1 max health and +1 health per robot on your grid.',
   ],
   etherealguardian: [
@@ -125,7 +125,7 @@ const M = {
     `With **Divine Shield** relic: takes hits aimed at your other cards (see Juggernaut).`,
   ],
   jester: [
-    `Default attack + **confuses** the first enemy Attack card that isn't confused (2 turns): its attacks heal instead of hurt. L1 **Double Trouble**: two cards.`,
+    `Default attack + **confuses** the first enemy Attack card that isn't confused (2 turns): its attacks heal instead of hurt (1 turn). L1 **Double Trouble**: two cards.`,
   ],
   cultist: [
     `**Advance 8.**`,
@@ -137,7 +137,7 @@ const M = {
     `Hits the first 3 targetable enemy cards for atk + stat per cultist on your grid each (no normal attack).`,
   ],
   reaper: [
-    `Default attack + puts **death** (2 turns) on the highest-hp enemy card without it — that card is destroyed when the effect expires.`,
+    `Default attack + puts **death** (2 turns) on the highest-hp enemy card without it (only one active mark per Reaper: no new mark while its last one is alive) — that card is destroyed when the effect expires.`,
     `L1: 1/10 chance to kill that card instantly (through killCard, so guarded still saves it).`,
   ],
   froster: [
@@ -145,7 +145,7 @@ const M = {
     `With **Frosty Horn**: once per turn, using another card resets a Froster's cooldown to 0.`,
   ],
   ninja: [
-    `Default attack, then becomes camouflaged for 2 turns (can't be targeted by default attacks). Using it while camouflaged doesn't refresh it.`,
+    `Default attack, then becomes camouflaged for 1 turn (can't be targeted by default attacks). Using it while camouflaged doesn't refresh it.`,
     `L1: +20% damage while camouflaged.`,
   ],
   oblivion: [
@@ -153,15 +153,15 @@ const M = {
     `Spawned by Clone Box (10% chance with no card selected).`,
   ],
   bandit: [
-    'Default attack + steals 20–60% of the opponent\'s mana (at least 1; opponent is left with at least 2).',
+    'Default attack + steals `stat` mana (2, +1 per level; up to what the opponent has).',
   ],
   teslacoil: [
-    `Default attack, plus every enemy card takes ceil(atk/7) direct damage and gets a stacking shock (s1), then the first 2 enemy cards (4 at L1 **Arc Surge**) take a 5-damage zap (damageCard).`,
+    `Default attack, plus every enemy card takes ceil(atk/7) direct damage; the target and its neighbours also get a stacking shock (s1), then the first 2 enemy cards (4 at L1 **Arc Surge**) take a 5-damage zap (damageCard).`,
   ],
   cannoneer: [
     `**Rearguard 8.**`,
     'Default attack, stuns the target (2 turns), then a splash: 40% atk to the next enemy card (or selected cards). Fixed: the splash used to hit the main target again.',
-    'L1: 1/2 chance of **Super Cannon**: 3 splash hits at 70% atk, each stunning (2 turns).',
+    'L1: 1/2 chance of **Super Cannon**: 3 splash hits at 70% atk (splash never stuns; only the main target is stunned).',
   ],
   celestialstriker: [
     'Default attack + spawns a **Comet** on the enemy grid (a timed bomb, see Comet). Not obtainable.',
@@ -192,7 +192,7 @@ const M = {
   ],
   rottenglob: [
     'Default attack, then poisons 2–4 random enemy cards (s = card.poison).',
-    'Poison heals it instead (+2×s hp, and its poison stat grows). Hits from poisoned attackers heal it 2× the damage instead of hurting it.',
+    'Poison heals it instead (+2×s hp, and its poison stat grows). Hits from poisoned attackers heal it instead of hurting it (net +1× the damage).',
   ],
   spiritstaff: [
     `**Rearguard 8.**`,
@@ -202,7 +202,7 @@ const M = {
     `Using it summons a Soul for each L2+ Soul Keeper on your grid.`,
   ],
   stopsign: [
-    `Default attack, then hits **every** enemy card for atk + 0–20 (damageCard), adds 0–1 cooldown and a stacking stun (2 turns) to each; the main target gets +stat cooldown.`,
+    `Default attack, then hits **every** enemy card for atk + 0–20 (damageCard), adds 0–1 cooldown and a stacking stun (1 turn) to each; the main target gets +stat cooldown.`,
     `L1: also brittle (s2, 2 turns) on each.`,
   ],
   lancer: [
@@ -233,7 +233,7 @@ const M = {
     `**Unique, Exhaust**, 1 use. No target: heals every other card of yours to full and you for 40 (capped at max health). Doesn't arm targeted healing.`,
   ],
   cleaver: [
-    'Default attack; deals extra damage equal to the target\'s bleeding scale. Then applies bleeding (s = stat, 1 turn).',
+    'Default attack; deals extra damage equal to 2× the target\'s bleeding scale. Then applies stacking bleeding (s = stat, 10; 2 turns).',
   ],
   deadstep: [
     `Moves your Cheese Dino (sentinel) back stat[0] slots. For each slot it actually moved, hits the first enemy card for full atk + bleeding (s = stat[1]), or the enemy player (mitigated) if their grid is empty.`,
@@ -265,20 +265,20 @@ const M = {
     'L1: +10% more per Wrath on your grid.',
   ],
   factory: [
-    'Spawns a Robot on your grid each use (uses ammo/cooldown). In the Industrial custom mode, drawing gives Factories.',
+    'Spawns a Robot on your grid each use, unless you already have 3 (uses ammo/cooldown). In the Industrial custom mode, drawing gives Factories.',
   ],
   managenerator: [
     'Each use: +stat mana (uses ammo/cooldown).',
   ],
   energycapsule: [
-    'Each use: your first (or selected) Attack card resets its cooldown, gains +1 ammo, and permanently (this battle) −1 cooldown (min 1).',
+    'Each use: your first (or selected) Attack card resets its cooldown, gains +1 ammo, and permanently (this battle) −1 cooldown (min 1) — the −1 only once per card.',
     'Passive: Charger deals ×(1 + stat) per capsule on your grid.',
   ],
   dysonsphere: [
-    'Each use: spawns a Solar Prism and gives the first enemy card fear (1 turn) and +1 cooldown, if it isn\'t already afraid.',
+    'Each use: spawns a Solar Prism (unless you already have 3) and gives the first enemy card fear (1 turn) and +1 cooldown, if it isn\'t already afraid.',
   ],
   bus: [
-    `Moves your first card (or the selected one) to the back of the grid and gives it +20 hp (uses ammo/cooldown). Useful to rotate a damaged slot-1 card out.`,
+    `**Evacuate**: your selected card (or your first) leaves the board and goes on top of your draw pile, so it's your next draw, at full health (uses ammo/cooldown; Exhaust).`,
   ],
   clonebox: [
     `Clones the selected card onto your grid (a full copy, including current stats). With no selection: clones your first other card, with a 10% chance of an **Oblivion** instead. Sentinels can't be cloned.`,
@@ -314,17 +314,17 @@ const M = {
     `Consumed. Summons cultist_spawns (3) Cultists and costs you health_sacrifice (18) health — no safety, it can kill you.`,
   ],
   hotpotato: [
-    `Use it to pass it to the enemy's grid (not allowed if their grid is full). Timer 3, counting down each turn on whichever grid holds it; at 0 that player loses stat (50) health, the potato is removed, and 3 random cards on that grid are destroyed (20 player damage per missing card). Can't be discarded.`,
+    `Use it to pass it to the enemy's grid (not allowed if their grid is full). Timer 3, counting down each turn on whichever grid holds it; at 0 that player loses stat (50) health, the potato is removed, and 1 random card on that grid are destroyed (20 player damage per missing card). Can't be discarded.`,
   ],
   fishingrod: [
     `Steals the first enemy card (or the selected one) onto your grid, then goes on cooldown. Sentinels can't be stolen.`,
   ],
   enrage: ['You gain the **strength** player effect: your hits deal +stat% damage for 1 turn.'],
   defensivestance: ['You gain **defense** for 2 turns: the first hit on you/your cards is blocked fully, later hits are reduced by stat%.'],
-  shield: ['You gain **block** = stat[0] + stat[1] (default 65) for 3 turns, losing stat[1] per turn. Block absorbs damage to your cards and to you.'],
+  shield: ['You gain **block** = stat[0] (60) for 3 turns, losing stat[1] (15) per turn. Block absorbs damage to your cards and to you.'],
   deafeningscream: [
-    `Consumed. Hits the first 2 enemy cards (or selected) for atk (60); each one's neighbours (left, right, above, below) get stacking fear (s = stat[0]).`,
-    `Cheese Dino synergy: your Cheese Dino gets bleeding (s = stat[1]) as the cost, and every cheesedino card on your grid gets ×2 atk (battle; repeat Screams add, they don't multiply) and cooldown reset; cheesedino cards in your battle deck get ×2 atk too.`,
+    `**Repeatable** (stays on the board). Hits the first 2 enemy cards (or selected) for atk (60); each one's neighbours (left, right, above, below) get stacking fear (s = stat[0]).`,
+    `Cheese Dino synergy: your cheesedino cards **on the board** get ×2 atk for the battle on the first Scream, +25% more with each later one (×2.25, ×2.5…), and a cooldown reset; your Cheese Dino bleeds stat[1] (20), +10 per later Scream (30, 40…).`,
   ],
   tetrafluoresce: [
     `No code. Not obtainable until it's built.`,
@@ -360,8 +360,7 @@ const M = {
 
   // ---------------- Spawn ----------------
   comet: [
-    'Spawned onto the *enemy* grid by Celestial Striker. When its timer hits 0: that player takes the comet\'s atk, it\'s removed, and 3 random cards on that grid are destroyed (20 player damage per missing card).',
-    'Fixed in overhaul: the 3-card blast never destroyed anything before.',
+    'Spawned onto the *enemy* grid by Celestial Striker. When its timer hits 0: that player takes the comet\'s atk, and the 2 cards next to it take 40 (\`balanceRules.cometSplash\`), through damageCard.',
   ],
   wrath: [
     'Default attack. Spawned when a spearman dies with a L1+ Bloodstained Spear. Each wrath on your grid boosts L3 Spearman (+10 strength each) and L1 Attack Potion (+10% each).',
@@ -374,7 +373,7 @@ const M = {
   sentinel_cheesedino: [
     `**Only the Cheese Dino character has him** (unlockable character, unlock \`d2\` saved in localStorage; not obtainable, not in loot or rewards). Starts every battle on your board and is out of the draw pool while there.`,
     `Gains 1 charge whenever you use a **cheesedino** card (Cleaver, Deadstep, himself), **capped at 8** (it can't be banked); the deck card holds the charge between battles. Ability costs 8 charge and 4 mana.`,
-    `**Hunter's Mark**: marks the selected enemy card (or the first): after 1 turn it and its neighbours are destroyed and the enemy loses 100 health.`,
+    `**Hunter's Mark**: marks the selected enemy card (or the first): after 1 turn it and its neighbours are destroyed and the enemy loses 40 health (\`balanceRules.huntersMarkPlayerDamage\`).`,
     `**80 hp.** When he dies he isn't lost: −2 charge, and after 4 of your turns he's shuffled back into your draw pile (no Diamond Foil loss).`,
     `Moved backwards by Deadstep; buffed by Deafening Scream.`,
   ],

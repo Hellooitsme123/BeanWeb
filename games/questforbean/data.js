@@ -2348,7 +2348,7 @@ var cards = {
                 name: "Bleeding Spike",
                 stats: [["atk",5],["hp",8],["stat",1]],
                 cost: 200,
-                desc: "Applies Bleed I, causing enemies to lose 5% of their hp every second.",
+                desc: "Applies Bleeding 10 for 2 turns.",
             },
             3: {
                 name: "Collective Thought",
@@ -2382,11 +2382,11 @@ var cards = {
                 name: "Dazzle Ray",
                 stats: [["atk",10],["hp",15]],
                 cost: 100,
-                desc: "Dazes 3 cards, harnessing their mana when the cards are used.",
+                desc: "1/4 chance to daze 3 cards, harnessing their mana when the cards are used.",
             },
             2: {
                 name: "Mana Mage",
-                stats: [["manause",-0.5],["stat",1]],
+                stats: [["manause",-0.25],["stat",1]], // 3.5b: 1.25 mana (1 was 50 dmg/mana)
                 cost: 200,
                 desc: "Decreased mana usage, stronger mana harness.",
             },
@@ -2422,7 +2422,7 @@ var cards = {
                 name: "Triple Shot",
                 stats: [["atk",5],["hp",5],["stat",2]],
                 cost: 150,
-                desc: "Adds 25% chance of triple shooting."
+                desc: "25% chance of two extra shots at 50% damage."
             },
             2: {
                 name: "MarcoTurret-500",
@@ -2577,7 +2577,7 @@ var cards = {
         ammo: 1,
         maxammo: 1,
         manause: 2,
-        cool: 4,
+        cool: 3,
         coolleft: 2,
         desc:"A robust and tanky fellow with slow but strong attacks.",
         funnyname: "JUGGERNAUTIOUS",
@@ -2735,7 +2735,7 @@ var cards = {
         ammo: 1,
         maxammo: 1,
         manause: 2,
-        stat: 5,
+        stat: 10,
         statincrease: 3,
         cool: 1,
         coolleft: 1,
@@ -2888,7 +2888,7 @@ var cards = {
         statdesc: "Multiplier damage given to chargrs.",
         coolleft: 0,
         cool: 2,
-        desc:"A capsule that holds enough energy to immediately activate any card.",
+        desc:"A capsule that holds enough energy to immediately activate any card. Lowers a card's cooldown by 1 once per battle.",
         funnyname: "ENERGY CAPSULIBANULI",
         type: "Support",
         img: "energycapsule.png",
@@ -2933,8 +2933,8 @@ var cards = {
         name: "etherealguardian",
         shield: 1, // Phase 4.11 defensive keyword
         formal: "Ethereal Guardian",
-        atk: 50,
-        hp: 40,
+        atk: 30,
+        hp: 50,
         ammo: 1,
         maxammo: 1,
         manause: 1,
@@ -2973,7 +2973,7 @@ var cards = {
                 name: "Double Trouble",
                 stats: [["atk",15],["hp",10]],
                 cost: 150,
-                desc: "Confuses two enemy cards instead of one.",
+                desc: "Confuses two enemy cards instead of one (1 turn each).",
             }
         },
         subtypes: ["trick"],
@@ -3013,7 +3013,7 @@ var cards = {
         hp: 60,
         ammo: 1,
         maxammo: 1,
-        manause: 5,
+        manause: 4,
         stat: 5,
         statdesc: "Amount of damage gained per cultist.",
         cool: 2,
@@ -3034,7 +3034,7 @@ var cards = {
         manause: 2,
         cool: 1,
         coolleft: 1,
-        desc:"A lethal reaper, sentencing cards to an inevitable death.",
+        desc:"A lethal reaper, sentencing cards to an inevitable death. One death mark at a time.",
         funnyname: "REAPERITIATE",
         type: "Attack",
         img: "reaper.png",
@@ -3079,8 +3079,8 @@ var cards = {
         formal: "Ninja",
         atk: 20,
         hp: 40,
-        ammo: 4,
-        maxammo: 4,
+        ammo: 3,
+        maxammo: 3,
         manause: 1,
         cool: 1,
         coolleft: 1,
@@ -3101,6 +3101,7 @@ var cards = {
     oblivion: {
         name: "oblivion",
         formal: "The Oblivion",
+        unique: true, // 3.5b: one per deck
         atk: 200,
         hp: 70,
         ammo: 1,
@@ -3125,6 +3126,7 @@ var cards = {
         coolleft: 0,
         cool: 3,
         desc:'"WE RIDE THE BUS, WE RIDE THE BUS, WE RIDE THE BUS!"',
+        advdesc: "Evacuate: send your selected card (or your first) back to the top of your draw pile; it comes back at full health. Exhaust.",
         funnyname: '"WE RIDE THE BUS, WE RIDE THE BUS, WE RIDE THE BUS!"',
         type: "Support",
         img: "bus.png",
@@ -3202,7 +3204,7 @@ var cards = {
         manause: 2,
         cool: 1,
         coolleft: 1,
-        desc:"A traveler that goes from hill to hill, searching for someone to plunder.",
+        desc:"A traveler that goes from hill to hill, searching for someone to plunder. Steals 2 mana per hit.",
         funnyname: "BANDITODOBI",
         type: "Attack",
         img: "bandit.png",
@@ -3211,7 +3213,7 @@ var cards = {
                 name: "Highway Robbery",
                 stats: [["atk",15],["hp",10],["stat",1]],
                 cost: 150,
-                desc: "Steal extra mana.",
+                desc: "Steal 1 more mana.",
             }
         },
         subtypes: ["trick"],
@@ -3268,7 +3270,7 @@ var cards = {
         manause: 2.5,
         cool: 2,
         coolleft: 2,
-        desc:"ZAP! ZAP!! Deal damage to every enemy card, not just the first one.",
+        desc:"ZAP! ZAP!! Deal damage to every enemy card, not just the first one. Shocks the target and its neighbours.",
         funnyname: "TESLA COILONOSCOPY",
         type: "Attack",
         img: "teslacoil.png",
@@ -3304,7 +3306,7 @@ var cards = {
                 name: "Super Cannon",
                 stats: [["atk",5],["hp",5]],
                 cost: 150,
-                desc: "Stuns 3 enemies every 2 hits.",
+                desc: "1/2 chance of a Super Cannon: 3 splash hits at 70% damage.",
             }
         },
         subtypes: ["basic","bomb"],
@@ -3340,8 +3342,8 @@ var cards = {
         formal: "Celestial Striker",
         hp: 35,
         atk: 20,
-        ammo: 4,
-        maxammo: 4,
+        ammo: 1,
+        maxammo: 1,
         stat: 10,
         cool: 3,
         coolleft: 0,
@@ -3362,7 +3364,7 @@ var cards = {
         hp: 30,
         timer: 2,
         atk: 50,
-        desc:"Goes boom.",
+        desc:"Goes boom. Hits the player and deals 40 to the 2 cards next to it.",
         discardable: false,
         funnyname: "COMETOMETRY",
         type: "Spawn",
@@ -3382,7 +3384,7 @@ var cards = {
         stat:50,
         statdesc: "Damage dealt upon explosion",
         desc:"Make sure it's not in your inventory!",
-        advdesc: "Explodes, dealing .bold{[${stat}]} damage to the player with it in their inventory after .bold{[${timer}]} turnovers.",
+        advdesc: "Explodes, dealing .bold{[${stat}]} damage to the player with it in their inventory after .bold{[${timer}]} turnovers, and destroying 1 random card there.",
         funnyname: "HOT POTATOLOGY",
         type: "Action",
         //obtainable: false,
@@ -3612,7 +3614,7 @@ var cards = {
         atk: 0,
         ammo: 1,
         maxammo: 1,
-        poison: 5,
+        poison: 10,
         //stat: 1,
         statdesc: "Multiplier of damage dealt back",
         cool: 2,
@@ -3623,7 +3625,7 @@ var cards = {
         type: "Attack",
         img: "rottenglob.png",
         sound: "splat.mp3",
-        advdesc: "When the attacking card is poisoned, this card heals. Attacks shoot splats of poisonous goo, dealing no damage.",
+        advdesc: "Hits from poisoned cards heal it instead of hurting it. Attacks shoot splats of poisonous goo (poison 10) at 2-4 random enemies, dealing no damage.",
         upgrades: {
             1: {
                 name: "Decrepit Rot",
@@ -3701,7 +3703,7 @@ var cards = {
         type: "Attack",
         img: "stopsign.png",
         sound: "bash.mp3",
-        advdesc: "Stuns all cards in the player's inventory, applies .bold{[${stat}]} cooldown to the last card.",
+        advdesc: "Hits and stuns (1 turn) all cards in the player's inventory, applies .bold{[${stat}]} cooldown to the target.",
         upgrades: {
             1: {
                 name: "Earth Rupture",
@@ -3716,12 +3718,12 @@ var cards = {
         name: "enrage",
         formal: "Enrage",
         hp: 15,
-        manause:2,
+        manause:1, // 3.5b (was 2)
         ammo: 1,
         maxammo: 1,
         coolleft: 0,
         cool: 0,
-        stat: 30,
+        stat: 50,
         statdesc: "% damage increase.",
         desc:".bold{[${stat}]}% damage increase to all attacks this turn",
         funnyname: "ENRAGNIFOR",
@@ -3740,7 +3742,7 @@ var cards = {
         maxammo: 1,
         coolleft: 0,
         cool: 1,
-        stat: 10,
+        stat: 25,
         statdesc: "% damage reduction.",
         desc:"Nullify the first attack next turn. Take .bold{[${stat}%]} less damage for 1 turn.",
         funnyname: "DEFENSIVISTON STANCION",
@@ -3765,9 +3767,9 @@ var cards = {
         maxammo: 1,
         coolleft: 0,
         cool: 0,
-        stat: [50,15],
-        statdesc: "Amount of block gained, block lost per turn.",
-        desc:"Block 50 damage.",
+        stat: [60,15],
+        statdesc: "Block gained, block lost per turn.",
+        desc:"Block 60 damage (15 less each turn).",
         funnyname: "SHI ELD",
         type: "Action",
         upgrades: {
@@ -3775,7 +3777,7 @@ var cards = {
                 name: "Reinforce",
                 stats: [["hp",30],["stat",[40,-5]]],
                 cost: 150,
-                desc: "Turns into an iron shield, gaining 40 more block and losing 5 less block a turn.",
+                desc: "Turns into an iron shield: 40 more block, losing 5 less a turn.",
             }
         },
         img: "shield.png",
@@ -3810,7 +3812,7 @@ var cards = {
         ability: {
             name: "huntersmark",
             formal: "Hunter's Mark",
-            desc: "Mark a card in the opponent's inventory. After 1 turn, adjacent cards and the card will be destroyed.",
+            desc: "Mark a card in the opponent's inventory. After 1 turn, it and its neighbours are destroyed and the enemy loses 40 health.",
             chargeuse: 8, // charge needed
         },
         charge: 0, // charge have currently
@@ -4001,7 +4003,7 @@ var cards = {
         atk: 35,
         ammo: 1,
         maxammo: 1,
-        stat: 5,
+        stat: 10,
         statdesc: "Bleeding inflicted",
         cool: 1,
         coolleft: 1,
@@ -4011,7 +4013,7 @@ var cards = {
         type: "Attack",
         img: "cleaver.png",
         sound: "sword.mp3",
-        advdesc: "Applies bleeding 5 and deals 5 extra damage per stack of bleeding.",
+        advdesc: "Applies Bleeding .bold{[${stat}]} for 2 turns and deals 2 extra damage per point of bleeding on the target.",
         subtypes: ["cheesedino"],
     },
     beartrap: {
@@ -4049,7 +4051,7 @@ var cards = {
         stat: [3,20],
         statdesc: "Fear applied & bleeding applied.",
         desc:"A roar so loud even the bravest of folks would fear.",
-        advdesc: "Deal 60 damage to two selected cards, apply Fear 3 to all cards adjacent. Apply Bleeding 20 to Cheese Dino Card and double all Cheese Dino-related cards' damage for the rest of the battle.",
+        advdesc: "Deal 60 damage to two selected cards, apply Fear 3 to all cards adjacent. Your Cheese Dino cards on the board deal ×2 damage for the battle, +25% more with each later Scream; Cheese Dino bleeds 20 (+10 per later Scream). Repeatable.",
         type: "Action",
         img: "deafeningscream.png",
         subtypes: ["cheesedino"],
@@ -4534,6 +4536,12 @@ var relicLootTable = {
 // cards only in other pools use that pool's weight). Cards not listed count as rare. Tune freely.
 var CARD_PRICES = {1: 50, 2: 75, 3: 150, 4: 225, 5: 300};
 var RELIC_PRICES = {1: 75, 2: 100, 3: 150, 4: 225, 5: 350}; // relics use their own rarity field
+// 3.5b balance rules that aren't a single card's stat (BALANCE.md). One place to find and tune them.
+var balanceRules = {
+    summonCaps: {soul: 4, solarprism: 3, robot: 3}, // most of each on one grid (Soul Keeper/Spirit Staff, Dyson Sphere, Factory stop spawning)
+    cometSplash: 40,                                // Comet explosion: damage to the 2 cards next to it (plus its atk to the player)
+    huntersMarkPlayerDamage: 40,                    // Cheese Dino's Hunter's Mark: player damage when it goes off (was 100)
+};
 // Phase 5: devil-deal pools. Each deal costs DEAL_MAX_HEALTH_COST max health (no guardrails: hit 0 and you die).
 // The Red Star Shrine uses "redstar"; a bigger devil-room pool can be added later.
 var DEAL_MAX_HEALTH_COST = 50;

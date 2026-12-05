@@ -123,7 +123,12 @@ Goal: cards never lose track of their base stats; healing is capped at max HP; b
 - Still open: Radiant Fists L1 (no code).
 
 **3.5b — after Phase 4** (per-card number tuning):
-- [ ] The ⚠️/🔻/🔧 number changes in BALANCE.md. Wait until Phase 4 is done, because exposure, intents, placement and overflow change how strong many cards are (Ninja, Bus, Weakener, Radiant Fists, Sniper, Juggernaut). Re-check each change against how the card plays *after* Phase 4.
+- [x] The ⚠️/🔻/🔧 number changes in BALANCE.md. Wait until Phase 4 is done, because exposure, intents, placement and overflow change how strong many cards are (Ninja, Bus, Weakener, Radiant Fists, Sniper, Juggernaut). Re-check each change against how the card plays *after* Phase 4.
+  - *Done (2026-12-05, after Phase 5):* Spearman L2 bleed 10; Wizard L1 daze 1/4, L2 mana −0.25 (1.25); Turret Triple Shot extra hits 50%; Juggernaut cooldown 3; Weakener stat 10; Ethereal Guardian 30 atk / 50 hp; Jester confuse 1 turn; Cultist Swarm 4 mana; Reaper one active death mark; Ninja camouflage 1 turn, ammo 3; Oblivion Unique; Bandit steals `stat` mana; Tesla shock only target + neighbours; Cannoneer splash never stuns; Celestial Striker ammo 1; Rotten Glob poison 10; Stop Sign stun 1 turn; Cleaver bleed 10 / 2 turns, bonus 2× bleed (its bleed call never stacked: fixed); Solar Prism / Robot max 3, Soul max 4 (`summonCapped`); Energy Capsule −1 cooldown once per card; Bus **Evacuate** (`evacuate`); Hot Potato destroys 1 card; Enrage +50% / 1 mana; Defensive Stance 25%; Wooden Shield 60 block −15/turn; Deafening Scream repeatable, ×2 then +25%/use, Dino bleed +10/use, grid only; Comet = atk to player + 40 to its 2 neighbours; Hunter's Mark player damage 40. In-game descriptions updated.
+  - Non-card-stat numbers live in data.js **`balanceRules`** (summon caps, Comet splash, Hunter's Mark damage) — one findable object (user).
+  - **Dropped by the user:** Turret ramp cap +30, Dark Ritual "can't use below 50 health".
+  - **Not applied, needs the user:** Juggernaut "Guard: −30% damage in slot 1" — Phase 4 already made it the protector with Armor 8 (+ Taunt exists now); both together seemed too much.
+  - Already true: Rotten Glob's poisoned-attacker heal nets +1× damage (doc text fixed). Optional "consider" items (Soul Keeper heal cut, Bloodstained Spear L1, Mana Bank text) left as is.
 
 ## Phase 4 — Gameplay changes (design)
 

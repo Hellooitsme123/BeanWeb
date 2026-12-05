@@ -2,6 +2,8 @@
 
 Based on CARDS.md (the version that reads what the code actually does). Covers all 76 cards.
 
+**Status (2026-12-05):** 3.5a and 3.5b are applied (see MASTER_PLAN.md Phase 3.5). Dropped by the user: Turret ramp cap, Dark Ritual minimum health. Juggernaut Guard waits for a decision (Armor 8 from Phase 4 covers the protector role). Shared limits are in data.js `balanceRules`.
+
 **Verdicts:** ✅ keep · 🔧 small tweak · ⚠️ too strong · 🔻 too weak · 🐛 bug fix needed · 🚧 unfinished (no code)
 
 **Benchmark:** Spearman (35 dmg for 1 mana, 30 hp) is the baseline. A plain attack should deal about **30–35 damage per mana**. Every extra effect (stun, AoE, scaling) should cost damage, mana or cooldown. Remember every card also costs **3 mana to draw**.
@@ -50,7 +52,7 @@ After changing numbers, update each card's in-game description so it matches the
 - **L3 🐛** has no code. Implement it: **+1 extra target per Soul on the grid, max +2**, at 50% atk each.
 
 ### Turret — 🔧
-- Ramping (+6 atk per shot) is good, but it has no ceiling in a long battle. **Cap the ramp at +30.**
+- Ramping (+6 atk per shot) is good, but it has no ceiling in a long battle. ~~Cap the ramp at +30.~~ *(dropped by the user: no cap)*
 - **L1 Triple Shot:** the two extra hits deal full (ramped) damage. Make them **50% atk**.
 - **L2 🐛:** "+2 ammo per turn" has no code. Implement it, or rewrite it to "+1 extra ammo regen." Price 500 → **300**.
 
@@ -89,8 +91,7 @@ After changing numbers, update each card's in-game description so it matches the
 - L1 Solar Beam: implemented in 3.5a (50 to the player for 1.5 extra mana).
 
 ### Weakener — 🔻🔧
-- The sap is permanent and stacks (good), but −10 attack doesn't matter against 35–70 atk enemies.
-- `stat` 5 → **10** (−20 atk per use). Cap its own attack gain at **+40**.
+- `stat` 5 → **10** (−20 atk per use).
 - Its fallback 30 direct damage to the player goes through mitigation (G5). L1 price 320 → **200**.
 
 ### Robot — 🔧 (decided)
@@ -100,7 +101,7 @@ After changing numbers, update each card's in-game description so it matches the
 
 ### Ethereal Guardian — ⚠️
 - 50 atk for 1 mana is the best attack in the game, *and* it gives guarded when drawn. Make it a protector.
-- atk 50 → **20**, hp 40 → **60**.
+- atk 50 → **30**, hp 40 → **50**.
 - **L1 🐛** has no ability. Implement it: **also guards the 2nd card**, or "guarded lasts until triggered."
 
 ### Jester — 🔧
@@ -260,7 +261,7 @@ After changing numbers, update each card's in-game description so it matches the
 - +16 mana for you, +6 for the enemy, −30 health each, for 4 mana: a good trade-off. Keep. It fits the Red Star theme.
 
 ### Dark Ritual — 🔧 (decided)
-- **Can't be used below 50 health.**
+- ~~**Can't be used below 50 health.**~~ *(dropped by the user)*
 
 ### Hot Potato — ⚠️🐛
 - **🐛:** it ignores its `stat`. Read it.

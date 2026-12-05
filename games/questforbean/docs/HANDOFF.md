@@ -15,7 +15,7 @@ Read this, then `MASTER_PLAN.md` (current phase section, fresh) and `BALANCE.md`
 
 ## Next goals (in order)
 1. **Phase 5**, one item per commit, in plan order. Done: relics are unique; shop limits (5 cards/3 relics, 1 reroll for 50, removal 75 +25); prices by rarity (+ battle coins ×0.75); money sinks (paid upgrades deferred to the behavior-upgrades item); flat-stat relic reworks (Coin Sack up to 50); dynamic shop slots (`slots`); Red Star Shrine (deals take only max health); boss relic choice. Rest stop skipped by the user. Shop upgrade/removal via clicking a backpack card (upgrade = card's price + 30). Upgrade-path engine built (format in MASTER_PLAN under the upgrades item; no card forks yet). R-14 relic registry for the touched relics. **Phase 5 is done** (rest stop skipped). Next: ask the user — Phase 6, Phase 3.5b number tuning, or a hand playtest of Phases 4–5.
-2. Step 15 was skipped by the user. Phase 3.5b (number tuning) is still pending; the user went straight to Phase 5.
+2. Step 15 was skipped by the user. Phase 3.5b is done (after Phase 5); Juggernaut Guard awaits a decision. Keep shared balance limits in data.js `balanceRules`, not loose constants.
 3. Open: the user picks enemy decks for the 9 new step-14 cards; the Cheese Dino unlock event; boss ultimates (Lord K); Rusty Watch's secret needs a new idea; Radiant Fists L1 has no code.
 4. User edits not to stage: `data.js` Jester and Mortar sound lines, `sounds/`, `index.html` (stage only your own hunks), `.mcp.json`, `.vscode/mcp.json`.
 
@@ -35,6 +35,7 @@ Read this, then `MASTER_PLAN.md` (current phase section, fresh) and `BALANCE.md`
 - Relics (Phase 5): `relicPick` (skips owned/shown), `addRelic` refunds half price for an owned relic (no stacking).
 - Shops (Phase 5): slots built per event by `buildShopSlots(kind, n)` from the special's `slots` (default 5 cards / 3 relics); `onShopSlotClick`; `fillShopCardSlot`, `fillShopRelicSlot`, `shopOffers`, `buyShopCard`/`buyShopRelic`, `rerollShop`, `openRemovalPanel`/`removeFromDeckForCoins`; constants `SHOP_*`, `REMOVAL_*`, `INSATIABLE_REROLLS`.
 - Prices (Phase 5): data.js `cardRarity`, `CARD_PRICES`, `RELIC_PRICES`, `RARITY_NAMES`; script `cardPrice`, `relicPrice`, `varyPrice`, `BATTLE_COIN_MULT`.
+- 3.5b: data.js `balanceRules` (summonCaps, cometSplash, huntersMarkPlayerDamage); `summonCapped`, `evacuate`.
 - Relic registry (R-14): `relicHooks` + `runRelicHooks(event, …)` (onBattleStart, onWin, onDiscard, onCardDeath, onAttack, onOverheal, onUpdate). When editing any other relic, move it in. `capPlayerHealth` feeds `onOverheal`.
 - Deals (Phase 5): data.js `dealPools`, `DEAL_MAX_HEALTH_COST`; script `takeDeal`, special `redstarshrine`.
 - Upgrade paths (Phase 5): `upgradeKeys`, `upgradesTaken`, `isAvailable`, `availableUpgrades`, `hasUpgrade`, `takeUpgrade`, `levelUpDefault` (?level), `takeUpgradeList` (?upgrades), `offerUpgrade` (+ `payStrict`/`payShop`), `isLockedOut`.
@@ -46,6 +47,7 @@ Read this, then `MASTER_PLAN.md` (current phase section, fresh) and `BALANCE.md`
 
 ## Testing
 - `healtest.mjs` (scratchpad, 12 checks: arm, target card/player, Esc/re-click/enemy-click cancel, cooldown, turn end) drives the heal flow the same way. Use Heal Bubble, not Heal Orb (single use); place cards with `drawCard("p1",true,name,["Test"])`.
+- `balancetest.mjs` (scratchpad, 17 checks for the 3.5b changes).
 - `pathtest.mjs` (scratchpad, 6 checks incl. a test fork card `zfork`), `levelcompat.mjs` (every ?level= in data matches the old lib.levelUp).
 - `bosstest.mjs` (scratchpad, 4 checks: choice + signature, owned signature replaced, Janjo rerolls, all 10 bosses).
 - `shrinetest.mjs` (scratchpad, 4 checks: offers/cost/take-all, owned not offered, death, routing).
