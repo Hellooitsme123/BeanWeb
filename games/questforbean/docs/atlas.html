@@ -1,0 +1,1395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quest for Bean atlas</title>
+<!-- Reads the game's own data.js, so it always shows the current data. Open this file directly in a browser. -->
+<style>
+@font-face { font-family: "SuperBubbly"; src: url("../../../fonts/SuperBubbly.ttf"); }
+:root {
+    --paper: #e8edef;
+    --paper-2: #dde4e7;
+    --ink: #1f2c34;
+    --ink-soft: #5b6b74;
+    --rule: #b9c5cb;
+    --fight: #b8322a;
+    --shop: #c48d0e;
+    --event: #6a4bc4;
+    --story: #ffffff;
+    --missing: #e0115f;
+    --part-1: #2b7f86;
+    --part-2: #cf7027;
+    --part-3: #56709a;
+    --side: #8a98a0;
+    --body: "Avenir Next", "Segoe UI", "Helvetica Neue", sans-serif;
+    --display: "SuperBubbly", "Avenir Next", sans-serif;
+}
+* { box-sizing: border-box; }
+body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: 15px/1.5 var(--body);
+}
+header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 28px;
+    padding: 18px 28px 14px;
+    border-bottom: 2px solid var(--ink);
+    position: sticky;
+    top: 0;
+    background: var(--paper);
+    z-index: 5;
+}
+h1 {
+    font: 400 30px/1 var(--display);
+    margin: 0;
+    letter-spacing: .5px;
+}
+nav { display: flex; gap: 4px; }
+nav button {
+    font: 600 14px var(--body);
+    color: var(--ink);
+    background: none;
+    border: 2px solid transparent;
+    border-radius: 999px;
+    padding: 5px 14px;
+    cursor: pointer;
+}
+nav button[aria-selected="true"] { border-color: var(--ink); background: var(--story); }
+nav button:hover { border-color: var(--rule); }
+#search {
+    font: 14px var(--body);
+    padding: 6px 12px;
+    border: 2px solid var(--rule);
+    border-radius: 999px;
+    background: var(--story);
+    width: 220px;
+    color: var(--ink);
+}
+.legend { display: flex; gap: 16px; margin-left: auto; font-size: 13px; color: var(--ink-soft); flex-wrap: wrap; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend .station { position: static; transform: none; }
+:focus-visible { outline: 3px solid var(--event); outline-offset: 2px; }
+main { padding: 8px 28px 80px; }
+.hidden { display: none !important; }
+
+/* ---------- map ---------- */
+.part { margin-top: 28px; }
+.part > h2 {
+    font: 400 24px/1 var(--display);
+    margin: 0 0 4px;
+    color: var(--part-color);
+}
+.part > p { margin: 0 0 8px; color: var(--ink-soft); font-size: 13px; }
+.stage {
+    display: grid;
+    grid-template-columns: 190px 1fr;
+    gap: 16px;
+    padding: 14px 0 10px;
+    border-top: 1px solid var(--rule);
+}
+.stage.side { margin-left: 40px; grid-template-columns: 150px 1fr; }
+.stage-name h3 { font: 700 16px/1.2 var(--body); margin: 0; }
+.stage-name .step {
+    display: inline-block;
+    min-width: 24px;
+    height: 24px;
+    padding: 0 6px;
+    border-radius: 12px;
+    background: var(--part-color);
+    color: white;
+    font: 700 13px/24px var(--body);
+    text-align: center;
+    margin-bottom: 6px;
+}
+.stage.side .step { background: var(--side); }
+.stage-name .note { font-size: 12px; color: var(--ink-soft); margin-top: 4px; }
+.stage-name .note a { color: inherit; }
+.line {
+    display: flex;
+    align-items: flex-start;
+    overflow-x: auto;
+    padding: 6px 4px 12px;
+    scrollbar-width: thin;
+}
+.node {
+    position: relative;
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 96px;
+}
+/* the track: a thick segment through every node's station row */
+.node::before {
+    content: "";
+    position: absolute;
+    top: 14px;
+    left: 0;
+    right: 0;
+    height: 6px;
+    background: var(--part-color);
+}
+.stage.side .node::before { background: var(--side); }
+.node:first-child::before { left: 50%; }
+.node:last-child::before { right: 50%; }
+.stop {
+    all: unset;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 96px;
+    cursor: pointer;
+    text-align: center;
+}
+.stop .label {
+    margin-top: 8px;
+    font-size: 12px;
+    line-height: 1.25;
+    padding: 0 4px;
+    overflow-wrap: anywhere;
+}
+.stop:hover .label, .stop.pinned .label { text-decoration: underline; text-decoration-thickness: 2px; }
+.stop .sub { display: block; font-size: 11px; color: var(--ink-soft); }
+.station {
+    position: relative;
+    z-index: 1;
+    width: 34px;
+    height: 34px;
+    display: grid;
+    place-items: center;
+    border: 3px solid var(--ink);
+    background: var(--story);
+    border-radius: 50%;
+}
+.station.fight { background: var(--fight); border-radius: 4px; transform: rotate(45deg) scale(.82); }
+.station.shop { background: var(--shop); border-radius: 6px; }
+.station.event { background: var(--event); }
+.station.missing { background: repeating-linear-gradient(45deg, var(--missing) 0 4px, white 4px 8px); }
+.station.none { border-style: dashed; background: var(--paper); }
+.legend .station { width: 16px; height: 16px; border-width: 2px; }
+.jump {
+    margin-top: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--part-color);
+    border: 1.5px solid currentColor;
+    border-radius: 999px;
+    padding: 0 7px;
+    text-decoration: none;
+    white-space: nowrap;
+    max-width: 92px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+/* a slot: the options fork off the line, one under another */
+.node.slot { width: auto; min-width: 120px; }
+.fork {
+    position: relative;
+    z-index: 1;
+    border: 2px dashed var(--ink-soft);
+    border-radius: 14px;
+    background: var(--paper);
+    padding: 6px 8px 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 2px;
+}
+.fork-title { font-size: 11px; font-weight: 700; color: var(--ink-soft); text-align: center; white-space: nowrap; }
+.fork .option { display: flex; align-items: flex-start; }
+.fork .option + .option { border-top: 1px solid var(--rule); padding-top: 6px; }
+.fork .stop { width: 84px; }
+.fork .stop .label { margin-top: 4px; }
+.fork .station { width: 26px; height: 26px; border-width: 2.5px; }
+.chain-arrow { align-self: flex-start; margin-top: 4px; color: var(--ink-soft); font-size: 12px; }
+
+.dim { opacity: .18; }
+.hit .station { box-shadow: 0 0 0 4px var(--paper), 0 0 0 7px var(--ink); }
+
+/* ---------- fights ---------- */
+.fight-stage { display: grid; grid-template-columns: 190px 1fr; gap: 16px; padding: 12px 0; border-top: 1px solid var(--rule); }
+.fight-stage.side { margin-left: 40px; grid-template-columns: 150px 1fr; }
+.fight-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; }
+.enemy {
+    all: unset;
+    cursor: pointer;
+    width: 150px;
+    padding: 8px 10px 10px;
+    border: 2px solid var(--ink);
+    border-radius: 8px;
+    background: var(--story);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.enemy:hover, .enemy.pinned { background: var(--paper-2); }
+.enemy .name { font-weight: 700; font-size: 14px; line-height: 1.2; }
+.enemy .stats { font-size: 12px; color: var(--ink-soft); }
+.hpbar { height: 6px; border-radius: 3px; background: var(--paper-2); overflow: hidden; }
+.hpbar i { display: block; height: 100%; background: var(--fight); }
+.oneof { display: flex; gap: 6px; padding: 6px; border: 2px dashed var(--ink-soft); border-radius: 12px; position: relative; }
+.oneof::before { content: attr(data-title); position: absolute; top: -9px; left: 10px; background: var(--paper); padding: 0 4px; font-size: 11px; font-weight: 700; color: var(--ink-soft); }
+.oneof .enemy { width: 132px; }
+.oneof .or, .oneof .chain-arrow { align-self: center; font-size: 12px; font-weight: 600; color: var(--ink-soft); margin: 0 2px; }
+.loose { margin-top: 30px; }
+.loose h2 { font: 400 22px var(--display); margin: 0 0 4px; }
+.loose p { margin: 0 0 12px; color: var(--ink-soft); font-size: 13px; }
+
+/* ---------- overview card ---------- */
+#card {
+    position: fixed;
+    z-index: 20;
+    width: 320px;
+    max-height: calc(100vh - 24px);
+    overflow-y: auto;
+    background: var(--story);
+    border: 2px solid var(--ink);
+    border-radius: 10px;
+    box-shadow: 6px 6px 0 var(--ink);
+    padding: 14px 16px 16px;
+    font-size: 13px;
+    pointer-events: none;
+}
+#card.pinned { pointer-events: auto; }
+#card h4 { font: 400 22px/1.1 var(--display); margin: 0 0 2px; }
+#card .kind { color: var(--ink-soft); font-size: 12px; margin-bottom: 8px; }
+#card img { width: 100%; border-radius: 6px; margin-bottom: 8px; display: block; }
+#card dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 8px 0; }
+#card dt { color: var(--ink-soft); }
+#card dd { margin: 0; font-weight: 600; }
+#card ul { margin: 4px 0 8px; padding-left: 18px; }
+#card p { margin: 6px 0; }
+#card .hint { color: var(--ink-soft); font-size: 11px; margin-top: 10px; }
+#card .warn { color: var(--missing); font-weight: 700; }
+
+/* ---------- card index ---------- */
+:root { --r1: #8f979e; --r2: #2f9d55; --r3: #2f6fd6; --r4: #8a45d6; --r5: #c98a00; }
+.cards-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 18px;
+    padding: 16px 0 14px;
+    border-bottom: 1px solid var(--rule);
+    font-size: 13px;
+}
+.cards-bar select, .cards-bar button {
+    font: 600 13px var(--body);
+    color: var(--ink);
+    background: var(--story);
+    border: 2px solid var(--rule);
+    border-radius: 999px;
+    padding: 4px 12px;
+}
+.cards-bar button { border-color: var(--ink); cursor: pointer; }
+.cards-bar button:hover { background: var(--paper-2); }
+.cards-bar label { display: inline-flex; align-items: center; gap: 6px; }
+.cards-bar .count { color: var(--ink-soft); }
+.cards-bar .copied { color: var(--part-1); font-weight: 700; }
+.cidx {
+    display: grid;
+    grid-template-columns: 210px 1fr;
+    gap: 16px;
+    padding: 14px 0 16px;
+    border-top: 1px solid var(--rule);
+}
+.cidx:first-of-type { border-top: none; }
+.cidx h3 { font: 700 17px/1.2 var(--body); margin: 0; }
+.cidx .key { font-size: 12px; color: var(--ink-soft); }
+.cidx .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.tag {
+    font-size: 11px;
+    font-weight: 700;
+    border: 1.5px solid currentColor;
+    border-radius: 999px;
+    padding: 0 7px;
+    color: var(--ink-soft);
+}
+.tag.r1 { color: var(--r1); } .tag.r2 { color: var(--r2); } .tag.r3 { color: var(--r3); } .tag.r4 { color: var(--r4); } .tag.r5 { color: var(--r5); }
+.tag.off { color: var(--missing); }
+.cidx .stats { font-size: 13px; font-weight: 600; }
+.cidx .stats span + span::before { content: " · "; color: var(--rule); }
+.cidx .text { margin: 4px 0 0; font-size: 13px; }
+.cidx .mech { margin: 6px 0 0; padding-left: 16px; font-size: 12px; color: var(--ink-soft); }
+.cidx code { font-size: 11.5px; background: var(--paper-2); border-radius: 3px; padding: 0 3px; }
+.upgrades { margin-top: 10px; border: 2px solid var(--ink); border-radius: 8px; overflow: hidden; background: var(--story); }
+.upg { display: grid; grid-template-columns: 170px 1fr; gap: 4px 14px; padding: 8px 12px; font-size: 13px; }
+.upg + .upg { border-top: 1px solid var(--rule); }
+.upg .uname { font-weight: 700; line-height: 1.25; }
+.upg .uname small { display: block; font-weight: 400; color: var(--ink-soft); font-size: 12px; }
+.upg .changes { font-weight: 600; }
+.upg .changes .arrow { color: var(--ink-soft); font-weight: 400; }
+.upg .udesc { color: var(--ink); }
+.noupg { margin-top: 8px; font-size: 12px; color: var(--ink-soft); }
+.cards-empty { padding: 30px 0; color: var(--ink-soft); }
+
+/* ---------- loot tables ---------- */
+.lt-head { padding: 16px 0 10px; }
+.lt-head h2 { font: 400 24px/1 var(--display); margin: 0 0 6px; }
+.lt-head p { margin: 2px 0; font-size: 13px; color: var(--ink-soft); }
+.lt-head p strong { color: var(--ink); }
+.lt-mix { display: flex; height: 14px; border: 2px solid var(--ink); border-radius: 7px; overflow: hidden; margin: 10px 0 4px; max-width: 640px; background: var(--paper-2); }
+.lt-mix i { display: block; height: 100%; }
+.lt-mixkey { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--ink-soft); }
+.lt-mixkey b { font-weight: 700; }
+table.lt { border-collapse: collapse; width: 100%; max-width: 980px; font-size: 13px; margin-top: 8px; }
+table.lt th { text-align: left; font-size: 12px; color: var(--ink-soft); font-weight: 600; padding: 6px 10px; border-bottom: 2px solid var(--ink); }
+table.lt td { padding: 5px 10px; border-bottom: 1px solid var(--rule); vertical-align: middle; }
+table.lt td.num, table.lt th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.lt .nm { font-weight: 700; }
+table.lt .nm small { display: block; font-weight: 400; color: var(--ink-soft); font-size: 11px; }
+table.lt .bar { width: 34%; min-width: 120px; }
+table.lt .bar span { display: block; height: 10px; border-radius: 5px; background: var(--rcol, var(--ink)); min-width: 2px; }
+table.lt tr.out td { color: var(--ink-soft); }
+table.lt tr.out .nm { font-weight: 600; text-decoration: line-through; text-decoration-color: var(--rule); }
+table.lt tr.sep td { border-bottom: 2px solid var(--ink); font-size: 12px; font-weight: 700; color: var(--ink-soft); padding-top: 16px; }
+
+/* ---------- odds on the map, conditions ---------- */
+.odds { font-size: 10px; font-weight: 700; color: var(--event); margin: 6px 0 0 2px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.odds.rare { color: var(--missing); }
+.stop .if { display: block; font-size: 10px; font-weight: 700; color: var(--event); }
+
+/* ---------- what happens at a stop (overview card) ---------- */
+#card { width: 360px; }
+#card h5 { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--ink-soft); margin: 12px 0 4px; }
+#card .ch { border-left: 3px solid var(--event); padding: 1px 0 1px 8px; margin: 6px 0; }
+#card .ch.fail { border-left-color: var(--fight); margin-left: 10px; }
+#card .ch .t { font-weight: 700; }
+#card .ch .d { color: var(--ink-soft); font-size: 12px; }
+.fx { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px; }
+.fx span { font-size: 11px; line-height: 15px; padding: 1px 7px; border-radius: 9px; background: var(--paper-2); }
+.fx .good { background: #d9efdf; } .fx .bad { background: #f6dcda; } .fx .flag { background: #e4def6; } .fx .cond { background: none; border: 1px solid var(--rule); }
+
+/* ---------- events and flags ---------- */
+.ev-pool { margin-top: 26px; }
+.ev-pool h2 { font: 400 22px/1 var(--display); margin: 0 0 4px; }
+.ev-pool > p { margin: 2px 0; font-size: 13px; color: var(--ink-soft); }
+.ev-pool a, .lt-head a { color: inherit; }
+table.lt td .fx { margin: 0; }
+table.lt tr.warnrow td:first-child { color: var(--missing); }
+table.lt a { color: inherit; }
+
+@media (max-width: 700px) {
+    table.lt .bar { display: none; }
+    .cidx, .upg { grid-template-columns: 1fr; }
+    header, main { padding-left: 14px; padding-right: 14px; }
+    .stage, .fight-stage, .stage.side, .fight-stage.side { grid-template-columns: 1fr; margin-left: 0; }
+    .legend { margin-left: 0; }
+    #card { width: calc(100vw - 24px); }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+html { scroll-behavior: smooth; }
+</style>
+</head>
+<body>
+<header>
+    <h1>Quest for Bean atlas</h1>
+    <nav role="tablist">
+        <button role="tab" data-view="map" aria-selected="true">Routes</button>
+        <button role="tab" data-view="fights" aria-selected="false">Fights</button>
+        <button role="tab" data-view="cards" aria-selected="false">Cards</button>
+        <button role="tab" data-view="loot" aria-selected="false">Loot</button>
+        <button role="tab" data-view="events" aria-selected="false">Events</button>
+        <button role="tab" data-view="flags" aria-selected="false">Flags</button>
+    </nav>
+    <input id="search" type="search" placeholder="Find a stop, enemy or card" aria-label="Find a stop, enemy or card">
+    <div class="legend" aria-hidden="true">
+        <span><i class="station fight"></i>Fight</span>
+        <span><i class="station shop"></i>Shop</span>
+        <span><i class="station event"></i>Event</span>
+        <span><i class="station"></i>Story</span>
+        <span><i class="station missing"></i>Missing</span>
+    </div>
+</header>
+<main>
+    <section id="view-map"></section>
+    <section id="view-fights" class="hidden"></section>
+    <section id="view-cards" class="hidden">
+        <div class="cards-bar">
+            <select id="cf-type" aria-label="Card type"><option value="">Every type</option></select>
+            <select id="cf-sort" aria-label="Sort by">
+                <option value="type">Sort by type</option>
+                <option value="rarity">Sort by rarity</option>
+                <option value="name">Sort by name</option>
+            </select>
+            <label><input type="checkbox" id="cf-upg" checked> Only cards with upgrades</label>
+            <label><input type="checkbox" id="cf-off"> Include unobtainable cards</label>
+            <label><input type="checkbox" id="cf-rules" checked> Engine rules in the copy</label>
+            <button type="button" id="cf-copy">Copy list as Markdown</button>
+            <span class="count" id="cf-count"></span>
+        </div>
+        <div id="cards-list"></div>
+    </section>
+    <section id="view-loot" class="hidden">
+        <div class="cards-bar">
+            <select id="lt-table" aria-label="Loot table"></select>
+            <label>Playing as <select id="lt-char" aria-label="Character"></select></label>
+            <span id="lt-relics"></span>
+            <label><input type="checkbox" id="lt-unlocks" checked> Unlocks earned</label>
+            <select id="lt-offer" aria-label="Offer size">
+                <option value="1">Single roll</option>
+                <option value="3" selected>Offer of 3</option>
+                <option value="5">Offer of 5</option>
+            </select>
+            <select id="lt-sort" aria-label="Sort by">
+                <option value="chance">Sort by chance</option>
+                <option value="name">Sort by name</option>
+                <option value="rarity">Sort by rarity</option>
+            </select>
+        </div>
+        <div id="loot-view"></div>
+    </section>
+    <section id="view-events" class="hidden"></section>
+    <section id="view-flags" class="hidden"></section>
+</main>
+<div id="card" class="hidden" role="dialog" aria-live="polite"></div>
+
+<script src="../data.js"></script>
+<script>window.module = {exports: {}};</script>
+<script src="card-mechanics.js"></script>
+<script>const MECH = window.module.exports; delete window.module;</script>
+<script>
+"use strict";
+// ---------- reading the game data ----------
+const PART_VARS = {1: "var(--part-1)", 2: "var(--part-2)", 3: "var(--part-3)"};
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+/** Game text markup (.bold{x}, .text-red{x}, ||) as plain text. */
+const plain = (s) => {
+    let t = String(s ?? "");
+    for (let i = 0; i < 6; i++) t = t.replace(/\.[\w-]+\{([^{}]*)\}/g, "$1");
+    return t.replace(/\s*\|\|\s*/g, " ");
+};
+const stageId = (ref) => "stage-" + ref.replace(/[.:]/g, "-");
+
+function locType(loc) {
+    if (!loc) return "missing";
+    if (loc.loctype) return loc.loctype;
+    if (String(loc.proceedspecial ?? "").startsWith("fight|")) return "fight";
+    const ks = Object.keys(loc.special ?? {});
+    if (ks.some((k) => ["buycard", "buyrelic", "shops", "choosecard", "chooserelic", "cardpacks"].includes(k))) return "shop";
+    return ks.length ? "event" : "story";
+}
+/** Every enemy a stop can fight: its proceedspecial fight, plus event fights in its specials ({enemy} / {startfight}). */
+function fightsAt(loc) {
+    const out = [];
+    const main = enemyOf(loc);
+    if (main) out.push(main);
+    (function walk(o) {
+        if (!o || typeof o != "object") return;
+        for (const k of ["enemy", "startfight"]) if (typeof o[k] == "string" && !out.includes(o[k])) out.push(o[k]);
+        Object.values(o).forEach(walk);
+    })(loc?.special);
+    return out;
+}
+const enemyOf = (loc) => String(loc?.proceedspecial ?? "").startsWith("fight|") ? loc.proceedspecial.split("|")[1] : null;
+
+/** Every "1.stage" a location can send you to (setstage specials, at any depth, e.g. inside choices or addspecial). */
+function stageJumps(loc) {
+    const out = new Set();
+    (function walk(o) {
+        if (!o || typeof o != "object") return;
+        if (Array.isArray(o.setstage)) o.setstage.forEach((s) => typeof s == "string" && out.add(s));
+        Object.values(o).forEach(walk);
+    })(loc?.special);
+    return [...out];
+}
+/** "2.feebole:strangetunnel" -> {part: "2", stage: "feebole", at: "strangetunnel"} */
+function parseRef(ref) {
+    const [ps, at] = ref.split(":");
+    const [part, stage] = ps.split(".");
+    return {part, stage, at, key: part + "." + stage};
+}
+const stageOf = (key) => { const r = parseRef(key); return locationplacing[r.part]?.stages?.[r.stage]; };
+const stageLabel = (key) => {
+    const st = stageOf(key);
+    return st ? st.name.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase()) : key;
+};
+
+/** One `set` entry as a node: {kind: "stop", loc} or {kind: "slot", title, options: [[loc, ...], ...]}. */
+function entryNode(entry, st) {
+    const chain = (s) => s == "none" ? [] : s.split(",").flatMap((n) => keywords.includes(n) ? [] : [n]);
+    if (typeof entry == "string") {
+        if (keywords.includes(entry)) {
+            const opts = [...new Set(st[entry] ?? [])];
+            return {kind: "slot", title: slotTitle(entry, opts.length), options: opts.map(chain), keys: opts};
+        }
+        const c = chain(entry);
+        return c.length == 1 ? {kind: "stop", loc: c[0]} : {kind: "chain", locs: c};
+    }
+    const poolEntries = (pool) => (typeof pool == "string" ? eventPools[pool] : pool) ?? [];
+    const poolLoc = (e) => typeof e == "string" ? e : e.loc;
+    if (entry.choose != undefined) {
+        const opts = poolEntries(entry.choose).map((e) => {
+            const name = poolLoc(e);
+            return keywords.includes(name) ? (st[name] ?? []).flatMap(chain) : chain(name);
+        });
+        const n = entry.options ?? 2;
+        return {kind: "slot", via: entry.via, title: `Crossroads: pick 1 of ${n} rolled`, options: opts, conds: poolEntries(entry.choose).map((e) => e.when), keys: poolEntries(entry.choose).map(poolLoc), offered: true};
+    }
+    if (entry.gap != undefined) {
+        const [a, b] = Array.isArray(entry.count) ? entry.count : [entry.count ?? 1, entry.count ?? 1];
+        return {kind: "slot", title: (a == b ? `${a} of these` : `${a} to ${b} of these`) + ` (${entry.gap})`, options: poolEntries(entry.gap).map((e) => chain(poolLoc(e))), conds: poolEntries(entry.gap).map((e) => e.when), keys: poolEntries(entry.gap).map(poolLoc)};
+    }
+    if (entry.shuffle != undefined) {
+        return {kind: "slot", title: `${entry.keep ?? entry.shuffle.length} of these, shuffled`, options: entry.shuffle.map(chain), keys: entry.shuffle};
+    }
+    return {kind: "slot", title: "Unknown entry", options: []};
+}
+function slotTitle(kw, n) {
+    const names = {mysteryloc: "Mystery stop", mysteryloc2: "Mystery stop", mysteryloc3: "Mystery stop", mysteryloc4: "Mystery stop",
+        mysteryfight: "Mystery fight", mysteryfight2: "Mystery fight", gregevent: "Greg only", anyshops: "Shop", power: "Power", blessing: "Blessing", testfight: "Test fight"};
+    return `${names[kw] ?? kw}: 1 of ${n}`;
+}
+
+// ---------- route order ----------
+const allStages = [];
+Object.entries(locationplacing).forEach(([part, p]) => Object.keys(p.stages ?? {}).forEach((s) => allStages.push(part + "." + s)));
+/** Stops in a stage (flattened), for finding which stage jumps where. */
+function stopsIn(key) {
+    const st = stageOf(key);
+    return (st?.set ?? []).map((e) => entryNode(e, st)).flatMap((n) => n.kind == "stop" ? [n.loc] : n.kind == "chain" ? n.locs : n.options.flat());
+}
+const enteredFrom = {}; // stage key -> [{stage, loc}]
+allStages.forEach((key) => {
+    stopsIn(key).forEach((loc) => stageJumps(locations[loc]).forEach((ref) => {
+        const t = parseRef(ref).key;
+        (enteredFrom[t] ??= []).push({stage: key, loc});
+    }));
+    const next = stageOf(key)?.nextStage;
+    if (next) (enteredFrom[parseRef(next).key] ??= []).push({stage: key, after: true});
+});
+const mainRoute = [];
+for (let key = allStages[0], guard = 0; key && guard < 50 && !mainRoute.includes(key); guard++) {
+    mainRoute.push(key);
+    const next = stageOf(key)?.nextStage;
+    key = next ? parseRef(next).key : null;
+}
+/** Main stages in route order, each followed by the side stages you can jump to from it (recursively). */
+function orderedStages() {
+    const done = new Set(), out = [];
+    const visit = (key, side, depth) => {
+        if (done.has(key) || !stageOf(key) || depth > 8) return;
+        done.add(key);
+        out.push({key, side});
+        stopsIn(key).forEach((loc) => stageJumps(locations[loc]).forEach((ref) => {
+            const t = parseRef(ref).key;
+            if (!mainRoute.includes(t)) visit(t, true, depth + 1);
+        }));
+        const next = stageOf(key).nextStage;
+        if (side && next && !mainRoute.includes(parseRef(next).key)) visit(parseRef(next).key, true, depth + 1);
+    };
+    mainRoute.forEach((k) => visit(k, false, 0));
+    allStages.forEach((k) => visit(k, true, 0)); // stages nothing leads to yet
+    return out;
+}
+const ORDER = orderedStages();
+
+// ---------- map view ----------
+function stopHtml(name) {
+    const loc = locations[name];
+    const type = locType(loc);
+    const enemy = enemyOf(loc);
+    const label = loc ? (enemy && enemies[enemy] ? enemies[enemy].formal : loc.formal) : name;
+    const sub = loc && enemy ? loc.formal : (!loc ? "not in locations" : "");
+    const req = loc?.requires ? `<span class="if" title="Passed over unless: ${esc(condText(loc.requires))}">if ${esc(condText(loc.requires))}</span>` : "";
+    const jumps = stageJumps(loc).map((ref) => `<a class="jump" href="#${stageId(parseRef(ref).key)}" title="Can go to ${esc(stageLabel(parseRef(ref).key))}">to ${esc(stageLabel(parseRef(ref).key))}</a>`).join("");
+    const search = [name, loc?.formal, enemy, enemies[enemy]?.formal].filter(Boolean).join(" ").toLowerCase();
+    return `<button class="stop" data-loc="${esc(name)}" data-search="${esc(search)}" aria-label="${esc(label)}">`
+        + `<span class="station ${type}"></span><span class="label">${esc(label)}${sub ? `<span class="sub">${esc(sub)}</span>` : ""}${req}</span></button>${jumps}`;
+}
+function renderMap() {
+    let html = "", lastPart = null, step = 0;
+    ORDER.forEach(({key, side}) => {
+        const {part} = parseRef(key);
+        const st = stageOf(key);
+        if (part != lastPart) {
+            if (lastPart) html += `</div>`;
+            html += `<div class="part" style="--part-color:${PART_VARS[part] ?? "var(--ink)"}"><h2>Part ${part}: ${esc(locationplacing[part].name)}</h2>`;
+            lastPart = part;
+        }
+        if (!side) step++;
+        const from = (enteredFrom[key] ?? []).filter((f) => f.stage != key);
+        const notes = [];
+        const viaStop = from.filter((f) => !f.after), viaStage = from.filter((f) => f.after);
+        if (side && viaStop.length) notes.push("Reached from " + viaStop.map((f) => `<a href="#${stageId(f.stage)}">${esc(locations[f.loc]?.formal ?? f.loc)}</a>`).join(", "));
+        if (side && viaStage.length) notes.push("After " + viaStage.map((f) => `<a href="#${stageId(f.stage)}">${esc(stageLabel(f.stage))}</a>`).join(", "));
+        if (side && !from.length) notes.push("Nothing leads here yet");
+        if (st.substage) notes.push("Substage");
+        if (st.nextStage) notes.push(`Then <a href="#${stageId(parseRef(st.nextStage).key)}">${esc(stageLabel(parseRef(st.nextStage).key))}</a>${parseRef(st.nextStage).at ? ` at ${esc(locations[parseRef(st.nextStage).at]?.formal ?? parseRef(st.nextStage).at)}` : ""}`);
+        else if (st.successor) notes.push(`Returns to <a href="#${stageId(parseRef(st.successor).key)}">${esc(stageLabel(parseRef(st.successor).key))}</a>`);
+        const nodes = (st.set ?? []).map((e) => entryNode(e, st));
+        const sim = simulateStage(st);
+        const line = nodes.map((n, ni) => {
+            if (n.kind == "stop") return `<div class="node">${stopHtml(n.loc)}</div>`;
+            if (n.kind == "chain") return n.locs.map((l) => `<div class="node">${stopHtml(l)}</div>`).join("");
+            const via = n.via ? `<div class="node">${stopHtml(n.via)}</div>` : "";
+            const opts = n.options.map((o, i) => {
+                const cond = n.conds?.[i] ? ` title="Only when ${esc(condText(n.conds[i]))}"` : "";
+                const p = n.keys ? (sim[ni].get(n.keys[i]) ?? 0) / SIMS : null;
+                const odds = p == null ? "" : `<span class="odds${p < 0.1 ? " rare" : ""}" title="${n.offered ? "Chance it's offered at this crossroads" : "Chance it's rolled in this slot"} (simulated, every condition met)">${pct(p)}</span>`;
+                return `<div class="option"${cond}>${o.length ? o.map(stopHtml).join(`<span class="chain-arrow" aria-hidden="true">›</span>`) : `<button class="stop" data-none="1" data-search=""><span class="station none"></span><span class="label">Nothing</span></button>`}${n.conds?.[i] ? `<span class="chain-arrow" title="Only when ${esc(condText(n.conds[i]))}">*</span>` : ""}${odds}</div>`;
+            }).join("");
+            return via + `<div class="node slot"><div class="fork"><div class="fork-title">${esc(n.title)}</div>${opts}</div></div>`;
+        }).join("");
+        html += `<div class="stage${side ? " side" : ""}" id="${stageId(key)}"><div class="stage-name">`
+            + `<span class="step">${side ? "side" : step}</span><h3>${esc(stageLabel(key))}</h3>`
+            + (notes.length ? `<div class="note">${notes.join("<br>")}</div>` : "")
+            + `</div><div class="line">${line || `<span class="note">No stops yet</span>`}</div></div>`;
+    });
+    if (lastPart) html += `</div>`;
+    byId("view-map").innerHTML = html;
+}
+
+// ---------- fights view ----------
+const maxHp = Math.max(...Object.values(enemies).map((e) => e.health ?? 0), 1);
+function enemyChip(name, loc) {
+    const e = enemies[name];
+    if (!e) return `<button class="enemy" data-loc="${esc(loc)}" data-search="${esc(name)}"><span class="name warn">${esc(name)}</span><span class="stats">not in enemies</span></button>`;
+    return `<button class="enemy" data-enemy="${esc(name)}" data-loc="${esc(loc ?? "")}" data-search="${esc((name + " " + e.formal + " " + (locations[loc]?.formal ?? "")).toLowerCase())}">`
+        + `<span class="name">${esc(e.formal)}</span><span class="stats">${e.health} hp · ${(e.simpledeck ?? []).length} cards</span>`
+        + `<span class="hpbar"><i style="width:${Math.round(100 * e.health / maxHp)}%"></i></span></button>`;
+}
+function fightsInStage(key) {
+    const st = stageOf(key);
+    const out = [];
+    (st.set ?? []).map((e) => entryNode(e, st)).forEach((n) => {
+        const one = (l) => fightsAt(locations[l]).map((enemy) => ({enemy, loc: l}));
+        if (n.kind == "stop") out.push(...one(n.loc).map((f) => ({single: f})));
+        else if (n.kind == "chain") n.locs.forEach((l) => out.push(...one(l).map((f) => ({single: f}))));
+        else {
+            const opts = n.options.map((o) => o.flatMap(one)).filter((o) => o.length);
+            if (opts.length) out.push({title: n.title, opts});
+        }
+    });
+    return out;
+}
+function renderFights() {
+    const placed = new Set();
+    let html = "", step = 0;
+    ORDER.forEach(({key, side}) => {
+        const fights = fightsInStage(key);
+        if (!side) step++;
+        if (!fights.length) return;
+        const row = fights.map((f) => {
+            if (f.single) { placed.add(f.single.enemy); return enemyChip(f.single.enemy, f.single.loc); }
+            f.opts.flat().forEach((o) => placed.add(o.enemy));
+            return `<div class="oneof" data-title="${esc(f.title)}">${f.opts.map((o) => o.map((x) => enemyChip(x.enemy, x.loc)).join(`<span class="chain-arrow" aria-hidden="true">then</span>`)).join(`<span class="or" aria-hidden="true">or</span>`)}</div>`;
+        }).join("");
+        html += `<div class="fight-stage${side ? " side" : ""}" style="--part-color:${PART_VARS[parseRef(key).part]}"><div class="stage-name">`
+            + `<span class="step">${side ? "side" : step}</span><h3>${esc(stageLabel(key))}</h3></div><div class="fight-row">${row}</div></div>`;
+    });
+    const loose = Object.keys(enemies).filter((n) => !placed.has(n));
+    if (loose.length) {
+        html += `<div class="loose"><h2>Not on any route</h2><p>Enemies with no stop that fights them (event fights, tests, or ones still to place).</p>`
+            + `<div class="fight-row">${loose.map((n) => enemyChip(n, Object.keys(locations).find((l) => fightsAt(locations[l]).includes(n)))).join("")}</div></div>`;
+    }
+    byId("view-fights").innerHTML = html;
+}
+
+// ---------- card index ----------
+// Every card with its numbers, its text, the code-accurate notes from card-mechanics.js, and each upgrade with what it changes.
+const TYPE_ORDER = ["Attack", "Support", "Action", "Healing", "Spawn", "Object", "Sentinel"];
+const rarityOf = (name) => cardRarity[name] ?? 3; // same default as cardRarityOf in script.js
+const getPath = (o, path) => path.split(".").reduce((x, k) => (x == null ? undefined : x[k]), o);
+/** ${stat} and ${grow.atk} in a description, from the card (like fillTemplate in script.js). */
+const fillText = (text, c) => String(text ?? "").replace(/\$\{([\w.]+)\}/g, (whole, p) => { const v = getPath(c, p); return v == null || typeof v == "object" ? whole : v; })
+    .replace(/(?<![\w\]])\[(-?[\d.]+%?)\]/g, "$1"); // the game shows filled numbers as [8] (stat[0] stays)
+/** An upgrade's stats as [path, value] pairs ({atk: 5, grow: {atk: 2}} -> [["atk",5],["grow.atk",2]]), like upgradeStatList. */
+const statList = (stats, prefix = "") => Array.isArray(stats) ? stats : Object.entries(stats ?? {}).flatMap(([k, v]) =>
+    (v && typeof v == "object" && !Array.isArray(v)) ? statList(v, prefix + k + ".") : [[prefix + k, v]]);
+/** Same rule as lib.enhUpgrade: numbers add, arrays add slot by slot, anything else replaces. */
+const addUp = (o, c) => o == null ? structuredClone(c) : (typeof o == "number" && typeof c == "number") ? +(o + c).toFixed(4)
+    : (Array.isArray(o) && Array.isArray(c)) ? o.map((x, i) => x + (c[i] ?? 0)) : structuredClone(c);
+const applyStats = (card, stats) => statList(stats).forEach(([p, v]) => {
+    const path = p.split("."), last = path.pop();
+    const h = path.reduce((o, k) => (o[k] ??= {}), card);
+    h[last] = addUp(h[last], v);
+});
+/** What an upgrade needs first: its `requires`, or for numbered ones the number before. */
+const upgRequires = (c, key) => {
+    const node = c.upgrades[key];
+    if (node.requires != null) return [].concat(node.requires).map(String);
+    const n = Number(key);
+    return Number.isInteger(n) && n > 1 && c.upgrades[String(n - 1)] ? [String(n - 1)] : [];
+};
+/** The card as it is just before this upgrade: every upgrade it needs, taken in order. */
+function cardBefore(c, key, seen = new Set()) {
+    const copy = structuredClone(c);
+    const path = [];
+    (function need(k) { upgRequires(c, k).forEach((r) => { if (!seen.has(r)) { seen.add(r); need(r); path.push(r); } }); })(key);
+    path.forEach((k) => applyStats(copy, c.upgrades[k].stats));
+    return copy;
+}
+const fmtVal = (v) => Array.isArray(v) ? `[${v.join(", ")}]` : v;
+const signed = (v) => typeof v == "number" ? (v >= 0 ? "+" : "") + v : Array.isArray(v) ? `[${v.map((x) => (x >= 0 ? "+" : "") + x).join(", ")}]` : `→ ${v}`;
+/** [{path, change, from, to}] for one upgrade. */
+function upgradeChanges(c, key) {
+    const before = cardBefore(c, key);
+    return statList(c.upgrades[key].stats).map(([path, change]) => {
+        const from = getPath(before, path);
+        return {path, change, from, to: from == null ? change : addUp(from, change)};
+    });
+}
+function cardStats(c) {
+    const out = [];
+    if (c.manause != null) out.push(`${c.manause} mana`);
+    if (c.hp != null) out.push(`${c.hp} hp`);
+    if (c.atk != null) out.push(`${c.atk} atk`);
+    if (c.heal != null) out.push(`${c.heal} heal`);
+    if (c.maxammo != null) out.push(`${c.maxammo} ammo`);
+    if (c.cool != null) out.push(`cooldown ${c.cool}`);
+    if (c.uses != null) out.push(`${c.uses} use${c.uses == 1 ? "" : "s"}`);
+    if (c.stat != null) out.push(`stat ${fmtVal(c.stat)}${c.statdesc ? ` (${plain(c.statdesc)})` : ""}`);
+    return out;
+}
+function cardFlags(c, name) {
+    const f = [];
+    if (c.unique) f.push("Unique");
+    if (c.uniqueinventory) f.push("One on the board");
+    if (c.exhaust) f.push("Exhaust");
+    if (c.obtainable === false) f.push("Not obtainable");
+    if (c.lootrequires) f.push("Needs " + Object.entries(c.lootrequires).map(([k, v]) => `${k} ${v}`).join(", "));
+    return f;
+}
+const mechLines = (name) => MECH.M?.[name] ?? [];
+const mdToHtml = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>");
+function shownCards() {
+    const q = byId("search").value.trim().toLowerCase();
+    const type = byId("cf-type").value, sort = byId("cf-sort").value;
+    const list = Object.keys(cards).filter((n) => {
+        const c = cards[n];
+        if (type && c.type != type) return false;
+        if (byId("cf-upg").checked && !Object.keys(c.upgrades ?? {}).length) return false;
+        if (!byId("cf-off").checked && c.obtainable === false) return false;
+        if (q) {
+            const hay = [n, c.formal, c.type, ...(c.subtypes ?? []), ...Object.values(c.upgrades ?? {}).map((u) => u.name)].join(" ").toLowerCase();
+            if (!hay.includes(q)) return false;
+        }
+        return true;
+    });
+    const typeRank = (c) => { const i = TYPE_ORDER.indexOf(c.type); return i < 0 ? 99 : i; };
+    const byName = (a, b) => (cards[a].formal ?? a).localeCompare(cards[b].formal ?? b);
+    return list.sort((a, b) => sort == "name" ? byName(a, b)
+        : sort == "rarity" ? (rarityOf(a) - rarityOf(b)) || byName(a, b)
+        : (typeRank(cards[a]) - typeRank(cards[b])) || byName(a, b));
+}
+const changeHtml = (ch) => `${esc(ch.path)} ${esc(signed(ch.change))}` + (ch.from != null && typeof ch.change != "string" ? ` <span class="arrow">(${esc(fmtVal(ch.from))} → ${esc(fmtVal(ch.to))})</span>` : "");
+function upgradeLabel(c, key) {
+    const node = c.upgrades[key];
+    const lv = Number.isInteger(Number(key)) ? `Level ${key}` : key;
+    const extra = [];
+    if (node.requires != null && !Number.isInteger(Number(key))) extra.push("after " + [].concat(node.requires).map((r) => c.upgrades[r]?.name ?? r).join(" + "));
+    if (node.excludes != null) extra.push("instead of " + [].concat(node.excludes).map((r) => c.upgrades[r]?.name ?? r).join(" / "));
+    return {lv, extra};
+}
+function cardEntryHtml(name) {
+    const c = cards[name], r = rarityOf(name);
+    const keys = Object.keys(c.upgrades ?? {});
+    const text = plain(fillText(c.advdesc ?? c.desc, c));
+    let html = `<article class="cidx"><div><h3>${esc(c.formal ?? name)}</h3><div class="key">${esc(name)}</div><div class="tags">`
+        + `<span class="tag">${esc(c.type ?? "?")}</span><span class="tag r${r}">${esc(RARITY_NAMES[r] ?? r)}</span>`
+        + cardFlags(c, name).map((f) => `<span class="tag${f == "Not obtainable" ? " off" : ""}">${esc(f)}</span>`).join("")
+        + (c.subtypes ?? []).filter(Boolean).map((t) => `<span class="tag">${esc(t)}</span>`).join("")
+        + `</div></div><div><div class="stats">${cardStats(c).map((x) => `<span>${esc(x)}</span>`).join("")}</div>`
+        + `<p class="text">${esc(text)}</p>`;
+    const mech = mechLines(name);
+    if (mech.length) html += `<ul class="mech">${mech.map((m) => `<li>${mdToHtml(m)}</li>`).join("")}</ul>`;
+    if (keys.length) {
+        html += `<div class="upgrades">` + keys.map((k) => {
+            const node = c.upgrades[k], {lv, extra} = upgradeLabel(c, k);
+            const changes = upgradeChanges(c, k);
+            return `<div class="upg"><div class="uname">${esc(node.name ?? lv)}<small>${esc(lv)} · ${node.cost != null ? `${node.cost} coins` : "no cost set"}${extra.length ? " · " + esc(extra.join(" · ")) : ""}</small></div>`
+                + `<div><div class="changes">${changes.length ? changes.map(changeHtml).join(", ") : "No stat changes"}</div>`
+                + `<div class="udesc">${esc(plain(fillText(node.desc, c)))}</div></div></div>`;
+        }).join("") + `</div>`;
+    } else html += `<div class="noupg">No upgrades.</div>`;
+    return html + `</div></article>`;
+}
+function renderCards() {
+    const list = shownCards();
+    const upgs = list.reduce((n, k) => n + Object.keys(cards[k].upgrades ?? {}).length, 0);
+    byId("cf-count").textContent = `${list.length} cards · ${upgs} upgrades`;
+    byId("cards-list").innerHTML = list.map(cardEntryHtml).join("") || `<p class="cards-empty">No cards match. Clear the search or the filters above.</p>`;
+}
+/** The cards on screen as Markdown, for pasting into another model. */
+function cardsMarkdown() {
+    const list = shownCards();
+    let md = `# Quest for Bean: cards and upgrades\n\n`
+        + `Generated from the game's data.js. ${list.length} cards. Rarity runs Common, Uncommon, Rare, Epic, Legendary; `
+        + `a card costs ${Object.entries(CARD_PRICES).map(([r, p]) => `${p} coins (${RARITY_NAMES[r]})`).join(", ")} in shops. `
+        + `Upgrades are bought with coins at upgrade stops and apply for the rest of the run; "Level N" upgrades are taken in order, `
+        + `named ones may fork (requires / instead of). Stat changes add to the card ("atk +7 (30 → 37)" is the value before and after). `
+        + `"stat" is each card's own number, described next to it. Notes under "Mechanics" were checked against the game code.\n\n`;
+    if (byId("cf-rules").checked && MECH.RULES) md += MECH.RULES.trim() + "\n\n";
+    list.forEach((name) => {
+        const c = cards[name], r = rarityOf(name);
+        md += `## ${c.formal ?? name} (\`${name}\`)\n\n`;
+        md += `- ${[c.type, RARITY_NAMES[r], ...cardFlags(c, name)].filter(Boolean).join(" · ")}${(c.subtypes ?? []).filter(Boolean).length ? ` · subtypes: ${c.subtypes.filter(Boolean).join(", ")}` : ""}\n`;
+        if (cardStats(c).length) md += `- ${cardStats(c).join(" · ")}\n`;
+        md += `- Text: ${plain(fillText(c.advdesc ?? c.desc, c))}\n`;
+        const mech = mechLines(name);
+        if (mech.length) md += `- Mechanics:\n${mech.map((m) => `  - ${m}`).join("\n")}\n`;
+        const keys = Object.keys(c.upgrades ?? {});
+        if (keys.length) {
+            md += `- Upgrades:\n`;
+            keys.forEach((k) => {
+                const node = c.upgrades[k], {lv, extra} = upgradeLabel(c, k);
+                const ch = upgradeChanges(c, k).map((x) => `${x.path} ${signed(x.change)}${x.from != null && typeof x.change != "string" ? ` (${fmtVal(x.from)} → ${fmtVal(x.to)})` : ""}`).join(", ");
+                md += `  - ${lv}: **${node.name ?? lv}**, ${node.cost != null ? `${node.cost} coins` : "no cost set"}${extra.length ? `, ${extra.join(", ")}` : ""}. `
+                    + `Stats: ${ch || "none"}. Effect: ${plain(fillText(node.desc, c)) || "(no description)"}\n`;
+            });
+        } else md += `- Upgrades: none\n`;
+        md += `\n`;
+    });
+    return md;
+}
+[...new Set(Object.values(cards).map((c) => c.type).filter(Boolean))]
+    .sort((a, b) => (TYPE_ORDER.indexOf(a) + 1 || 99) - (TYPE_ORDER.indexOf(b) + 1 || 99))
+    .forEach((t) => byId("cf-type").insertAdjacentHTML("beforeend", `<option value="${esc(t)}">${esc(t)}</option>`));
+["cf-type", "cf-sort", "cf-upg", "cf-off"].forEach((id) => byId(id).addEventListener("change", renderCards));
+byId("cf-copy").addEventListener("click", async () => {
+    const md = cardsMarkdown(), btn = byId("cf-copy");
+    try { await navigator.clipboard.writeText(md); }
+    catch { // file:// pages may not get the clipboard: fall back to a selectable box
+        const ta = Object.assign(document.createElement("textarea"), {value: md});
+        ta.style.cssText = "position:fixed;inset:10% 10%;z-index:30;width:80%;height:80%";
+        document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove();
+    }
+    byId("cf-count").innerHTML = `<span class="copied">Copied ${shownCards().length} cards as Markdown.</span>`;
+    setTimeout(renderCards, 2500);
+    btn.blur();
+});
+
+// ---------- loot tables ----------
+// Chances from the same rules as the game: lootPick (cards: plain weights, after lootAllowed) and
+// relicPick (relics: plain weights too; `true` = balanceRules.relicWeights for the relic's rarity, owned relics left out).
+const RCOL = {1: "var(--r1)", 2: "var(--r2)", 3: "var(--r3)", 4: "var(--r4)", 5: "var(--r5)"};
+/** Where each table is named in locations: "card:standard" / "card:standard+industrial" / "relic:boss" -> [stop names]. */
+const lootUsedAt = {};
+Object.entries(locations).forEach(([ln, loc]) => (function walk(o) {
+    if (!o || typeof o != "object") return;
+    const add = (k) => { (lootUsedAt[k] ??= new Set()).add(loc.formal ?? ln); };
+    if (o.cardloottable != null) add("card:" + [].concat(o.cardloottable).join("+"));
+    if (o.relicloottable != null) add("relic:" + o.relicloottable);
+    Object.values(o).forEach(walk);
+})(loc));
+const LOOT_NOTES = {
+    "card:standard": "Also the fallback for any unknown table, and the hard-coded card rolls (rewards, events).",
+    "relic:standard": "Also the fallback when a table runs out, and the hard-coded relic rolls.",
+    "relic:boss": "Boss reward default (pick 1 of 3).",
+};
+const LOOT_TABLES = [
+    ...Object.keys(cardLootTables).map((n) => ({id: "card:" + n, kind: "card", names: [n], group: "Card tables", label: n})),
+    ...Object.keys(cardPackLootTables).filter((n) => !cardLootTables[n]).map((n) => ({id: "card:" + n, kind: "card", names: [n], group: "Card packs",
+        label: cardPacks[n]?.formal ?? n, note: cardPacks[n] ? `Card pack, ${cardPacks[n].cost} coins${cardPacks[n].obtainable === false ? ", not offered yet" : ""}.` : ""})),
+    ...Object.keys(lootUsedAt).filter((k) => k.startsWith("card:") && k.includes("+")).map((k) => ({id: k, kind: "card", names: k.slice(5).split("+"), group: "Merged tables", label: k.slice(5).replace(/\+/g, " + ")})),
+    ...Object.keys(relicLootTables).map((n) => ({id: "relic:" + n, kind: "relic", names: [n], group: "Relic tables", label: n})),
+];
+/** The raw {name: weight} of a table (merged tables add their weights, like cardTable). */
+function lootRaw(t) {
+    const merged = {};
+    t.names.forEach((n) => Object.entries(t.kind == "relic" ? relicLootTables[n] ?? {} : cardLootTables[n] ?? cardPackLootTables[n] ?? {})
+        .forEach(([k, w]) => { merged[k] = (merged[k] ?? 0) + (w === true ? balanceRules.relicWeights?.[relics[k]?.rarity ?? 3] ?? 0 : w); }));
+    return merged;
+}
+/** Every relic a card's lootrequires asks for: one checkbox each. */
+const LOOT_RELIC_CONDS = [...new Set(Object.values(cards).map((c) => c.lootrequires?.relic).filter(Boolean))];
+function lootState() {
+    return {
+        character: byId("lt-char").value,
+        relics: new Set(LOOT_RELIC_CONDS.filter((r) => byId("lt-rel-" + r)?.checked)),
+        unlocks: byId("lt-unlocks").checked,
+        offer: Number(byId("lt-offer").value),
+    };
+}
+/** Why an entry can't drop in this state (null = it can). Mirrors lootAllowed / relicPick. */
+function lootBlock(kind, name, st) {
+    if (kind == "relic") {
+        if (!relics[name]) return "Not in relics";
+        if (st.relics.has(name)) return "Already owned";
+        return null;
+    }
+    const c = cards[name];
+    if (!c) return "Not in cards";
+    if (c.obtainable === false) return "Not obtainable";
+    const gate = Object.keys(unlocks).find((id) => unlocks[id].gates?.cards?.includes(name));
+    if (gate && !st.unlocks) return `Locked until ${unlocks[gate].formal ?? gate}`;
+    for (const [k, v] of Object.entries(c.lootrequires ?? {})) {
+        if (k == "character" && st.character != v) return `${characters[v]?.formal ?? v} only`;
+        if (k == "relic" && !st.relics.has(v)) return `Needs ${relics[v]?.formal ?? v}`;
+        if (k == "unlock" && !st.unlocks) return `Needs unlock ${v}`;
+    }
+    return null;
+}
+/** Chance each entry shows up in `n` distinct picks (shops and offers never repeat a card), by simulation. */
+function offerChances(names, weights, n) {
+    const out = new Array(names.length).fill(0);
+    if (n <= 1 || names.length <= n) return names.length <= n ? out.fill(1) : null;
+    const TRIALS = 100000;
+    for (let t = 0; t < TRIALS; t++) {
+        const w = weights.slice();
+        let total = w.reduce((a, b) => a + b, 0);
+        for (let p = 0; p < n && total > 0; p++) {
+            let r = Math.random() * total, i = 0;
+            while (r >= w[i] && i < w.length - 1) r -= w[i++];
+            out[i]++; total -= w[i]; w[i] = 0;
+        }
+    }
+    return out.map((x) => x / TRIALS);
+}
+const pct = (x) => x == null ? "" : x >= 0.9995 ? "100%" : x < 0.0005 ? (x > 0 ? "<0.1%" : "0%") : (x * 100).toFixed(1) + "%";
+function renderLoot() {
+    const t = LOOT_TABLES.find((x) => x.id == byId("lt-table").value) ?? LOOT_TABLES[0];
+    const st = lootState(), raw = lootRaw(t), q = byId("search").value.trim().toLowerCase();
+    const isRelic = t.kind == "relic";
+    const rawTable = isRelic ? relicLootTables[t.names[0]] ?? {} : {};
+    const formal = (k) => (isRelic ? relics[k]?.formal : cards[k]?.formal) ?? k;
+    const rarity = (k) => isRelic ? relics[k]?.rarity ?? 3 : rarityOf(k);
+    const rows = Object.entries(raw).map(([k, w]) => ({k, w, eff: w, byRarity: rawTable[k] === true, block: lootBlock(t.kind, k, st)}));
+    const live = rows.filter((r) => !r.block && r.eff > 0);
+    const total = live.reduce((a, r) => a + r.eff, 0);
+    live.forEach((r) => { r.p = r.eff / total; });
+    if (st.offer > 1) {
+        const oc = offerChances(live.map((r) => r.k), live.map((r) => r.eff), st.offer);
+        live.forEach((r, i) => { r.o = oc?.[i]; });
+    }
+    // rarity mix of one roll
+    const mix = {};
+    live.forEach((r) => { mix[rarity(r.k)] = (mix[rarity(r.k)] ?? 0) + r.p; });
+    const used = [...(lootUsedAt[t.id] ?? [])];
+    const sort = byId("lt-sort").value;
+    const cmp = (a, b) => sort == "name" ? formal(a.k).localeCompare(formal(b.k))
+        : sort == "rarity" ? (rarity(a.k) - rarity(b.k)) || ((b.p ?? 0) - (a.p ?? 0))
+        : ((b.p ?? 0) - (a.p ?? 0)) || formal(a.k).localeCompare(formal(b.k));
+    const match = (r) => !q || (r.k + " " + formal(r.k)).toLowerCase().includes(q);
+    const shown = live.filter(match).sort(cmp), out = rows.filter((r) => !live.includes(r)).filter(match).sort((a, b) => formal(a.k).localeCompare(formal(b.k)));
+    const maxP = Math.max(...live.map((r) => r.p), 0.0001);
+    const offerCol = st.offer > 1;
+    const row = (r) => {
+        const rr = rarity(r.k), cond = !isRelic && cards[r.k]?.lootrequires ? Object.entries(cards[r.k].lootrequires).map(([a, b]) => `${a} ${b}`).join(", ") : "";
+        return `<tr class="${r.block ? "out" : ""}"><td class="nm">${esc(formal(r.k))}<small>${esc(r.k)}${cond ? ` · needs ${esc(cond)}` : ""}${r.block ? ` · ${esc(r.block)}` : ""}</small></td>`
+            + `<td><span class="tag r${rr}">${esc(RARITY_NAMES[rr] ?? rr)}</span></td>`
+            + `<td class="num" title="${r.byRarity ? "Rarity default (balanceRules.relicWeights)" : isRelic ? "Set in this table" : ""}">${r.w}${isRelic && !r.byRarity ? " *" : ""}</td>`
+            + `<td class="num"><b>${r.block ? "—" : pct(r.p)}</b></td>`
+            + (offerCol ? `<td class="num">${r.block ? "—" : pct(r.o)}</td>` : "")
+            + `<td class="bar">${r.block ? "" : `<span style="width:${(100 * r.p / maxP).toFixed(1)}%;--rcol:${RCOL[rr]}"></span>`}</td></tr>`;
+    };
+    const cols = 5 + (offerCol ? 1 : 0);
+    byId("loot-view").innerHTML = `<div class="lt-head"><h2>${esc(t.label)}</h2>`
+        + `<p><strong>${live.length}</strong> of ${rows.length} entries can drop · total weight <strong>${+total.toFixed(2)}</strong>`
+        + (isRelic ? ` · weights come from rarity (${Object.entries(balanceRules.relicWeights ?? {}).map(([r, w]) => `${RARITY_NAMES[r]} ${w}`).join(", ")}); * = set in this table` : "") + `</p>`
+        + (t.note ? `<p>${esc(t.note)}</p>` : "")
+        + (LOOT_NOTES[t.id] ? `<p>${esc(LOOT_NOTES[t.id])}</p>` : "")
+        + `<p><strong>Used at:</strong> ${used.length ? esc(used.join(", ")) : "no stop names it directly"}</p>`
+        + (!live.length && !isRelic ? `<p class="warn">Nothing can drop here: the game falls back to repeating any card in the table.</p>` : "")
+        + `<div class="lt-mix" title="Rarity of one roll">${Object.keys(mix).sort().map((r) => `<i style="width:${100 * mix[r]}%;background:${RCOL[r]}" title="${esc(RARITY_NAMES[r])} ${pct(mix[r])}"></i>`).join("")}</div>`
+        + `<div class="lt-mixkey">${Object.keys(mix).sort().map((r) => `<span><b style="color:${RCOL[r]}">${esc(RARITY_NAMES[r] ?? r)}</b> ${pct(mix[r])}</span>`).join("")}</div></div>`
+        + `<table class="lt"><thead><tr><th>${isRelic ? "Relic" : "Card"}</th><th>Rarity</th><th class="num">Weight</th><th class="num">Per roll</th>`
+        + (offerCol ? `<th class="num" title="Chance it is one of the ${st.offer} different picks (simulated)">In ${st.offer} picks</th>` : "") + `<th></th></tr></thead><tbody>`
+        + (shown.map(row).join("") || `<tr><td colspan="${cols}" class="cards-empty">No entry matches the search.</td></tr>`)
+        + (out.length ? `<tr class="sep"><td colspan="${cols}">Can't drop with these settings</td></tr>` + out.map(row).join("") : "")
+        + `</tbody></table>`;
+}
+(function setupLoot() {
+    let lastGroup = null, html = "";
+    LOOT_TABLES.forEach((t) => {
+        if (t.group != lastGroup) { html += (lastGroup ? `</optgroup>` : "") + `<optgroup label="${esc(t.group)}">`; lastGroup = t.group; }
+        html += `<option value="${esc(t.id)}">${esc(t.label)}</option>`;
+    });
+    byId("lt-table").innerHTML = html + `</optgroup>`;
+    byId("lt-char").innerHTML = Object.entries(characters).map(([k, c]) => `<option value="${esc(k)}">${esc(c.formal ?? k)}</option>`).join("");
+    byId("lt-relics").innerHTML = LOOT_RELIC_CONDS.map((r) => `<label><input type="checkbox" id="lt-rel-${esc(r)}"> Has ${esc(relics[r]?.formal ?? r)}</label>`).join(" ");
+    byId("view-loot").querySelector(".cards-bar").addEventListener("change", renderLoot);
+})();
+
+// ---------- event odds (simulated like buildLocationSequence / rollPool in script.js) ----------
+// Conditions (`when`) are taken as met, so a conditional event's odds are its best case.
+const SIMS = 4000;
+const randIn = (list) => list[Math.floor(Math.random() * list.length)];
+function simRoll(pool, n, used) {
+    const open = ((typeof pool == "string" ? eventPools[pool] : pool) ?? []).map((e) => typeof e == "string" ? {loc: e} : e).filter((e) => e.repeat || !used.has(e.loc));
+    const picks = [];
+    while (picks.length < n && open.length) {
+        const total = open.reduce((a, e) => a + (e.weight ?? 1), 0);
+        let r = Math.random() * total, i = 0;
+        while (i < open.length - 1 && (r -= (open[i].weight ?? 1)) >= 0) i++;
+        const [pick] = open.splice(i, 1);
+        picks.push(pick.loc);
+        if (!pick.repeat) used.add(pick.loc);
+    }
+    return picks;
+}
+/** For each `set` entry of a stage: Map(option key -> times rolled in SIMS runs). One run shares its "no repeats" list across the stage. */
+const simCache = new Map();
+function simulateStage(st) {
+    if (simCache.has(st)) return simCache.get(st);
+    const counts = (st.set ?? []).map(() => new Map());
+    for (let s = 0; s < SIMS; s++) {
+        const used = new Set();
+        (st.set ?? []).forEach((entry, i) => {
+            let picks = [];
+            if (typeof entry == "string") { if (keywords.includes(entry)) picks = [randIn(st[entry] ?? [])]; }
+            else if (entry.gap != undefined) {
+                const [a, b] = Array.isArray(entry.count) ? entry.count : [entry.count ?? 1, entry.count ?? 1];
+                picks = simRoll(entry.gap, a + Math.floor(Math.random() * (b - a + 1)), used);
+            }
+            else if (entry.choose != undefined) picks = simRoll(entry.choose, entry.options ?? 2, used);
+            else if (entry.shuffle != undefined) picks = [...entry.shuffle].sort(() => Math.random() - .5).slice(0, entry.keep ?? entry.shuffle.length);
+            new Set(picks).forEach((p) => counts[i].set(p, (counts[i].get(p) ?? 0) + 1));
+        });
+    }
+    simCache.set(st, counts);
+    return counts;
+}
+
+// ---------- what a choice does (effects, conditions) ----------
+const fmtName = {
+    loc: (n) => locations[n]?.formal ?? n,
+    item: (n) => items[n]?.formal ?? n,
+    relic: (n) => relics[n]?.formal ?? n,
+    char: (n) => characters[n]?.formal ?? n,
+};
+/** A `when` as words: {flag: "x", character: "greg"} -> "flag x & as Greg". */
+function condText(when) {
+    if (!when) return "";
+    const list = (v) => [].concat(v);
+    const flagName = (f) => f.startsWith("visited:") ? `visited ${fmtName.loc(f.slice(8))}` : f;
+    return Object.entries(when).map(([k, v]) => ({
+        flag: () => list(v).map(flagName).join(" & "),
+        notFlag: () => list(v).map((f) => "not " + flagName(f)).join(" & "),
+        character: () => "as " + list(v).map(fmtName.char).join("/"),
+        notCharacter: () => "not as " + list(v).map(fmtName.char).join("/"),
+        relic: () => "has " + fmtName.relic(v),
+        notRelic: () => "no " + list(v).map(fmtName.relic).join("/"),
+        item: () => "has " + fmtName.item(list(v)[0]) + (list(v)[1] > 1 ? ` ×${list(v)[1]}` : ""),
+        card: () => "deck has " + (cards[v]?.formal ?? v),
+        minCoins: () => `${v}+ coins`, maxCoins: () => `≤${v} coins`,
+        minHealth: () => `${v}+ health`, maxHealth: () => `≤${v} health`,
+        minDeck: () => `deck ${v}+`, maxDeck: () => `deck ≤${v}`,
+        cardStat: () => `a card with ${list(v)[1]}+ ${list(v)[0]}`,
+        chance: () => `${pct(v)} roll`,
+        loanSharkDebt: () => v ? "in debt" : "not in debt",
+        unlock: () => "unlock " + list(v).join(", "),
+        stage: () => "stage " + v,
+        minVar: () => `${list(v)[0]} ≥ ${list(v)[1]}`, maxVar: () => `${list(v)[0]} ≤ ${list(v)[1]}`,
+    }[k]?.() ?? `${k} ${JSON.stringify(v)}`)).join(" & ");
+}
+const signNum = (v) => (v > 0 ? "+" : "") + v;
+/** Chips for everything a choice / reply / reaction does. */
+function fxHtml(c, {skipChance = false} = {}) {
+    const out = [];
+    const add = (text, cls = "") => out.push(`<span class="${cls}">${esc(text)}</span>`);
+    if (c.when) add("needs " + condText(c.when), "cond");
+    if (!skipChance && c.chance != null) {
+        let t = `${Math.round(c.chance * 100)}% chance`;
+        (c.chanceBonus ?? []).forEach((b) => { t += `, ${signNum(Math.round(b.add * 100))}% if ${condText(b.when)}`; });
+        if (c.chanceStep) t += `, ${signNum(Math.round(c.chanceStep * 100))}% per try`;
+        add(t, "cond");
+    }
+    if (c.once) add("once", "cond");
+    if (c.untilSuccess) add("until it works", "cond");
+    if (c.cost) add(`costs ${c.cost} coins`, "bad");
+    if (c.coins != null) Array.isArray(c.coins) ? add(`+${c.coins[0]}–${c.coins[1]} coins`, "good") : add(`${signNum(c.coins)} coins`, c.coins < 0 ? "bad" : "good");
+    if (c.healfull) add("heal to full", "good");
+    if (c.heal) add(`${signNum(c.heal)} health`, c.heal < 0 ? "bad" : "good");
+    if (c.maxheal) add(`${signNum(c.maxheal)} max health`, c.maxheal < 0 ? "bad" : "good");
+    if (c.managain) add(`${signNum(c.managain)} mana gain`, c.managain < 0 ? "bad" : "good");
+    if (c.startingmana) add(`${signNum(c.startingmana)} starting mana`, c.startingmana < 0 ? "bad" : "good");
+    if (c.maxdiscards) add(`${signNum(c.maxdiscards)} discards`, "good");
+    if (c.gainitem) add(`${fmtName.item(c.gainitem[0])} ×${c.gainitem[1] ?? 1}`, c.gainitem[0] == "emptiness" ? "bad" : "good");
+    if (c.loseitem) add(`lose ${fmtName.item(c.loseitem[0])}`, "bad");
+    if (c.gaincard) add("card: " + cardName(String(c.gaincard)), "good");
+    if (c.losecard) add("lose " + (cards[c.losecard]?.formal ?? c.losecard), "bad");
+    if (c.gainrelic) add("relic: " + fmtName.relic(c.gainrelic), "good");
+    if (c.randomcard) add("random card" + (c.randomcard === true ? "" : ` (${c.randomcard})`), "good");
+    if (c.randomrelic) add("random relic" + (c.randomrelic === true ? "" : ` (${c.randomrelic})`), "good");
+    if (c.randomitem) add(`${c.randomitem} random item${c.randomitem > 1 ? "s" : ""}`, "good");
+    if (c.pickcard) add(`click a card: ${c.pickcard.action}${c.pickcard.chance != null ? ` (${pct(c.pickcard.chance)}, else ${c.pickcard.fail ?? "nothing"})` : ""}`);
+    if (c.cardaction) add("the card: " + c.cardaction);
+    if (c.give) add("takes the card", "bad");
+    if (c.setflag) [].concat(c.setflag).forEach((f) => add("sets " + f, "flag"));
+    if (c.clearflag) [].concat(c.clearflag).forEach((f) => add("clears " + f, "flag"));
+    if (c.journal) add("journal: " + plain(c.journal.title), "flag");
+    if (c.framing) {
+        const f = typeof c.framing == "string" ? {name: c.framing} : c.framing;
+        const hp = balanceRules.fightFraming?.[f.name]?.enemyHealth;
+        add(`${f.at ? `fight at ${fmtName.loc(f.at)}` : "this fight"}: enemy health ×${hp ?? "?"}`, hp < 1 ? "good" : "bad");
+    }
+    if (c.skipnext) add("skips the next stop");
+    if (c.gotoloc) add("next: " + fmtName.loc(c.gotoloc));
+    if (c.setloc) add("to " + fmtName.loc(c.setloc));
+    if (c.addloc) add("adds " + [].concat(c.addloc).map(fmtName.loc).join(" / "));
+    if (c.setstage) add("to " + [].concat(c.setstage).map((r) => stageLabel(parseRef(r).key)).join(" / "));
+    if (c.startfight || c.enemy) add("fight: " + (enemies[c.startfight ?? c.enemy]?.formal ?? c.startfight ?? c.enemy), "bad");
+    return out.length ? `<div class="fx">${out.join("")}</div>` : "";
+}
+function choiceHtml(c, label, cls = "") {
+    const title = plain(c.h2 ?? c.specialheader ?? (c.say ? `“${c.say}”` : c.card ? `Show ${cards[c.card]?.formal ?? c.card}` : c.match ? `Show a card (${Object.entries(c.match).map(([k, v]) => `${k} ${v}`).join(", ")})` : label));
+    const desc = plain(c.p ?? c.specialdesc ?? "");
+    let html = `<div class="ch ${cls}"><div class="t">${esc(title)}</div>${desc ? `<div class="d">${esc(desc)}</div>` : ""}${fxHtml(c)}</div>`;
+    if (c.fail) html += `<div class="ch fail"><div class="d">If it fails:${fxHtml(c.fail) ? "" : " nothing else happens"}</div>${fxHtml(c.fail)}</div>`;
+    return html;
+}
+/** Every .IF{condition|...} condition in a stop's text. */
+function textConds(loc) {
+    const found = new Set();
+    for (const m of JSON.stringify(loc).matchAll(/\.IF\{([^|{}]*)\|/g)) found.add(m[1].replaceAll("&", " & ").replaceAll(":", " "));
+    return [...found];
+}
+/** The "what happens here" part of a stop's overview card. */
+function storyHtml(name, loc) {
+    let html = "";
+    if (loc.requires) html += `<p><strong>Only if:</strong> ${esc(condText(loc.requires))} (otherwise passed over)</p>`;
+    const arrive = [];
+    [].concat(loc.sets ?? []).forEach((f) => arrive.push(`<span class="flag">sets ${esc(f)}</span>`));
+    [].concat(loc.arrivalflag ?? []).forEach((f) => arrive.push(`<span class="flag">sets ${esc(f)} (not if skipped)</span>`));
+    if (loc.journal) arrive.push(`<span class="flag">journal: ${esc(plain(loc.journal.title))}</span>`);
+    if (loc.arrivalcoins) arrive.push(`<span class="good">+${loc.arrivalcoins} coins</span>`);
+    if (loc.arrivalitem) arrive.push(`<span class="good">${esc(fmtName.item(loc.arrivalitem))}</span>`);
+    if (arrive.length) html += `<h5>On arrival</h5><div class="fx">${arrive.join("")}</div>`;
+    const tc = textConds(loc);
+    if (tc.length) html += `<h5>Text changes with</h5><div class="fx">${tc.map((t) => `<span class="cond">${esc(t)}</span>`).join("")}</div>`;
+    for (const [kind, data] of Object.entries(loc.special ?? {})) {
+        const kindName = {custom: "Choices", setstage: "Goes to a stage", setloc: "Goes to a stop", addloc: "Adds a stop", showcard: "Show a card"}[kind] ?? specials[kind]?.formal ?? kind;
+        if (data?.choices && typeof data.choices == "object") {
+            const cap = data.choicecap ? ` · pick ${data.choicecap}` : "";
+            html += `<h5>${esc(kindName)}${data.title ? `: ${esc(plain(data.title))}` : ""}${esc(cap)}</h5>`
+                + Object.entries(data.choices).map(([k, c]) => choiceHtml(c, k)).join("");
+        } else if (kind == "showcard") {
+            html += `<h5>${esc(kindName)}${data.give ? " (gives it away)" : ""}</h5>` + (data.reactions ?? []).map((r) => choiceHtml(r, "Any other card")).join("");
+        } else {
+            const extra = data && typeof data == "object" && Object.keys(data).length ? JSON.stringify(data) : "";
+            html += `<h5>${esc(kindName)}</h5>${extra ? `<p class="d">${esc(extra.length > 160 ? extra.slice(0, 160) + "…" : extra)}</p>` : `<p class="d">Run by its code in script.js.</p>`}`;
+        }
+    }
+    if (loc.scene) {
+        html += `<h5>Conversation</h5>`;
+        Object.entries(loc.scene.nodes ?? {}).forEach(([id, node]) => (node.choices ?? []).forEach((c) => { html += choiceHtml({...c, goto: undefined}, id) + (c.goto ? "" : ""); }));
+    }
+    (loc.variants ?? []).forEach((v) => {
+        const what = Object.keys(v).filter((k) => k != "when").join(", ");
+        html += `<h5>Different when ${esc(condText(v.when))}</h5><p class="d">Changes: ${esc(what)}</p>`;
+        if (v.special) Object.values(v.special).forEach((d) => { if (d?.choices) html += Object.entries(d.choices).map(([k, c]) => choiceHtml(c, k)).join(""); });
+    });
+    return html;
+}
+
+// ---------- events tab: every pool, its weights and where it's used ----------
+/** A stop's name as the map shows it: the enemy for a fight stop. */
+const stopLabel = (n) => { const e = enemyOf(locations[n]); return e && enemies[e] ? enemies[e].formal : fmtName.loc(n); };
+function renderEvents() {
+    const q = byId("search").value.trim().toLowerCase();
+    let html = `<div class="lt-head"><h2>Event pools</h2><p>A stage rolls events from these pools (<code>{gap: "pool"}</code>, crossroads <code>{choose: "pool"}</code>). An event never shows up twice in a run, so later rolls from the same pool see what's left. <strong>Per pick</strong> is weight ÷ total. <strong>In the stage</strong> is simulated (${SIMS} runs), taking every condition as met.</p></div>`;
+    Object.entries(eventPools).forEach(([pool, entries]) => {
+        const users = [];
+        allStages.forEach((key) => {
+            const st = stageOf(key);
+            (st.set ?? []).forEach((e, i) => { if (e && typeof e == "object" && (e.gap == pool || e.choose == pool)) users.push({key, st, i, e}); });
+        });
+        const list = entries.map((e) => typeof e == "string" ? {loc: e} : e);
+        const total = list.reduce((a, e) => a + (e.weight ?? 1), 0);
+        const rows = list.filter((e) => !q || (e.loc + " " + (locations[e.loc]?.formal ?? "")).toLowerCase().includes(q)).map((e) => {
+            const w = e.weight ?? 1;
+            const inStage = users.map((u) => {
+                const sim = simulateStage(u.st);
+                return pct((sim[u.i].get(e.loc) ?? 0) / SIMS);
+            });
+            const first = e.loc.split(",")[0];
+            return `<tr><td class="nm"><button class="stop" data-loc="${esc(first)}" style="all:unset;cursor:pointer">${esc(e.loc.split(",").map(stopLabel).join(" → "))}</button><small>${esc(e.loc)}</small></td>`
+                + `<td class="num">${w}</td><td class="num"><b>${pct(w / total)}</b></td>`
+                + users.map((u, j) => `<td class="num">${inStage[j]}</td>`).join("")
+                + `<td>${e.when ? `<div class="fx"><span class="cond">only if ${esc(condText(e.when))}</span></div>` : ""}${e.repeat ? `<div class="fx"><span class="cond">can repeat</span></div>` : ""}</td></tr>`;
+        });
+        if (q && !rows.length) return;
+        html += `<div class="ev-pool"><h2>${esc(pool)}</h2>`
+            + `<p>${users.length ? "Used by " + users.map((u) => `<a href="#${stageId(u.key)}">${esc(stageLabel(u.key))}</a> (${u.e.gap ? `${[].concat(u.e.count ?? 1).join("–")} rolled` : `crossroads, ${u.e.options ?? 2} offered`})`).join(", ") : "Not used by any stage"}</p>`
+            + `<table class="lt"><thead><tr><th>Event</th><th class="num">Weight</th><th class="num">Per pick</th>`
+            + users.map((u) => `<th class="num" title="Chance it's in ${esc(stageLabel(u.key))} from this slot">In ${esc(stageLabel(u.key))}${users.filter((x) => x.key == u.key).length > 1 ? ` #${users.filter((x) => x.key == u.key).indexOf(u) + 1}` : ""}</th>`).join("")
+            + `<th>Conditions</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
+    });
+    byId("view-events").innerHTML = html;
+}
+
+// ---------- flags tab: where each flag is set and read ----------
+function collectFlags() {
+    const flags = new Map(); // name -> {set: [], read: []}
+    const at = (f) => flags.get(f) ?? flags.set(f, {set: [], read: []}).get(f);
+    const noteRead = (when, where) => {
+        if (!when) return;
+        for (const k of ["flag", "notFlag"]) [].concat(when[k] ?? []).forEach((f) => at(f).read.push({...where, how: where.how ? where.how + (k == "notFlag" ? " (if unset)" : "") : (k == "notFlag" ? "needs it unset" : "needs it")}));
+    };
+    Object.entries(locations).forEach(([ln, loc]) => {
+        const base = {loc: ln};
+        [].concat(loc.sets ?? []).forEach((f) => at(f).set.push({...base, how: "on arrival"}));
+        [].concat(loc.arrivalflag ?? []).forEach((f) => at(f).set.push({...base, how: "on arrival (not if skipped)"}));
+        noteRead(loc.requires, {...base, how: ""});
+        (function walk(o, label) {
+            if (typeof o == "string") {
+                for (const m of o.matchAll(/\.IF\{([^|{}]*)\|/g)) m[1].split("&").forEach((term) => {
+                    const t = term.trim(), neg = t.startsWith("!"), [k, ...rest] = t.replace(/^!/, "").split(":");
+                    if (k == "flag") at(rest.join(":")).read.push({...base, label, how: neg ? "text (if unset)" : "text"});
+                });
+                return;
+            }
+            if (!o || typeof o != "object") return;
+            const here = plain(o.h2 ?? o.specialheader ?? (o.say ? `“${o.say}”` : "")) || label;
+            [].concat(o.setflag ?? []).forEach((f) => at(f).set.push({...base, label: here, how: "choice"}));
+            if (o.cloneFlag) at(o.cloneFlag).set.push({...base, label: here, how: "choice"});
+            if (o.when) noteRead(o.when, {...base, label: here});
+            (o.chanceBonus ?? []).forEach((b) => noteRead(b.when, {...base, label: here, how: "odds"}));
+            Object.entries(o).forEach(([k, v]) => { if (!["when", "requires", "chanceBonus"].includes(k)) walk(v, here); });
+        })(loc, "");
+    });
+    Object.entries(eventPools).forEach(([pool, entries]) => entries.forEach((e) => { if (e.when) [].concat(e.when.flag ?? []).forEach((f) => at(f).read.push({pool, label: e.loc, how: "event pool"})); }));
+    flags.forEach((v) => ["set", "read"].forEach((k) => {
+        const seen = new Set();
+        v[k] = v[k].filter((w) => { const id = [w.loc, w.pool, w.label, w.how].join("|"); return !seen.has(id) && seen.add(id); });
+    }));
+    return flags;
+}
+function renderFlags() {
+    const q = byId("search").value.trim().toLowerCase();
+    const flags = collectFlags();
+    const where = (w) => w.pool ? `pool ${esc(w.pool)}${w.label ? `: ${esc(fmtName.loc(w.label))}` : ""}`
+        : `<button class="stop" data-loc="${esc(w.loc)}" style="all:unset;cursor:pointer;font-weight:600">${esc(fmtName.loc(w.loc))}</button>${w.label ? ` · ${esc(w.label)}` : ""}`;
+    const names = [...flags.keys()].filter((f) => !f.startsWith("visited:") || flags.get(f).read.length).sort((a, b) => a.startsWith("visited:") - b.startsWith("visited:") || a.localeCompare(b));
+    const rows = names.filter((f) => !q || f.toLowerCase().includes(q) || [...flags.get(f).set, ...flags.get(f).read].some((w) => (w.loc + " " + fmtName.loc(w.loc ?? "") + " " + (w.label ?? "")).toLowerCase().includes(q))).map((f) => {
+        const {set, read} = flags.get(f);
+        const visited = f.startsWith("visited:");
+        const problem = visited ? (!locations[f.slice(8)] ? "names no stop" : "") : !set.length ? "read but never set (or set in script.js)" : !read.length ? "set but never read (kept for later?)" : "";
+        return `<tr class="${problem ? "warnrow" : ""}"><td class="nm">${esc(f)}${problem ? `<small>${esc(problem)}</small>` : ""}</td>`
+            + `<td>${visited ? "arriving at " + esc(fmtName.loc(f.slice(8))) : set.map((w) => `<div>${where(w)} <small>(${esc(w.how)})</small></div>`).join("") || "—"}</td>`
+            + `<td>${read.map((w) => `<div>${where(w)} <small>(${esc(w.how)})</small></div>`).join("") || "—"}</td></tr>`;
+    });
+    byId("view-flags").innerHTML = `<div class="lt-head"><h2>Flags</h2><p>Run memory: a choice or stop sets a flag, later stops read it (a choice's <code>when</code>, a stop's <code>requires</code>, odds, <code>.IF{}</code> text, event pools). <code>visited:&lt;stop&gt;</code> is set on every stop. Flags set only by script.js code don't show their setter here.</p></div>`
+        + `<table class="lt"><thead><tr><th>Flag</th><th>Set at</th><th>Read at</th></tr></thead><tbody>${rows.join("") || `<tr><td colspan="3" class="cards-empty">No flag matches the search.</td></tr>`}</tbody></table>`;
+}
+
+// ---------- overview card ----------
+const cardName = (entry) => {
+    const [name, q] = entry.split("?");
+    const lvl = new URLSearchParams(q ?? "").get("level");
+    return (cards[name]?.formal ?? name) + (lvl ? ` (L${lvl})` : "") + (cards[name] ? "" : " ⚠");
+};
+const modName = (m) => {
+    const [, key, val] = m.match(/^(\w+)(?:\{(.*)\})?$/) ?? [, m];
+    const def = Object.values(modifiers).find((d) => d.name?.toLowerCase() == key.toLowerCase() || d.formal?.replace(/\s/g, "").toLowerCase() == key.toLowerCase());
+    return (def?.formal ?? key) + (val ? ` ${val}` : "");
+};
+function enemyHtml(name) {
+    const e = enemies[name];
+    const where = Object.keys(locations).filter((l) => fightsAt(locations[l]).includes(name)).map((l) => locations[l].formal);
+    return `<h4>${esc(e.formal)}</h4><div class="kind">Enemy · ${esc(name)}</div>`
+        + (e.fightimg ? `<img src="../img/background/${esc(e.fightimg)}" alt="" onerror="this.remove()">` : "")
+        + `<dl><dt>Health</dt><dd>${e.health}</dd><dt>Mana</dt><dd>${e.mana} to start, +${e.managain} a turn</dd>`
+        + `<dt>Coins</dt><dd>${e.coinsgive ?? 0}</dd>${e.aitype ? `<dt>AI</dt><dd>${esc(e.aitype)}</dd>` : ""}</dl>`
+        + `<strong>Deck</strong><ul>${(e.simpledeck ?? []).map((c) => `<li>${esc(cardName(c))}</li>`).join("") || "<li>Empty</li>"}</ul>`
+        + ((e.mods ?? []).length ? `<strong>Modifiers</strong><ul>${e.mods.map((m) => `<li>${esc(modName(m))}</li>`).join("")}</ul>` : "")
+        + (where.length ? `<p><strong>Fought at:</strong> ${esc([...new Set(where)].join(", "))}</p>` : "");
+}
+function locHtml(name) {
+    const loc = locations[name];
+    if (!loc) return `<h4>${esc(name)}</h4><p class="warn">This stop is in a stage's list but not in locations, so the game can't show it.</p>`;
+    const type = locType(loc);
+    const enemy = enemyOf(loc);
+    const sp = Object.keys(loc.special ?? {}).map((k) => specials[k]?.formal ?? k);
+    let html = `<h4>${esc(loc.formal)}</h4><div class="kind">${esc(locationTypes[type]?.label ?? type)} · ${esc(name)}</div>`
+        + (loc.locimg ? `<img src="../img/background/${esc(loc.locimg)}" alt="" onerror="this.remove()">` : "")
+        + `<p>${esc(plain(loc.desc))}</p>`;
+    if (sp.length) html += `<p><strong>Specials:</strong> ${esc(sp.join(", "))}</p>`;
+    html += storyHtml(name, loc);
+    const jumps = stageJumps(loc);
+    if (jumps.length) html += `<p><strong>Can go to:</strong> ${esc(jumps.map((r) => stageLabel(parseRef(r).key)).join(", "))}</p>`;
+    if (loc.proceedtext) html += `<p><strong>Travel:</strong> ${esc(plain(loc.proceedtext))}</p>`;
+    fightsAt(loc).forEach((en) => { html += `<hr>` + (enemies[en] ? enemyHtml(en) : `<p class="warn">Fights "${esc(en)}", which isn't in enemies.</p>`); });
+    return html;
+}
+const card = byId("card");
+let pinnedEl = null;
+function showCard(el, x, y) {
+    const html = el.dataset.enemy ? enemyHtml(el.dataset.enemy) : el.dataset.loc ? locHtml(el.dataset.loc) : null;
+    if (!html) return;
+    card.innerHTML = html + `<div class="hint">${pinnedEl ? "Pinned. Click it again or press Esc to unpin." : "Click to pin."}</div>`;
+    card.classList.remove("hidden");
+    place(x, y, el);
+}
+function place(x, y, el) {
+    const r = el.getBoundingClientRect();
+    if (x == null) { x = r.right; y = r.top; }
+    const w = card.offsetWidth, h = card.offsetHeight;
+    let left = x + 18, top = y + 12;
+    if (left + w > innerWidth - 12) left = Math.max(12, x - w - 18);
+    if (top + h > innerHeight - 12) top = Math.max(12, innerHeight - h - 12);
+    card.style.left = left + "px";
+    card.style.top = top + "px";
+}
+function hideCard() { if (!pinnedEl) card.classList.add("hidden"); }
+const target = (e) => e.target.closest?.(".stop:not([data-none]), .enemy");
+document.addEventListener("pointerover", (e) => { const el = target(e); if (el && !pinnedEl) showCard(el, e.clientX, e.clientY); });
+document.addEventListener("pointermove", (e) => { const el = target(e); if (el && !pinnedEl && !card.classList.contains("hidden")) place(e.clientX, e.clientY, el); });
+document.addEventListener("pointerout", (e) => { if (target(e) && !target({target: e.relatedTarget ?? document.body})) hideCard(); });
+document.addEventListener("focusin", (e) => { const el = target(e); if (el && !pinnedEl) showCard(el); });
+document.addEventListener("focusout", (e) => { if (target(e)) hideCard(); });
+document.addEventListener("click", (e) => {
+    const el = target(e);
+    if (!el) { if (pinnedEl && !card.contains(e.target)) unpin(); return; }
+    if (pinnedEl == el) { unpin(); return; }
+    unpin(true);
+    pinnedEl = el;
+    el.classList.add("pinned");
+    card.classList.add("pinned");
+    showCard(el, e.clientX || null, e.clientY || null);
+});
+function unpin(keep) {
+    pinnedEl?.classList.remove("pinned");
+    pinnedEl = null;
+    card.classList.remove("pinned");
+    if (!keep) card.classList.add("hidden");
+}
+document.addEventListener("keydown", (e) => { if (e.key == "Escape") unpin(); });
+
+// ---------- tabs + search ----------
+function byId(id) { return document.getElementById(id); }
+document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => {
+    document.querySelectorAll("nav button").forEach((o) => o.setAttribute("aria-selected", o == b));
+    byId("view-map").classList.toggle("hidden", b.dataset.view != "map");
+    byId("view-fights").classList.toggle("hidden", b.dataset.view != "fights");
+    byId("view-cards").classList.toggle("hidden", b.dataset.view != "cards");
+    byId("view-loot").classList.toggle("hidden", b.dataset.view != "loot");
+    byId("view-events").classList.toggle("hidden", b.dataset.view != "events");
+    byId("view-flags").classList.toggle("hidden", b.dataset.view != "flags");
+    document.querySelector(".legend").classList.toggle("hidden", ["cards", "loot", "events", "flags"].includes(b.dataset.view)); // the map legend
+    if (b.dataset.view == "cards") renderCards();
+    if (b.dataset.view == "loot") renderLoot();
+    if (b.dataset.view == "events") renderEvents();
+    if (b.dataset.view == "flags") renderFlags();
+    history.replaceState(null, "", b.dataset.view == "map" ? location.pathname : "#" + b.dataset.view);
+    unpin();
+}));
+byId("search").addEventListener("input", (e) => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll(".stop, .enemy").forEach((el) => {
+        const hit = q && (el.dataset.search ?? "").includes(q);
+        el.classList.toggle("dim", !!q && !hit);
+        el.classList.toggle("hit", !!hit);
+    });
+    if (!byId("view-cards").classList.contains("hidden")) { renderCards(); return; } // cards: the search filters the list
+    if (!byId("view-loot").classList.contains("hidden")) { renderLoot(); return; } // loot: the search filters the rows
+    if (!byId("view-events").classList.contains("hidden")) { renderEvents(); return; }
+    if (!byId("view-flags").classList.contains("hidden")) { renderFlags(); return; }
+    if (q) document.querySelector(".hit")?.scrollIntoView({block: "center", inline: "center"});
+});
+
+renderMap();
+renderFights();
+renderCards();
+if (["#fights", "#cards", "#loot", "#events", "#flags"].includes(location.hash)) document.querySelector(`nav button[data-view="${location.hash.slice(1)}"]`).click();
+</script>
+</body>
+</html>

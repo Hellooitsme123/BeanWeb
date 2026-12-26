@@ -1,3 +1,40 @@
+// -- SHARED HELPERS --
+// Copied from the site-wide /script.js so the game doesn't depend on it.
+function byId(id) {
+    return document.getElementById(id);
+}
+function randNum(min, max) {
+    min = Math.ceil(min);
+    max = Math.floor(max);
+    return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+function stepRound(num,step) {
+    let step_count = Math.round(num/step);
+    return step*step_count;
+}
+function tryAccess(obj,key,other=false) {
+    if (obj.hasOwnProperty(key)) {
+        return obj[key];
+    } else {
+        return other;
+    }
+}
+function clearChildren(myNode) {
+    while (myNode.firstChild) {
+        myNode.removeChild(myNode.lastChild);
+    }
+}
+function objectToArray(object) {
+    let arr = [];
+    for (let i =0; i < Object.keys(object).length; i++) {
+        arr.push(object[Object.keys(object)[i]]);
+    }
+    return arr;
+}
+Array.prototype.move = function (from, to) {
+    this.splice(to, 0, this.splice(from, 1)[0]);
+};
+
 const lib = {
     slope(loc, min, max, ...points) {
         // points [x,y] where x is position and y is value. For example, 0.2 is 1 and 0.5 is 0.2, meaning if loc is 0.3, value will be closer to 0.2 than 0.5,  
@@ -69,35 +106,20 @@ const lib = {
         }
         return value;
     },
+    /** One upgrade value onto the old one: numbers add, arrays add slot by slot, anything else (or a stat the card didn't have) replaces it. */
     enhUpgrade(original,change) {
-        if (typeof original == 'number') {
+        if (original == null) return structuredClone(change);
+        if (typeof original == 'number' && typeof change == 'number') {
             return original + change;
         }
-        if (typeof original == 'object') {
+        if (Array.isArray(original) && Array.isArray(change)) {
             let newValue = structuredClone(original);
-            for (let i = 0; i < original.length; i++) {
-                newValue[i] += change[i];
+            for (let i = 0; i < change.length; i++) {
+                newValue[i] = (newValue[i] ?? 0) + change[i];
             }
             return newValue;
         }
-    },
-    levelUp(card,levels) {
-        for (let i =0; i < levels; i++) {
-            let upgrading = card.upgrades;
-            if (upgrading[card.level+1] == undefined) {
-                break
-            }
-            let upgradeStats = card.upgrades[card.level+1];
-            card.level += 1;
-            for (let i = 0; i < upgradeStats.stats.length; i++) {
-                let upgStat = upgradeStats.stats[i];
-                let upgAttr = upgStat[0]; // get attributes and values
-                let upgValue = upgStat[1];
-                card[upgAttr] = lib.enhUpgrade(card[upgAttr],upgValue); // enhanced upgrade function for array compatibility
-            }
-        } 
-        return card;
-        
+        return structuredClone(change);
     }
 };
 const specialEvent = {
@@ -125,7 +147,6 @@ const specialEvent = {
      */
     addOption(html,choice,special,elem) {
         let option = document.createElement("div");
-        console.log(option);
         option.classList.add("specialcard");
         option.innerHTML = html;
         option.setAttribute("data-choice",choice);

@@ -5,12 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CARD BATTLES</title>
     <link rel="stylesheet" href="style.css">
+    <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/shaders@5/dist/js/bundle.js" crossorigin>
+    <link rel="modulepreload" href="menu-shader.js">
     <link rel="icon" type="image/x-icon" href="img/cards/froster.png">
-    <script type="module" src="/node_modules/fs-web/fs.min.js"></script>
-    <script type="module" src="/node_modules/buffer/index.js"></script>
     
 </head>
-<body>
+<body data-screen="menu"> <!-- data-screen: id of the screen fullSD last showed; style.css shows #menu-shader on some -->
    
     <div id="filler" style="margin-bottom:-36.5px;opacity: 0;">
         filler
@@ -49,6 +49,7 @@
             </mask>
         </defs>
     </svg>
+    <div id="global-tooltips"></div>
     <div id="transition">
         <p>FILLER</p>
     </div>
@@ -68,6 +69,7 @@
                     Open Shop
                 </button>
             </div>
+            <div id="battle-rewards" class="is-hidden"></div> <!-- the last win's drops (renderBattleRewards) -->
             <div id="offer-wrapper" class="hide">
                 <div id="cardoffer" class="hide" data-taken="no">
     
@@ -79,36 +81,7 @@
             <div id="special-wrapper">
                 
             </div>
-            <div id="special" class="hide">
-                <h2 id="specialtitle">SPECIAL</h2>
-                <div id="sc1" class="specialcard">
-                    
-                </div>
-                <div id="sc2" class="specialcard">
-                    
-                </div>
-                <div id="sc3" class="specialcard">
-                    
-                </div>
-                <!---
-                <div id="easymode">
-                    <h2>Easy</h2>
-                </div>-->
-            </div>
-            <div id="special2" class="hide">
-                <h2 id="specialtitle2">SPECIAL</h2>
-                <div id="sc1a" class="specialcard">
-                    
-                </div>
-                <div id="sc2a" class="specialcard">
-                    
-                </div>
-                <div id="sc2a" class="specialcard">
-                    
-                </div>
-                
-            </div>
-            <button id="reroll" class="reroll" type="button">Reroll (15 coda coins)</button>
+            
             <p id="aftertext"></p>
             <hr>
             <div id="proceedoverview">
@@ -126,6 +99,8 @@
             </div>
             <h4 id="inventoryspecialtext"></h4>
             <button type="button" id="magnify" class="open-modal-btn" data-target="magnify-overlay">🔍</button>
+            <button type="button" id="journal-btn" class="open-modal-btn" data-target="journal-overlay" title="Journal: the story so far and what you found out">📖</button>
+            <button type="button" id="save-file-btn" title="Download your save (from when you arrived here)">💾</button>
             <h4 id="playerpower" class="hide">Power: 0</h4>
             <h3>Inventory</h3>
             <div id="plrinventory">
@@ -159,42 +134,54 @@
                     
                     <hr>
                     <div class="modal-content" id="modal-content3">
-                        <h2 style="text-align:center;">Cards</h2>
-                        <div id="asp-1-flex" class="event-flex">
-                            <div id="opt1" class="asp-1">
-                                <div id="opt1-main" class="asp-main">
-
-                                </div>
-                                <div id="opt1-tag" class="asp-tag">
-
-                                </div>
+                        <div id="shop-cards-container">
+                            <h2 style="text-align:center;">Cards</h2>
+                            <div id="asp-1-flex" class="event-flex">
+                                <!-- Phase 5: slots are built by buildShopSlots() from the event's `slots` -->
                             </div>
-                            
-                            <div id="opt2" class="asp-1">
-                                <div id="opt2-main" class="asp-main">
-
-                                </div>
-                                <div id="opt2-tag" class="asp-tag">
-
-                                </div>
+                        </div>
+                        <div id="shop-relics-container">
+                            <h2 style="text-align:center;">Relics</h2>
+                            <div id="asp-2-flex" class="event-flex">
+                                <!-- Phase 5: slots are built by buildShopSlots() from the event's `slots` -->
                             </div>
-                            
-                            <div id="opt3" class="asp-1">
-                                <div id="opt3-main" class="asp-main">
-
-                                </div>
-                                <div id="opt3-tag" class="asp-tag">
-
-                                </div>
-                            </div>
-                            
                         </div>
                         
+                        <!-- * IMPORTANT, MOVE REROLL TO SPECIAL EVENT ONLY IF THERE IS A SPECIAL EVENT -->
+                        <button id="reroll" class="reroll" type="button">Reroll (15 coda coins)</button>
                     </div>
                 </div>
                 
             </div>
             
+        </div>
+        <!-- Phase 7.12: journal (renderJournal in script.js) -->
+        <div id="journal-overlay" class="modal-overlay hide">
+            <div id="journal-wrapper" class="modal-wrapper">
+                <div class="close-btn-wrapper">
+                    <button class="close-modal-btn" data-target="journal-overlay">
+                        Close
+                    </button>
+                </div>
+                <div class="tab">
+                    <button id="journal-story-tablink" class="tablinks" onclick="openTab(event,'journalstorytab')">
+                        Story So Far
+                    </button>
+                    <button id="journal-found-tablink" class="tablinks" onclick="openTab(event,'journalfoundtab')">
+                        Discoveries
+                    </button>
+                </div>
+                <div id="journalstorytab" class="tabcontent">
+                    <h1 class="m-0">Story So Far</h1>
+                    <hr>
+                    <div class="modal-content journal-content" id="journal-story"></div>
+                </div>
+                <div id="journalfoundtab" class="tabcontent">
+                    <h1 class="m-0">Discoveries</h1>
+                    <hr>
+                    <div class="modal-content journal-content" id="journal-discoveries"></div>
+                </div>
+            </div>
         </div>
         <div id="magnify-overlay" class="modal-overlay hide">
             <div id="magnify-wrapper" class="modal-wrapper">
@@ -275,6 +262,7 @@
             <h2>Easy</h2>
         </div>-->
     </div>
+    <!-- !-- CURRENT CHARACTER SELECT -->
     <div id="startingmods" class="hide">
         <div class="startmods" data-character="nephew">
             <h2 style="color:green;">Nephew</h2>
@@ -284,16 +272,45 @@
         <div class="startmods" data-character="janjo">
             <h2 style="color:gray;">Janjo</h2>
             <hr>
-            <p>Start with 2 .text-bold{random} cards and a .text-bold{random} relic. 100 health and 4.5 mana gain.</p>
+            <p>Start with 2 .bold{random} cards and a .bold{random} relic. 100 health and 4.5 mana gain.</p>
         </div>
-        <div class="startmods" data-character="greg" class="hide">
+        <div class="startmods" data-character="greg">
             <h2 style="color:rgb(208, 113, 113);">Greg</h2>
             <hr>
             <p>You can go in debt in shops, start with golden shovel relic and a spearman with half health.</p>
         </div>
+        <div class="startmods" data-character="cheesedino">
+            <h2 style="color:rgb(230, 170, 40);">Cheese Dino</h2>
+            <hr>
+            <p>Start with Cheese Dino on the board, a cleaver and a deadstep.</p>
+        </div>
+    </div>
+    <!-- menu plasma (menu-shader.js): outside #menu so it can stay up behind the mode and character screens -->
+    <canvas id="menu-shader" aria-hidden="true"></canvas>
+    <!-- !-- CHARACTER SELECT -->
+    <div id="character-select" class="hide">
+        <div id="character-header-wrapper">
+            <h1 id="character-header"> Choose Your Character </h1>
+        </div>
+        <div id="character-stage">
+            <div id="character-portrait"> <!-- bobs (CSS animation) -->
+                <div id="character-portrait-tilt"> <!-- tilted by vanilla-tilt in buildCharacterSelect() -->
+                    <div id="character-portrait-art"></div> <!-- swapped per character by showCharacterDetails() -->
+                </div>
+            </div>
+        </div>
+        <div id="character-details">
+            <h1 id="character-name">Name</h1>
+            <div id="character-stat-details"></div>
+            <div id="character-description"></div>
+            <button type="button" id="character-choose" disabled>CLICK TO SELECT</button>
+        </div>
+        <!-- tiles are built by buildCharacterSelect() (script.js) from data.js `characters` -->
+        <div id="character-options-list"></div>
     </div>
     <div id="menu">
-        <div id="background">
+        <div id="main-wrapper">
+            <div id="background"></div>
             <div id="gametitle-wrapper"><h1 id="gametitle">QUEST FOR BEAN</h1></div>
             
             <div class="open-modal-btn-wrapper">
@@ -307,11 +324,17 @@
                     Unlocks
                 </button>
             </div>
+            <div class="open-modal-btn-wrapper">
+                <button id="saves-btn" class="open-modal-btn" data-target="saves-modal-overlay">
+                    Saves
+                </button>
+            </div>
             <button id="play">
                 PLAY
             </button>
+            <button id="continue-run" class="hide">CONTINUE RUN</button>
         </div>
-        <p id="versiontext">v0.5pre - Tetrafluoresce</p>
+        <p id="versiontext">v0.5 - IGHTMARISHLY</p>
     </div>
     <div id="game" class="hide">
         <h2 id="battletitle">FIGHT AGAINST</h2>
@@ -361,7 +384,11 @@
                 <br><br>
                 <button type="button" id="togglecardmode">Toggle Card Mode (Current: Use)</button>
             </div>
-            <table id="cards">
+            <div id="consumablebox">
+                <div id="consumables">
+                </div>
+            </div>
+            <div id="cards">
                 <tr class="cardrow">
                     <td id="c1" class="card"></td>
                     <td id="c2" class="card"></td>
@@ -376,11 +403,11 @@
                     <td id="c9" class="card"></td>
                     <td id="c10" class="card"></td>
                 </tr>
-            </table>
+            </div>
         </div>
         <div id="enemy-div">
             <h3 style="margin:0;">Opponent Cards</h3>
-            <table id="oppcards">
+            <div id="oppcards">
                 <tr class="cardrow">
                     <td id="o1" class="card"></td>
                     <td id="o2" class="card"></td>
@@ -395,7 +422,7 @@
                     <td id="o9" class="card"></td>
                     <td id="o10" class="card"></td>
                 </tr>
-            </table>
+            </div>
             <div class="player-bar" style="float:right;">
                 <span id="p2" class="player-name" style="display:inline;">>Player 1: 500 health</span>
                 <div class="health-container">
@@ -412,6 +439,7 @@
 
                 </div>
             </div>
+            <div id="boss-intents" class="boss-intents is-hidden"></div>
         </div>
         
         <button type="button" id="turn">End Turn</button>
@@ -443,73 +471,150 @@
                 </button>
             </div>
             <div id="changelogtab" class="tabcontent">
-                <h1>Update v0.5pre - Tetrafluoresce (SPREAD THE TRUTH) [2/1/2026]</h1>
+                <h1>Update v0.5 - Nightmarishly [12/26/2026]</h1>
                 <hr>
                 <div class="modal-content" id="modal-content">
                     <h3>Important Note</h3>
-                    <p>DO NOT FALL FOR THE LIES</p>
-                    <h3>New GUI!</h3>
-                    <p>Card limit uncapped! The inventory is now dynamic so you can have as many cards as you want, and for QOL those with wider screens can now see both player and opponent inventory.</p>
-                    <p>You can now select as many cards as you want! .text-bold{Some cards can attack multiple selected cards.}</p>
-                    <h3>Unlocks</h3>
-                    <p>Temporarily removed due to the fact that no one uses them.</p>
-                    <h3>Fast Track</h3>
-                    <p>Intended to be expanded on. You can now skip various locations like Deric's Dance Club.</p>
+                    <p>.text-quote{"CALLING ALL ART! I am too lazy to draw more so even though a ton of new artworks were added this update there's like half of the cards that show literally nothing. Relics and items also show nothing."} - .bold{Oracle} (???)</p>
+                    <p>Also too much stuff was added so mobile support is completely down the drain </p>
+                    <h3>Saving!</h3>
+                    <p>Your run now saves. Leave in the middle of a run and pick it back up later with Continue Run.</p>
+                    <h3>Characters</h3>
+                    <p><b>Four characters, each with their own story and goal on the Quest for Bean.</b> NPCs also react to choices in the run.</p>
+                    <ul>
+                        <li>.text-large{<b>Nephew</b>} - The original. 3 spearmen now instead of 2 to incentivize actually adding stuff to your deck.</li>
+                        <li>.text-large{<b>Greg</b>} - Added back! Can go into <b>debt</b> in shops, but the Loan Shark is never far behind. The more debt you are in, the more suffering you will have to endure.</li>
+                        <li>.text-large{<b>Janjo</b>} - Random deck, a random relic, and his trusty Charred Pan.</li>
+                        <li>.text-large{<b>Cheese Dino</b>} - Unlockable. Starts every battle on the board himself .bold{(sentinel cards are gone now as characters use ultimates and innate abilities instead, cheese dino is the only remaining sentinel)}, and comes back after he dies.</li>
+                        <li>UncleMan is gone while his factory is under construction after Arsonist burned it down.</li>
+                    </ul>
+                    <p><b>Ultimates:</b> every character has a special ability that charges up in battle. UNLEASH it from the panel next to your health.</p>
+                    <h3>Battle Overhaul</h3>
+                    <ul>
+                        <li><b>Enemy intents</b> - see what each enemy card will do next turn. Bosses show their own moves under their health bar.</li>
+                        <li><b>Swapping</b> - swap two of your cards for 1 mana. A card that acts is <b>exposed</b> and becomes the enemy's target, so hiding your cards in the back will no longer work.</li>
+                        <li><b>Targeted healing</b> - click a heal card, then the card (or yourself) you want to heal.</li>
+                        <li><b>Base stats</b> - cards now have base stats, and all changes are 'modifiers', so cards can no longer heal over their base health and it gets stored as block.</li>
+                        <li>New keywords: <b>Armor, Shield, Thorns, Taunt, Reach, Overflow, Advance, Rearguard</b>. Each has a special effect on the card based on circumstances.</li>
+                        <li>Status effects now properly stack and wear off. Stun, freeze and confusion give a turn of immunity when they end.</li>
+                        <li>.text-red{Death Mode} starts at turn 12, so fights can't drag on forever, also scaling enemy attack with it and each subsequent Death Mode after.</li>
+                        <li>Bosses reworked: boss abilities at set health points, and bosses that fight back on their own. Lord K, the Traffic Lord, DJ Neon and more.</li>
+                        <li>After a battle, enemies drop loot like items (potions, coupons, etc.), relics, cards, and coins depending on their difficulty.</li>
+                    </ul>
+                    <h3>LOOT TABLES</h3>
+                    <ul>
+                        <li>Cards, relics, and events are now in pools with weights that change based on rarity. Cards & relics have rarities from common to legendary that determine their cost as well as indicate their power.</li>
+                        <li>Events and location placing is now unique in a ginormous object that organizes and provides pools, shuffling, and choosing from certain options that gives many dynamic run paths.</li>
+                    </ul>
                     <h3>New Cards</h3>
                     <ul>
-                        <li>.text-bold{Sentinel Cards} - Cards that act as a character like Nephew, and many cards work around it. Also added 4 Cheese Dino related cards.</li>
-                        <li>Added Wrath</li>
-                        <li>Added Defensive Stance</li>
-                        <li>Added Enrage</li>
-                        <li>Added Shield</li>
-                        <li>Added Ash Core</li>
-                        <li>Added Rotten Glob</li>
+                        <li><b>Card upgrades can branch</b> - pick one of two paths.</li>
+                        <li><b>Subtypes!</b> - Cards can now be aligned to certain 'factions' to add more synergy.</li>
+                        <li>Longsper, Skirmisher, Mortar, Sanguine Totem, Ray Gun</li>
+                        <li>Bean Sprout, War Drum, Zealot, Praise, Death to Coda</li>
+                        <li>Starfall and Grand Feast (Unique)</li>
+                        <li>Cheese Dino cards: Cleaver Dash, Dinosaur Tooth, Deafening Scream, Reflection of Radiance</li>
+                        <li>Hollow Core and Memory</li>
                     </ul>
                     <h3>Removed Features</h3>
                     <ul>
-                        <li>Removed grandfather oak</li>
-                        <li>Removed Greg</li>
+                        <li>Sentinel cards are no longer cards you can get (Forest Lake gives ultimate charge instead).</li>
+                        <li>Blueprint</li>
                     </ul>
-                    <h3>New relics</h3>
+                    <h3>New Relics</h3>
                     <ul>
-                        <li>Reworked golden shovel</li>
+                        <li>Relics are unique now - no more duplicates. Bosses let you pick 1 of 3.</li>
+                        <li>Construct's Hard Hat, Hustler's Sleeve, Dripping Veil, Fractured Bone Mask, Aftershock Gauntlet, Eclipsed Toxin</li>
+                        <li>BeanMelon Propaganda Poster</li>
+                        <li>The Prize Catch... while it's fresh.</li>
+                        <li>Charred Pan (Janjo), Crimson Telescope, Rock Charm, Glowrock, Sire's & Siree's Helmets, Delivery Drone, Mana Module</li>
+                        <li>.bold{Reworked:} Flame Bean, Rusty Watch, Grandfather Oak, Life Capsule, Coin Sack, Party Hat, Trash Can, Soul Lantern</li>
                     </ul>
                     <h3>New Locations</h3>
                     <ul>
-                        <li>A few locations added and deleted.</li>
-                        <li>Added more special events.</li>
-                        <li>Added blessing events that can appear if you're a good person.</li>
-                        <li>Stage 1 Part 2a, .text-purp{Burnt Factory}, was slightly expanded.</li>
-                        <li>Stage 2a, Feebole Mines, is under construction.</li>
+                        <li><b>30+ new events</b> in every area, randomly occurring depending on the run.</li>
+                        <li>The world remembers what you did, so watch out. Actions in each event can influence what happens later.</li>
+                        <li>Conversations - at some stops you can choose a dialogue option, possibly changing the outcome.</li>
+                        <li>Look around for secrets, keeping track of it all in your <b>Journal</b>.</li>
+                        <li>.text-purp{Hole of Opportunities + Marco Labs} - a secret route under Owarp. You just have to jump in the hole, unlocking an alt path that can possibly lead to unlocks in the future.</li>
+                        <li>.text-blue{Feebole} expanded - a fish market, a feebolum smelter, messages in bottles.</li>
+                        <li>Stage 2a/2b - <b>Feebole Mines</b> and the .text-purp{Mystic Forest} have their first stops.</li>
+                    </ul>
+                    <h3>UI Changes</h3>
+                    <ul>
+                        <li><b>Main menu</b> - new nightmarishly animated background, plus <b>Saves</b> and <b>Unlocks</b> buttons.</li>
+                        <li><b>Character select</b> - a big tilting portrait of each character, with their stats, starting deck and relics.</li>
+                        <li><b>Save button</b> in the top-right corner during a run.</li>
+                        <li><b>Battle screen:</b>
+                            <ul>
+                                <li>Enemy cards show their <b>intent</b> badges.</li>
+                                <li>Exposed cards glow red.</li>
+                                <li>The <b>ultimate panel</b> sits under your health bar.</li>
+                                <li>A box under the enemy's health bar shows the boss's own moves.</li>
+                                <li>Hovering a card with Reach outlines what it can hit.</li>
+                                <li>The Draw button shows what it costs.</li>
+                            </ul>
+                        </li>
+                        <li><b>Cards:</b>
+                            <ul>
+                                <li>Cards shrink on narrow screens so their stats don't wrap.</li>
+                                <li>The full-screen card view lists every upgrade by name.</li>
+                                <li>Feebolum-coated cards get a green-brown edge. [WIP LOOKS UGLY]</li>
+                            </ul>
+                        </li>
+                        <li><b>Story screen:</b>
+                            <ul>
+                                <li>Text types itself out (click to show it all).</li>
+                                <li>Characters have their own colours and round portraits.</li>
+                                <li>Choices tell you what happened after you pick them.</li>
+                                <li>Luck based choices show their odds with a 🎲.</li>
+                            </ul>
+                        </li>
+                        <li><b>Crossroads</b> - pick your path, with an icon for each kind of stop.</li>
+                        <li><b>Backpack</b> - a <b>Journal</b> (📖) button, and hints that tell you when to click a card.</li>
+                        <li><b>Card packs</b> - open a pack and pick the card you want.</li>
+                        <li>Modifiers without an icon show as text instead of a broken image.</li>
                     </ul>
                     <h3>Other Additions:</h3>
                     <ul>
-                        <li>Added a few changes to make mobile UI slightly more appealing.</li>
+                        <li>Shops: 5 cards and 3 relics, one reroll, and services to upgrade or remove a card. Prices are no longer random, but determined on rarity.</li>
+                        <li>Battle rewards wait for you at the next stop.</li>
+                        <li><b>Unlocks are back!</b> Massacre, Charity and Cheese Dino unlock new things.</li>
+                        <li>New enemies: the Loan Shark, the Universal Guardian, Marco, the Red Star Cultists and more.</li>
                     </ul>
                     <h3>Balance Changes:</h3>
                     <ul>
-                        <li>Nerfed a lot of upgrades to cost less and give less buffs.</li>
-                        <li>Nerfed Weakener -> .text-negative{Weaken Amount 10 -> 5}</li>
-                        <li>Changed loot tables slightly</li>
-                        <li>Nerfed Ethereal Guardian .text-negative{Damage 60 -> 50}</li>
-                        <li>Nerfed Reaper .text-negative{Damage 50 -> 30}</li>
-                        <li>Nerfed Bubblemancer .text-negative{Mana Cost 2.5 -> 3}</li>
-                        <li>Buffed Hot Potato .text-positive{Mana Cost 1 -> 2}, .text-positive{Timer 4 -> 3}</li>
-                        <li>Nerfed Ninja .text-negative{Damage 30 -> 20}</li>
+                        <li>Reworked Lord K -> .minus{No more +250% strength}, .plus{armored cards, swinging at player cards every turn, Meteor Slam at 75/50/25% health}</li>
+                        <li>Nerfed Traffic Lord -> .minus{Health 650 -> 550}, .minus{Mana gain 6 -> 5}, .minus{level 1 cards, no Mana Generator}, Mana Drain on a schedule</li>
+                        <li>DJ Neon -> .plus{Packed Dance Floor: your 1-mana cards cost 1.5 in his fight}</li>
+                        <li>Fake Coins -> .minus{Juggernaut replaced with a Cannoneer}</li>
+                        <li>Buffed Stop Sign -> .plus{Cooldown 3 -> 2}, .plus{Starting cooldown 2 -> 1}</li>
+                        <li>Nerfed Cultist Swarm -> .minus{Mana Cost -> 4}</li>
+                        <li>Nerfed Ethereal Guardian -> .minus{20 atk / 50 hp}, .text-blue{reworked} it to give .plus{an invincibility shield that blocks 1 hit every 3 turns}</li>
+                        <li>Drawing: .plus{the first draw each turn costs 2 mana instead of 3} (enemies too)</li>
+                        <li>Battle coins .minus{x0.75}, but shop prices now follow rarity</li>
+                        <li>Lots of card and relic tweaks. The game is changed.</li>
                     </ul>
                     <h3>Bug Fixes:</h3>
                     <ul>
-                        <li>Fixed divine shield causing infinite health</li>
-                        <li>Fixed support cards not buffing the selected card</li>
-                        <li>Fixed exhaust cards being able to be used more than once</li>
-                        <li>Fixed Janjo being able to start with 2 healing cards</li>
+                        <li>Status effects never actually stacked. Now they do.</li>
+                        <li>Destroying 3 Spearmen never unlocked Massacre.</li>
+                        <li>Every offered relic was given twice.</li>
+                        <li>Janjo's start crashed about half the time.</li>
+                        <li>Items that last a number of battles lasted one battle too many.</li>
+                        <li>Greg's IOU card did nothing. It now gives mana for your debt and a shield.</li>
+                        <li>Lots more.</li>
                     </ul>
                     <h3>Next Update?</h3>
-                    <p>Complete Adding Feebole Mines & Burnt Factory</p>
-                    <p>Rework Greg</p>
-                    <p>Add rest of Cheese Dino & Nephew sentinel cards.</p>
+                    <p>To counter action cards not being able to take damage, maybe allow them to be targeted and instead give some death actions, like shield giving shield automatically on attack, similar to heal orb exploding.</p>
+                    <p>Add Nightmarishly. Unfortunately the name of the update was not added.</p>
+                    <p>Complete Feebole Mines & the Mystic Forest</p>
+                    <p>Work on Sewers & Loda Fortress.</p>
+                    <p>Expand the Burnt Factory and the underground</p>
+                    <p>New bosses + characters? (Lavender, Whim, UncleMan)</p>
+                    <p>Relic art</p>
                     <h3><s>Other Information:</s></h3>
-                    <div class="tab tab-mini hide">
+                    <div class="tab tab-mini">
                         <button class="tablinks-mini tablinks" onclick="openMiniTab(event,'cardstab')">
                             All Cards
                         </button>
@@ -577,11 +682,11 @@
                     </ul>
                     <h3>Other Not Shown Mechanics</h3>
                     <ul>
-                        <li>Reloading - At the start of each round and reload, your hand consists of .text-bold{inventory length} cards. 1 card is added to your queue at the end of each turn. If you spend all cards in your hand, you will have to end turn to reload.</li>
+                        <li>Reloading - At the start of each round and reload, your hand consists of .bold{inventory length} cards. 1 card is added to your queue at the end of each turn. If you spend all cards in your hand, you will have to end turn to reload.</li>
                         <li>Exhaust/Battle Deck - The battle deck is different from your actual deck. During a battle, a variety of factors can change the deck available to you. Exhaust cards will remove themselves from the battle deck after use. If you reload before using one, it is possible to have multiple.</li>
                         <li>Relics - They give special effects like extra damage and health, or an upgrade for one specific card.</li>
-                        <li>Enemy Modifiers - Some enemies have special abilities, like Lord K's .text-bold{.text-red{Meteor Strike}} and Traffic Lord's .text-bold{Turn Block}. As of current only a few are displayed.</li>
-                        <li>Card Modifiers - You can add modifiers to your cards like an .text-bold{Infernal Foil}, which makes it resistant to fire. Coming soon.</li>
+                        <li>Enemy Modifiers - Some enemies have special abilities, like Lord K's .bold{.text-red{Meteor Strike}} and Traffic Lord's .bold{Turn Block}. As of current only a few are displayed.</li>
+                        <li>Card Modifiers - You can add modifiers to your cards like an .bold{Infernal Foil}, which makes it resistant to fire. Coming soon.</li>
                     </ul>
                     <h3>What Else?</h3>
                     <p>Some cards have special mechanics, like soul keeper or solar prism. You will slowly discover these as you play. If you want to know every card's attributes, go to the changelog and scroll down. Have fun!</p>
@@ -594,7 +699,7 @@
                 <hr>
                 <div class="modal-content" id="modal-content3">
                     <h3>Sizing</h3>
-                    <p>Let <i>w:h</i> be width to height ratio.<br>All cards have a <i>7:8</i> size ratio. (~0.875)<br>All background images have a roughly <i>11:5</i> size ratio. (~2.2) .text-yell{## Note - Some images (like DJ Neon image) have a ratio of 2.6}</p>
+                    <p>Let <i>w:h</i> be width to height ratio.<br>All cards have a <i>7:8</i> size ratio. (~0.875)<br>All card packs have a <i>7:10</i> (420:600px) size ratio.<br>All background images have a roughly <i>11:5</i> size ratio. (~2.2) .text-yell{## Note - Some images (like DJ Neon image) have a ratio of 2.6}</p>
                     <h3>SVG Usage</h3>
                     <p style="mask:url(#mask-1);">This is mask 1. I love mask 1. Mask one is my life.</p>
                     <p>Each card has a 1% chance of gaining either a dotted or striped mask. If you get one, you're lucky!</p>
@@ -656,6 +761,27 @@
         </div>
         </div>
     </div>
+    <div class="modal-overlay hide" id="saves-modal-overlay">
+        <div class="modal-wrapper" id="saves-modal-wrapper">
+            <div class="close-btn-wrapper">
+                <button class="close-modal-btn" data-target="saves-modal-overlay">
+                    Close
+                </button>
+            </div>
+            <div class="modal-content saves-content">
+                <h1>Saves</h1>
+                <hr>
+                <p>Your run saves itself when you arrive at a location and after you win a battle. CONTINUE RUN on the menu takes you back there.</p>
+                <h3>Saved run</h3>
+                <p id="save-status">No saved run.</p>
+                <h3>Save file</h3>
+                <p>Clearing your browser's history or site data deletes the save. Download a save file (it also keeps your unlocks) to bring it back later.</p>
+                <button type="button" id="download-save">Download save file</button>
+                <label class="load-save-label">Load save file <input type="file" id="load-save" accept=".json,application/json"></label>
+                <button type="button" id="delete-save">Delete saved run</button>
+            </div>
+        </div>
+    </div>
     <div id="unlock-notif" class="hide">
         <div class="close-btn-wrapper">
                 <button class="close-modal-btn" data-target="unlock-notif">
@@ -672,6 +798,7 @@
         <button class="cheat-btn" type="button" data-cheat="2">Gain Card</button>
         <button class="cheat-btn" type="button" data-cheat="3">Gain Coins</button>
         <button class="cheat-btn" type="button" data-cheat="5">Gain Relic</button>
+        <button class="cheat-btn" type="button" data-cheat ="7">Gain Item</button>
         <button class="cheat-btn" type="button" data-cheat="4">Upgrade</button>
         <button class="cheat-btn" type="button" data-cheat="6">Set Location</button>
         <p id="locationsarr_show" class="text-miny text-code"></p>
@@ -680,9 +807,10 @@
         <source src="sounds/draw-card.mp3" type="audio/mpeg">
     </audio>
     <button id="togglevolume" type="button">Toggle Volume</button>
-    <script src="../../script.js"></script>
     <script src="data.js"></script>
     <script src="lib.js"></script>
     <script src="script.js" defer></script>
+    <script type="module" src="menu-shader.js"></script>
+    <script src="vanilla-tilt.min.js"></script>
 </body>
 </html>
