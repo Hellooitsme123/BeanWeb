@@ -8,6 +8,8 @@ const TITLE_ID = 'idmx8tqbjt0fs122wcy';
 const canvas = document.getElementById('menu-shader');
 const menu = document.getElementById('menu');
 const gametitle = document.getElementById('gametitle');
+// The Dither layers that draw 'nightmarishly' and 'quest for bean': shown on the main menu only.
+const TITLE_LAYERS = ['idmx8xbvbvtljviybxo', 'idmx8tzhyjww1hofk02'];
 
 const components = [
   {
@@ -147,8 +149,19 @@ async function start() {
   // The shader draws the title now, so hide the old HTML banner.
   // Wait a couple of frames so the first image is on the canvas, then fade it in.
   requestAnimationFrame(() =>
-    requestAnimationFrame(() => menu.classList.add('shader-active'))
+    requestAnimationFrame(() => {
+      menu.classList.add('shader-active');
+      document.body.classList.add('menu-shader-running');
+    })
   );
+
+  // The plasma stays up behind the mode and character screens (style.css), but the titles belong to the menu.
+  const syncTitleLayers = () => {
+    const onMenu = document.body.dataset.screen === 'menu';
+    TITLE_LAYERS.forEach((id) => shader.update(id, { visible: onMenu }));
+  };
+  new MutationObserver(syncTitleLayers).observe(document.body, { attributeFilter: ['data-screen'] });
+  syncTitleLayers();
 
   // script.js rewrites #gametitle ("You Lose..", "Victory!", ...).
   // Mirror those changes into the shader's title text.

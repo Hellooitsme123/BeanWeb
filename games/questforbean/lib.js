@@ -106,35 +106,20 @@ const lib = {
         }
         return value;
     },
+    /** One upgrade value onto the old one: numbers add, arrays add slot by slot, anything else (or a stat the card didn't have) replaces it. */
     enhUpgrade(original,change) {
-        if (typeof original == 'number') {
+        if (original == null) return structuredClone(change);
+        if (typeof original == 'number' && typeof change == 'number') {
             return original + change;
         }
-        if (typeof original == 'object') {
+        if (Array.isArray(original) && Array.isArray(change)) {
             let newValue = structuredClone(original);
-            for (let i = 0; i < original.length; i++) {
-                newValue[i] += change[i];
+            for (let i = 0; i < change.length; i++) {
+                newValue[i] = (newValue[i] ?? 0) + change[i];
             }
             return newValue;
         }
-    },
-    levelUp(card,levels) {
-        for (let i =0; i < levels; i++) {
-            let upgrading = card.upgrades;
-            if (upgrading[card.level+1] == undefined) {
-                break
-            }
-            let upgradeStats = card.upgrades[card.level+1];
-            card.level += 1;
-            for (let i = 0; i < upgradeStats.stats.length; i++) {
-                let upgStat = upgradeStats.stats[i];
-                let upgAttr = upgStat[0]; // get attributes and values
-                let upgValue = upgStat[1];
-                card[upgAttr] = lib.enhUpgrade(card[upgAttr],upgValue); // enhanced upgrade function for array compatibility
-            }
-        } 
-        return card;
-        
+        return structuredClone(change);
     }
 };
 const specialEvent = {

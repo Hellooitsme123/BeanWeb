@@ -24,10 +24,21 @@ function newRun() {
         curlocationpart: 1,
         curlocationstage: "adventureStart",
         stageReturns: {},                   // where side stages return to, by "part.stage"
-        shopRerollAt: null,                 // location index where this shop's reroll was used
-        relicChosenAt: null,                // location index where the boss relic was taken
+        shopRerollAt: null,                 // curStopKey() of the shop whose reroll was used
+        shopFreeRerollAt: null,             // curStopKey() of the shop whose Quincy's Orb free reroll was used
+        battleRewards: null,                // the last win's drops (rollBattleRewards), shown at the next stop until you leave it
+        dropPity: {card: 0},                // card drop chance added since the last card drop (balanceRules.drops)
+        treasure: 0,                        // treasure meter: % chance of an item drop, spent by what drops (rollItemDrop)
+        relicChosenAt: null,                // curStopKey() of the stop where the boss relic was taken
+        cardPack: null,                     // the pack opened at a Card Packs stop: {at: curStopKey(), pack, offers: [names], picked}
         skipped: false,                     // the last stop was skipped (the next one may show its alt text)
         skippedAlt: false,
+        flags: {},                          // what happened this run (setFlag/hasFlag; "visited:<loc>" is set on every stop)
+        usedEvents: [],                     // pool entries already rolled this run (rollPool: no repeats)
+        journal: [],                        // Phase 7.12: discoveries written down this run ({title, text, at})
+        storyLog: [],                       // Phase 7.12: each stop's story as it was read ({title, text})
+        fightFraming: null,                 // Phase 7.14: how you set up this stop's fight ({at: curStopKey(), name}; balanceRules.fightFraming)
+        laterFramings: [],                  // fight setups waiting for a named stop further on ({at: "loc:<name>", name})
     };
 }
 var Run = newRun();
@@ -72,6 +83,8 @@ var menuscreen = byId("menu");
 var backgroundscreen = byId("background");
 var modescreen = byId("modes");
 var startmodsscreen = byId("startingmods");
+var characterselectscreen = byId("character-select");
+var selectedCharacter = null; // character-select: the tile clicked (details stay on it when the mouse leaves)
 var adventurescreen = byId("adventure");
 var curvolume = 0.4;
 var gamescreen = byId("game");
@@ -106,6 +119,7 @@ var textfinished = false;
 var currenttext = "";
 var currenttextnum = 0;
 var rerolls = 0;
+var freeRerolls = 0; // Quincy's Orb: free rerolls left at this stop's reward (used before the paid ones)
 var rerolled = false;
 // new run vars
 var unlocksLoaded = false;
@@ -126,9 +140,32 @@ var nextUid = 1;
 function newUid() {
     return "c" + nextUid++;
 }
-/** Keys of battle-deck cards that can still be drawn (not exhausted or disabled this battle). */
+/** Keys of battle-deck cards that can still be drawn (not exhausted or disabled this battle, not a uniqueinventory card already on the board). */
 function drawableKeys(plr) {
-    return Object.keys(plr.battledeck).filter((k) => !plr.battledeck[k].exhausted);
+    return Object.keys(plr.battledeck).filter((k) => !plr.battledeck[k].exhausted && !heldUnique(plr,k));
+}
+/** uniqueinventory: while a card of that name is on its owner's board, no other copy can be drawn. It's back in the pool once that card leaves. */
+function heldUnique(plr,key) {
+    let entry = plr.battledeck?.[key];
+    return !!entry?.uniqueinventory && Object.values(plr.inventory ?? {}).some((c) => c.name == entry.name);
+}
+/** A uniqueinventory card reached the board: its other copies leave the rest of the draw order and the queue (the "Next Card" preview stays honest). */
+function uniqueLeavesPool(plr,name) {
+    let held = (k) => plr.battledeck?.[k]?.name == name;
+    if (plr.drawarr) plr.drawarr = [...plr.drawarr.slice(0,plr.drawarrindex), ...plr.drawarr.slice(plr.drawarrindex).filter((k) => !held(k))];
+    if (plr.queuearr) plr.queuearr = plr.queuearr.filter((k) => !held(k));
+    if (plr == p1 && plr.drawarr && !reloading) showNextCard();
+}
+/** The "Next Card" line under your board; after Drawback, the rest of the draw pile in order too. */
+function showNextCard() {
+    if (!p1.drawarr) return;
+    let next = p1.drawarr[p1.drawarrindex];
+    let html = "Next Card: "+(next ?? "reshuffling");
+    if (p1.drawRevealed) {
+        let pile = p1.drawarr.slice(p1.drawarrindex).map((k) => p1.battledeck[k]?.formal ?? k);
+        html += `<br><span class="draw-reveal">Draw pile: ${pile.join(" → ") || "empty"}</span>`;
+    }
+    battletext.innerHTML = html;
 }
 /** The drawable part of a battle deck, as an object (for randKey). */
 function drawableDeck(plr) {
@@ -222,138 +259,7 @@ var currentUnlocks = "";
 function randItem(arr) {
     return arr[Math.floor(Math.random()*arr.length)];
 }
-// IMPORTANT!!! //
-// LOCATIONS!! //
-var locationplacing = {
-    1: {
-        name: "Owarp",
-        stages: {
-            adventureStart: {
-                name: "adventureStart",
-                // change testfight to mysteryfight
-                set: ["home","roadtocoda","mysteryfight","owarpcenter","anyshops","mysteryfight2","janjovictory","mysteryloc","tallmart","mysteryloc2","behindtallmart","floatingnewspaper"],
-                anyshops: ["cosmeticshop"],
-                mysteryloc: ["cloakedhuman","speedingcar","none"],
-                mysteryloc2: ["tallmartroof","suddenurge"],
-                testfight: [],
-                mysteryfight: ["andreasappear,andreasvictory","goldslimeappear,goldslimevictory","phaserwizardappear,phaserwizardvictory"],
-                mysteryfight2: ["tavern,taverngroupvictory","potato,potatovictory"],
-                nextStage: "1.danceClub",
-            },
-            holeOfOpportunities: {
-                name: "holeOfOpportunities",
-                set: ["cavern"],
-                nextStage: "1.desolateOpening",
-                successor: "1.adventureStart"
-            },
-            "desolateOpening": {
-                name: "desolateOpening",
-                set: ["tunnel"],
-                nextStage: "1.marcoLabs",
-            },
-            "marcoLabs": {
-                name: "marcoLabs",
-                set: ["marcolabs"],
-                nextStage: "2.feebole:strangetunnel", // the marco labs route takes you all the way to part 2 (coda) stage 3 (feebole) at the location of strangetunnel
-            },
-            cityOutskirts: {
-                name: "cityOutskirts",
-                set: ["hedges","outcastvillage"],
-                substage: true,
-                successor: "1.adventureStart",
-            },
-            danceClub: {
-                name: "danceClub",
-                set: ["roadtocoda3","gregevent","danceclub","mysteryfight","mysteryloc","danceclub2","djneonvictory","danceclubbasement","rottenskeleton","mysteryloc2","power","mysteryloc3","danceclubexit","hotel","beanfactory2"],
-                gregevent: ["loanshark"],
-                mysteryfight: ["helloitsmeappear,helloitsmevictory","danceclubsign,fakecoinsvictory"],
-                mysteryloc: ["beancandispenser","neonrobot","slotmachine","none"],
-                mysteryloc2: ["danceclubroof","danceclubspill"],
-                power: ["power_discard","power_mana"],
-                mysteryloc3: ["collectorshut","none"],
-                nextStage: "1.beanFactory",
-            },
-            beanFactory: {
-                name: "beanFactory",
-                set: ["mysteryfight","unclerictorappear","mysteryloc"],
-                mysteryfight: ["beanfactory,cheesedinovictory"],
-                mysteryloc: ["securityguard","shippingsector","tastetestingsector"],
-                successor: "1.danceClub",
-                nextStage: "1.lordKSearch",
-            },
-            burntFactory: {
-                name: "burntFactory",
-                set: ["burningfactory","dyinghuskappear","dyinghuskvictory","flamebean"],
-                nextStage: "1.lordKSearch",
-                successor: "1.danceClub",
-            },
-            lordKSearch: {
-                name: "lordKSearch",
-                set: ["mysteryloc","roadtocoda4","gregevent","cheesedinofan","mysteryfight","lordkarena","lordkvictory","roadtocoda5","roadtocoda6","blessing","forestlake","mysteryloc2","trafficlordappear","trafficlordvictory"],
-                gregevent: ["loanshark"],
-                mysteryloc: ["strangealtar","unclemanstatue","none"],
-                mysteryloc2: ["crowattack","cardtornado","none"],
-                blessing: ["blessing_buriedsavings","blessing_purity"],
-                mysteryfight: ["forest1,banditsvictory","leafo,leafovictory"/*,"forestclearing,forestcastle,wisespiritsvictory"*/,"forest1,banditsvictory","leafo,leafovictory","forestclearing,forestcastle,wisespiritsvictory","lostcave"],
-                nextStage: "2.codaCity",
-            },
-        },
-    },
-    2: {
-        name: "Coda",
-        stages: {
-            codaCity: {
-                name: "codaCity",
-                set: ["coda","hotel2","cheesedinofan","jamodarcards","jamodarcards2","mysteryloc","madmechanicappear","madmechanicvictory","jamodarcards3","jamodarcardsroof","mysteryloc2","ancientlibrary","constructionsite","gregevent","mysteryloc3","stoneguardianappear","stoneguardianvictory","pathnorth"],
-                // stoneguardian could possibly be mysteryfight
-                gregevent: ["loanshark"],
-                mysteryloc: ["jamodarcardsvendingmachine","jamodarcardsdealer"],
-                mysteryloc3: ["bridge","maskedpeople"],
-                mysteryloc2: ["collectorshut","none"],
-                nextStage: "2.filoFields",
-            },
-            ancientLibrary: {
-                name: "ancientLibrary",
-                set: ["ancientlibrary1","moneymagic","mysteryfight","knowledge"],
-                mysteryfight: ["cursedtome,cursedtomevictory","owllibrarian,owllibrarianvictory"],
-                substage: true,
-                successor: "2.codaCity",
-            },
-            filoFields: {
-                name: "filoFields",
-                set: ["pathnorth2","filofields","mysteryfight","cheesedinofan","mysteryloc","wizardtree","filoriver","filocenter","filomeats","filodesert","redstarburstappear","redstarburstvictory","mysteryloc2","darkwaystone"],
-                mysteryfight: ["grasslurker,grasslurkervictory"],
-                mysteryloc: ["strongwinds"],
-                mysteryloc2: ["crimsonpedestal","lostexplorer"],
-                nextStage: "2.feebole",
-            },
-            lodaFortress: {
-                name: "lodaFortress",
-                set: [], // alt route
-            },
-            feebole: {
-                name: "feebole",
-                set: ["feeboledocks","blessing","fisherappear","fishervictory","strangetunnel","miningstore","cashiervictory"],
-                blessing: ["blessing_buriedsavings","blessing_purity"],
-                nextStage: "2.feeboleMines" // default option, you get to choose between fm and mf
-            },
-            feeboleMines: {
-                name: "feeboleMines",
-                set: ["zeend"],
-                successor: "2.feebole",
-            },
-            mysticForest: {
-                name: "mysticForest",
-                set: ["zeend"],
-                successor: "2.feebole",
-            },
-        },
-    },
-    3: {
-        name: "Jarj",
-    }
-};
-var keywords = ["anyshops","mysteryloc","mysteryloc2","mysteryloc3","mysteryloc4","mysteryfight","mysteryfight2","testfight","gregevent"];
+// locationplacing (the stages and their stop order) and keywords now live in data.js, so tools like docs/atlas.html can read them
 // TODO: VERY IMPORTANT! SWAPPING CURLOCATIONSTAGE.
 // curlocationstage is now the stage like 1.adventureStart
 // curlocationpart is now 1, 2, etc. like Coda
@@ -362,33 +268,65 @@ var curlocation;
 /**
  * Rolls the location list for one stage: resolves keywords (mysteryloc, anyshops...)
  * to a random pick, expands "a,b" entries, and drops "none".
+ * Object entries (data-driven variety; pools are data.js eventPools or inline arrays):
+ *   {gap: pool, count: n | [min,max]}    n stops rolled from the pool (default 1)
+ *   {shuffle: [locs], keep: n}           n of the listed stops, in random order (default all)
+ *   {choose: pool, options: n, via: loc} the player picks 1 of n rolled stops at a crossroads (see chooseToken)
  * @returns {String[]} location names in order
  */
 function buildLocationSequence(part, stage) {
     let zestage = locationplacing[part].stages[stage];
     let seq = [];
     for (let i = 0; i < zestage.set.length && i < 100; i++) {
-        let zeloc = zestage.set[i];
-        if (arrHas(keywords,zeloc)) {
-            zeloc = randItem(zestage[zeloc]);
-        }
-        if (zeloc.includes(",")) {
-            zeloc = zeloc.split(",");
-            for (let j = 0; j < zeloc.length; j++) {
-                if (arrHas(keywords,zeloc[j])) {
-                    zeloc[j] = randItem(zestage[zeloc[j]]);
-                }
-            }
-        }
-        if (zeloc != "none") {
-            if (typeof zeloc == "string") {
-                seq.push(zeloc);
-            } else {
-                seq.push(...zeloc);
-            }
-        }
+        let entry = zestage.set[i];
+        let picks = typeof entry == "string" ? [entry] : resolveStageEntry(entry,zestage);
+        picks.forEach((zeloc) => seq.push(...expandStageEntry(zeloc,zestage)));
     }
     return seq;
+}
+/** One string entry of a stage: a keyword slot becomes its random pick, "a,b" becomes [a, b], "none" becomes []. */
+function expandStageEntry(zeloc,zestage) {
+    if (zeloc.startsWith("choose:")) return [zeloc];
+    if (arrHas(keywords,zeloc)) {
+        zeloc = randItem(zestage[zeloc]);
+    }
+    return zeloc.split(",").map((n) => arrHas(keywords,n) ? randItem(zestage[n]) : n).filter((n) => n != "none");
+}
+/** An object entry of a stage ({gap}, {shuffle}, {choose}) as a list of string entries. */
+function resolveStageEntry(entry,zestage) {
+    if (entry.gap != undefined) {
+        let [min,max] = Array.isArray(entry.count) ? entry.count : [entry.count ?? 1, entry.count ?? 1];
+        return rollPool(entry.gap,randNum(min,max));
+    }
+    if (entry.shuffle != undefined) return shuffle(entry.shuffle).slice(0,entry.keep ?? entry.shuffle.length);
+    if (entry.choose != undefined) { // 2+ options: a crossroads; 1: that stop directly; 0: nothing
+        let options = rollPool(entry.choose,entry.options ?? 2) // options get the same keyword/"none" expansion as other stops
+            .map((opt) => expandStageEntry(opt,zestage).join(",")).filter((opt) => opt != "");
+        return options.length > 1 ? [chooseToken(entry.via ?? "crossroads",options)] : options;
+    }
+    console.warn("buildLocationSequence: unknown stage entry",entry);
+    return [];
+}
+/**
+ * Up to n weighted picks from a pool, without replacement. Entries: "loc" or {loc, weight = 1, when, repeat}.
+ * Skips entries already rolled this run (Run.usedEvents) unless repeat, and entries whose `when` fails.
+ * @param {String|Array} pool a name in eventPools, or the entries themselves
+ * @returns {String[]} the picked locs (may include "none" or "a,b" chains)
+ */
+function rollPool(pool,n) {
+    let entries = (typeof pool == "string" ? eventPools[pool] : pool) ?? [];
+    let open = entries.map((e) => typeof e == "string" ? {loc: e} : e)
+        .filter((e) => (e.repeat || !usedEvents.includes(e.loc)) && meetsCondition(e.when));
+    let picks = [];
+    while (picks.length < n && open.length > 0) {
+        let total = open.reduce((sum,e) => sum + (e.weight ?? 1), 0);
+        let roll = Math.random()*total;
+        let at = open.findIndex((e) => (roll -= (e.weight ?? 1)) < 0);
+        let [pick] = open.splice(at < 0 ? open.length-1 : at,1);
+        picks.push(pick.loc);
+        if (!pick.repeat) usedEvents.push(pick.loc);
+    }
+    return picks;
 }
 function createLocations() {
     locationsarr.push(...buildLocationSequence(curlocationpart, curlocationstage));
@@ -416,9 +354,164 @@ function logPoint(type,success=null) {
         
     }
 }
-/** The location you're at, as this visit's own copy: specials and story changes during a visit never touch the map data. */
+// -- CROSSROADS: a {choose} stop is the string "choose:<via>:<opt>|<opt>" in locationsarr, so saves keep its options --
+function chooseToken(via,options) { return `choose:${via}:${options.join("|")}`; }
+function parseChooseToken(name) {
+    if (!String(name).startsWith("choose:")) return null;
+    let [, via, opts] = name.split(":");
+    return {via, options: opts.split("|")};
+}
+/** The map data behind a stop name (a crossroads token gives its template location). */
+function locationData(name) {
+    let token = parseChooseToken(name);
+    return token ? locations[token.via] : locations[name];
+}
+function locationExists(name) {
+    let token = parseChooseToken(name);
+    if (!token) return locations[name] != undefined;
+    return locations[token.via] != undefined && token.options.every((o) => o.split(",").every((n) => locations[n] != undefined));
+}
+/** "fight" / "shop" / "event" / "story" (keys of data.js locationTypes): `loctype`, else worked out from the location. */
+function locationType(loc) {
+    if (!loc) return "story";
+    if (loc.loctype) return loc.loctype;
+    if (String(loc.proceedspecial ?? "").startsWith("fight|")) return "fight";
+    let specials = Object.keys(loc.special ?? {});
+    if (specials.some((k) => ["buycard","buyrelic","shops","choosecard","chooserelic","cardpacks"].includes(k))) return "shop";
+    return specials.length > 0 ? "event" : "story";
+}
+/**
+ * How a stop reads as a crossroads option: its `choicelabel` / `choicedesc` if set; a fight stop names its enemy
+ * (fight stops often share a place name like "Road To Coda"); otherwise its formal name and desc.
+ */
+function choiceText(loc) {
+    let enemy = String(loc.proceedspecial ?? "").startsWith("fight|") ? enemies[loc.proceedspecial.split("|")[1]] : null;
+    return {
+        label: loc.choicelabel ?? enemy?.formal ?? loc.formal,
+        desc: loc.choicedesc ?? (enemy ? `A fight against ${enemy.formal}.` : loc.desc ?? ""),
+    };
+}
+/** A crossroads visit: the template location with one addloc choice per option (Travel hidden until one is picked). */
+function crossroadsLocation(token) {
+    let {via, options} = parseChooseToken(token);
+    let loc = structuredClone(locations[via]);
+    let choices = {};
+    options.forEach((opt,i) => {
+        let first = locations[opt.split(",")[0]];
+        let type = locationTypes[locationType(first)] ?? locationTypes.story;
+        let {label, desc} = choiceText(first);
+        choices[i+1] = {specialheader: `${type.icon} ${label}`, specialdesc: desc, addloc: [opt]};
+    });
+    loc.token = token;
+    loc.forceaction = true;
+    loc.special = {...(loc.special ?? {}), addloc: {title: loc.choosetitle ?? "Which way?", choices}};
+    return loc;
+}
+/**
+ * The location you're at, as this visit's own copy: specials and story changes during a visit never touch the map data.
+ * Arriving applies its first `variants` entry whose `when` holds ({when, ...fields} replace the location's fields),
+ * then sets its `sets` flags and "visited:<name>".
+ */
 function visitLocation(name) {
-    return structuredClone(locations[name]);
+    let loc = parseChooseToken(name) ? crossroadsLocation(name) : structuredClone(locations[name]);
+    if (!loc) return loc;
+    let variant = (loc.variants ?? []).find((v) => meetsCondition(v.when));
+    if (variant) {
+        let {when, ...fields} = variant;
+        Object.assign(loc,fields);
+    }
+    delete loc.variants;
+    if (loc.scene) startScene(loc);
+    setFlag(loc.sets);
+    setFlag("visited:"+loc.name);
+    STORY_TEXT_FIELDS.forEach((field) => { if (typeof loc[field] == "string") loc[field] = resolveStoryText(loc[field]); });
+    return loc;
+}
+// -- STORY TEXT (Phase 7): .IF{} conditions, resolved when you arrive --
+/** Location fields that can hold .IF{} text. Choice text (h2 / p / result) is resolved when it's shown. */
+const STORY_TEXT_FIELDS = ["loretext","alttext","desc","altdesc","proceedtext","actiontext"];
+/**
+ * `.IF{condition|text}` keeps `text` when the condition holds, else drops it. Nested .IF and other markup inside are fine.
+ * Condition: meetsCondition keys as `key:value`, `!` in front negates, `&` joins.
+ * @example ".IF{character:greg|The shopkeeper hides the till.}"  ".IF{!flag:labalarm&relic:rockcharm|...}"
+ * A page ("||") left empty by a false condition is removed.
+ */
+function resolveStoryText(text) {
+    let vars = (sceneStarting ?? curlocation)?.sceneVars; // a scene's numbers (the haggle's price); sceneStarting: on arrival, before curlocation is set
+    let out = String(text ?? "").replace(/\.VAR\{(\w+)\}/g,(m,key) => vars?.[key] ?? "");
+    let start;
+    while ((start = out.indexOf(".IF{")) != -1) {
+        let depth = 0, end = -1;
+        for (let i = start+3; i < out.length; i++) {
+            if (out[i] == "{") depth++;
+            else if (out[i] == "}" && --depth == 0) { end = i; break; }
+        }
+        if (end == -1) { console.warn("resolveStoryText: unclosed .IF{",text); break; }
+        let inner = out.slice(start+4,end);
+        let bar = inner.indexOf("|");
+        let keep = bar != -1 && textConditionHolds(inner.slice(0,bar));
+        out = out.slice(0,start) + (keep ? inner.slice(bar+1) : "") + out.slice(end+1);
+    }
+    if (out.includes("||")) out = out.split("||").filter((page) => page.trim() != "").join("||");
+    return out.replace(/ {2,}/g," ");
+}
+/** "character:greg&!flag:labalarm" → true/false. A term with no value (`loanSharkDebt`) means `true`. */
+function textConditionHolds(cond) {
+    return cond.split("&").every((term) => {
+        term = term.trim();
+        let negate = term.startsWith("!");
+        if (negate) term = term.slice(1);
+        let [key, ...rest] = term.split(":");
+        let raw = rest.join(":");
+        let value = raw == "" || raw == "true" ? true : raw == "false" ? false
+            : raw.includes(",") ? raw.split(",") : (raw.trim() != "" && !isNaN(raw) ? Number(raw) : raw);
+        return meetsCondition({[key]: value}) != negate;
+    });
+}
+// -- RUN MEMORY (flags) and CONDITIONS: used by event pools, location variants and choice options --
+function toList(v) { return v == null ? [] : Array.isArray(v) ? v : [v]; }
+function setFlag(names) { toList(names).forEach((n) => { flags[n] = true; }); }
+function clearFlag(names) { toList(names).forEach((n) => { delete flags[n]; }); }
+function hasFlag(name) { return flags[name] === true; }
+/**
+ * True when every key in `when` holds (no `when` = true).
+ * @example meetsCondition({flag: "helped_cloaked", character: "greg", minCoins: 100})
+ * Keys: flag / notFlag (name or list), character / notCharacter, relic / notRelic, card (in deck), minCoins, maxCoins, stage ("part.stage"), chance (0-1),
+ *       unlock (unlock code or list, e.g. "a2"), item ("name" or ["name", min]), loanSharkDebt (true/false),
+ *       minHealth / maxHealth, minDeck / maxDeck (deck size), cardStat (["atk", 40]: a deck card with at least that stat).
+ */
+function meetsCondition(when) {
+    if (!when) return true;
+    const tests = {
+        flag: (v) => toList(v).every(hasFlag),
+        notFlag: (v) => !toList(v).some(hasFlag),
+        character: (v) => startmod == v,
+        notCharacter: (v) => !toList(v).includes(startmod),
+        relic: (v) => Object.hasOwn(p1.relics ?? {},v),
+        notRelic: (v) => !toList(v).some((r) => Object.hasOwn(p1.relics ?? {},r)),
+        card: (v) => Object.values(p1.deck ?? {}).some((c) => c.name == v),
+        minCoins: (v) => p1.coins >= v,
+        maxCoins: (v) => p1.coins <= v,
+        stage: (v) => curlocationpart+"."+curlocationstage == v,
+        chance: (v) => Math.random() < v,
+        unlock: (v) => toList(v).every(hasUnlock), // unlock codes in data.js unlocks, e.g. "a2" (The Insatiable)
+        item: (v) => { let [name,min = 1] = toList(v); return hasItem("p1",name,min); }, // "blessing" or ["blessing", 2]
+        loanSharkDebt: (v) => !!loanSharkTier() == v,
+        minVar: (v) => Number(curlocation?.sceneVars?.[v[0]] ?? 0) >= v[1], // [name, n]: a scene number (the haggle's rounds)
+        maxVar: (v) => Number(curlocation?.sceneVars?.[v[0]] ?? 0) <= v[1], // Greg is deep enough in debt for the Loan Shark
+        minHealth: (v) => p1.health >= v,
+        maxHealth: (v) => p1.health <= v,
+        minDeck: (v) => Object.keys(p1.deck ?? {}).length >= v,
+        maxDeck: (v) => Object.keys(p1.deck ?? {}).length <= v,
+        cardStat: (v) => { let [stat,min] = toList(v); return Object.values(p1.deck ?? {}).some((c) => Number(c[stat] ?? 0) >= Number(min)); },
+    };
+    return Object.entries(when).every(([key,v]) => tests[key] ? tests[key](v) : (console.warn("meetsCondition: unknown key",key), false));
+}
+/** Index of the next stop after `from` you can visit: stops whose `requires` (meetsCondition) fails are passed over. Past the end = stage over. */
+function nextStopIndex(from) {
+    let i = from+1;
+    while (i < locationsarr.length && !meetsCondition(locationData(locationsarr[i])?.requires)) i++;
+    return i;
 }
 function nextLoc() {
     if (curlocation.name == "zeend") {
@@ -429,49 +522,39 @@ function nextLoc() {
         curlocationindex = 0;
         curlocation = visitLocation(locationsarr[0]);
     }
-    if (curlocationindex+1 < locationsarr.length) {
-        curlocationindex++;
-        if (locationsarr[curlocationindex] == "power") {
-            if (!hasItem("p1","power",1)) {
-                curlocationindex++;
-            } else {
-                locationsarr[curlocationindex] = randItem(locationplacing[curlocationpart].stages[curlocationstage].power)
-            }
-        }
-        if (locationsarr[curlocationindex] == "blessing") {
-            if (!hasItem("p1","blessing",1)) {
-                curlocationindex++;
-            } else {
-                locationsarr[curlocationindex] = randItem(locationplacing[curlocationpart].stages[curlocationstage].blessing)
-            }
-        }
-        if (locationsarr[curlocationindex] == "loanshark" && startmod != "greg") {
-            curlocationindex++;
-        }
-        if (locationsarr[curlocationindex] == "cheesedinofan") {
-            if (!arrHas(Object.keys(p1.deck),"sentinel_cheesedino")) {
-                curlocationindex++;
-            } else {
-                locationsarr[curlocationindex] = "cheesedinofan";
-            }
-        }
+    // `then`: the stop that always follows this one (a fight's victory). Added unless it's already next, or this stop was skipped.
+    if (curlocation?.then && !skipped && locationsarr[curlocationindex+1] != curlocation.then) {
+        locationsarr.splice(curlocationindex+1,0,curlocation.then);
+    }
+    let next = nextStopIndex(curlocationindex); // skips stops whose `requires` isn't met (blessing, power, Loan Shark...)
+    if (next < locationsarr.length) {
+        curlocationindex = next;
         curlocation = visitLocation(locationsarr[curlocationindex]);
     } else {
         if (tryAccess(locationplacing[curlocationpart].stages[curlocationstage],"nextStage")) {
-            let stageIntent = locationplacing[curlocationpart].stages[curlocationstage].nextStage;
-            curlocationpart = stageIntent.split(".")[0];
-            curlocationstage = stageIntent.split(".")[1];
+            // "part.stage" or "part.stage:stop": the second form starts the stage at that stop (Marco Labs comes up at Feebole's Strange Tunnel)
+            let [stagePath, startAt] = locationplacing[curlocationpart].stages[curlocationstage].nextStage.split(":");
+            curlocationpart = stagePath.split(".")[0];
+            curlocationstage = stagePath.split(".")[1];
             locationsarr = buildLocationSequence(curlocationpart, curlocationstage);
-            curlocationindex = 0;
-            curlocation = visitLocation(locationsarr[0]);
+            if (startAt) {
+                let at = locationsarr.indexOf(startAt);
+                locationsarr = at >= 0 ? locationsarr.slice(at) : [startAt, ...locationsarr]; // not in the rolled stage: put it first
+            }
+            curlocationindex = nextStopIndex(-1); // its first stop may have a `requires` too
+            if (curlocationindex >= locationsarr.length) {
+                nextLoc();
+                return;
+            }
+            curlocation = visitLocation(locationsarr[curlocationindex]);
         } else if (tryAccess(locationplacing[curlocationpart].stages[curlocationstage],"substage")) {
             let stageIntent = locationplacing[curlocationpart].stages[curlocationstage].successor.split(".");
             curlocationpart = stageIntent[0];
             curlocationstage = stageIntent[1];
             let back = stageReturns[curlocationpart+"."+curlocationstage];
             delete stageReturns[curlocationpart+"."+curlocationstage];
-            curlocationindex = (back?.index ?? -1) + 1; // continue after the stop that led into the side stage
             locationsarr = back?.arr ?? buildLocationSequence(curlocationpart, curlocationstage);
+            curlocationindex = nextStopIndex(back?.index ?? -1); // continue after the stop that led into the side stage
             if (curlocationindex >= locationsarr.length) {
                 nextLoc();
                 return; // makes sure the location isnt set after the next loc is conducted
@@ -500,11 +583,21 @@ function setLoc(type,data) {
     // For :addloc, data[0] is the index of the curlocation, and data[1] is the location to be added. 
     if (type == "addloc") {
         let index = data[0];
-        locationsarr = locationsarr.toSpliced(index+1,0,randItem(data[1]));
+        locationsarr = locationsarr.toSpliced(index+1,0,...randItem(data[1]).split(",")); // a chain "a,b" adds both
     }
+    // For 'setloc', the next location becomes data[1]: skip ahead to it if it's later in this stage,
+    // otherwise insert it right after the current one (it used to do nothing for a location outside the stage, e.g. Stone Platform's shop)
     if (type == "setloc") {
-        let index = data[0];
-        locationsarr = locationsarr.toSpliced(index,(locationsarr.indexOf(data[1],index)-index)-1);
+        let [index, target] = data;
+        // the target can also be one branch of a later crossroads: jump there and take that branch
+        let branchOf = (stop) => parseChooseToken(stop)?.options.find((opt) => opt.split(",")[0] == target);
+        let at = locationsarr.findIndex((stop,i) => i > index && (stop == target || branchOf(stop)));
+        if (at > index) {
+            let branch = branchOf(locationsarr[at]);
+            locationsarr = locationsarr.toSpliced(index+1,at-index,...(branch ? branch.split(",") : [target]));
+        } else {
+            locationsarr = locationsarr.toSpliced(index+1,0,target);
+        }
     }
 }
 // LOCATIONSMAXXING //
@@ -578,8 +671,8 @@ function buildEnemyDecks() {
 
 var reloading = false;
 var battletext = byId("battletext");
-var keynames = ["name","formal","atk","hp","manause","ammo","maxammo","cool","coolleft","type","heal","uses","obtainable","storedmana","sound","level","stat","statdesc","cost","subtypes","shock","poison"];
-var keyformal = ["Name","Formal Name","Attack","Health","Mana Use","Ammo","Maximum Default Ammo","Cooldown","Starting Cooldown","Card Type","Heal","Uses","Obtainable By Drawing Cards","Stored Mana","Sound","Level","Stat","Stat Description","Cost","Card Types","Shock","Poison"];
+var keynames = ["name","formal","atk","hp","manause","ammo","maxammo","cool","coolleft","type","heal","uses","obtainable","storedmana","sound","level","stat","statdesc","cost","subtypes","shock","poison","rearguard","grow.atk","grow.hp","grow.max"];
+var keyformal = ["Name","Formal Name","Attack","Health","Mana Use","Ammo","Maximum Default Ammo","Cooldown","Starting Cooldown","Card Type","Heal","Uses","Obtainable By Drawing Cards","Stored Mana","Sound","Level","Stat","Stat Description","Cost","Card Types","Shock","Poison","Rearguard","Attack Growth","Health Growth","Growth Turns"];
 var openBtn = document.querySelectorAll(".open-modal-btn");
 var modal = document.querySelectorAll(".modal-overlay");
 var closeBtn = document.querySelectorAll(".close-modal-btn");
@@ -666,7 +759,7 @@ function magnify(card) {
     displayCard(byId("magnify-overview-display"),card);
     byId("magnify-name").innerHTML = card.formal;
     byId("magnify-desc").innerHTML = card.desc;
-    byId("magnify-desc").innerHTML += `<br>${tryAccess(card,"advdesc","")}`;
+    byId("magnify-desc").innerHTML += `<br>${fillTemplate(tryAccess(card,"advdesc",""),card)}`;
     annotateText(byId("magnify-desc"));
     byId("magnify-stats").innerHTML = "";
     Object.keys(card).forEach(function (key) {
@@ -706,8 +799,9 @@ function magnify(card) {
             let reqs = cardUpgrade.requires != null ? ` · after ${asList(cardUpgrade.requires).map((r) => cardUpgradesList[r]?.name ?? r).join(" + ")}` : "";
             let excl = cardUpgrade.excludes != null ? ` · instead of ${asList(cardUpgrade.excludes).map((r) => cardUpgradesList[r]?.name ?? r).join(" / ")}` : "";
             h4a.innerHTML = "Cost: "+cardUpgrade.cost+reqs+excl;
-            for (let j = 0; j < (cardUpgrade.stats ?? []).length;j++) {
-                let stat = cardUpgrade.stats[j];
+            let statList = upgradeStatList(cardUpgrade.stats);
+            for (let j = 0; j < statList.length;j++) {
+                let stat = statList[j];
                 let parity;
                 if (stat[1] < 0) {
                     parity = "";
@@ -912,6 +1006,7 @@ function reload() {
     p1.queuearr = sample(drawableKeys(p1),drawableKeys(p1).length);
     // gets a shuffled version of player deck
     p1.drawarrindex = 0;
+    p1.drawRevealed = false; // Drawback's reveal lasts until the reshuffle
     reloading = true;
     battletext.innerHTML = "Reloading...";
 }
@@ -942,6 +1037,7 @@ function fullSD(element,successor,t1,t2) {
     }
     element.style.opacity = 0;
     successor.style.opacity = 1;
+    document.body.dataset.screen = successor.id; // style.css: which screens keep the menu plasma (#menu-shader)
     setDisplay(successor,t2);
     window.setTimeout(setDisplay,200,element,t1);
 };
@@ -961,10 +1057,19 @@ function fullSD(element,successor,t1,t2) {
  */
 // G1: after stun/freeze/confuse ends, the card is immune to that effect for 1 turn (no permanent lockdown).
 const LOCKDOWN_EFFECTS = ["stunned","frozen","confused"];
+/** Status effects that hurt the card (Bubblemancer cleanses most of them; Rotten Glob L1 is immune to all but poison). */
+const HARMFUL_EFFECTS = ["burning","bleeding","poison","shock","frozen","fear","stunned","confused","brittle","harness","death","predicted","marked","weakness","amefire"];
 function addEffect(card,effectname,attr,u=false,uattr={s:1,t:1}) {
     if (!card || !card.effects) return card;
     if (LOCKDOWN_EFFECTS.includes(effectname) && card.immunity?.[effectname] > 0) {
         return card;
+    }
+    if (CARD_ABILITIES[card.name]?.blocksEffect?.(card,effectname)) return card; // Rotten Glob L1
+    // Rotten Fish: poison on enemy cards is attr stronger (a fresh poisoning and a stack alike)
+    if (effectname == "poison" && p1?.relics?.rottenfish && grid("p2").includes(card)) {
+        let extra = p1.relics.rottenfish.attr;
+        attr = {...attr, s: (attr?.s ?? 0) + extra};
+        if (u == true && uattr) uattr = {...uattr, s: (uattr.s ?? 0) + extra};
     }
     if (Object.hasOwn(card.effects,effectname) && u == true) {
         let effect = card.effects[effectname];
@@ -984,6 +1089,13 @@ function addEffect(card,effectname,attr,u=false,uattr={s:1,t:1}) {
         card.effects[effectname] = effect;
         // by default, the attr goes like this: effect: {attr: {s: number, t: number}}
     }
+    // Charred Pan: block for every stack of burning that lands on an enemy card (a new burn, or stacks added to one)
+    if (effectname == "burning" && p1?.relics?.charredpan && grid("p2").includes(card)) {
+        let added = card.effects.burning?.attr === attr ? attr.s : (u == true ? uattr?.s : 0);
+        if (added > 0) gainPanBlock(added*p1.relics.charredpan.attr);
+    }
+    // Aftershock Gauntlet: a shocked enemy card is stunned on its next turn (relicHooks.aftershockgauntlet)
+    if (effectname == "shock" && p1?.relics?.aftershockgauntlet && grid("p2").includes(card)) card.aftershock = true;
     return card;
 }
 function addPlayerEffect(player,effectname,attr) {
@@ -1004,6 +1116,10 @@ function maxHp(card) {
 function heal(card,amount,owner = null) {
     amount = Math.round(amount);
     if (!card || amount <= 0) return 0;
+    if (card.healGrowsMax) { // Bean Sprout: the whole heal raises its max hp too (nothing overflows into block)
+        growHp(card,amount);
+        return amount;
+    }
     let healed = Math.min(amount, Math.max(0, maxHp(card) - card.hp));
     card.hp += healed;
     let overflow = amount - healed;
@@ -1012,12 +1128,51 @@ function heal(card,amount,owner = null) {
     }
     return healed;
 }
+/** Health a player costs themselves (Ritual, Armageddon, Red Star Staff's Blood Price, Morning Glory). Tallied per battle for Praise. */
+function selfDamage(plr,amount) {
+    if (!(amount > 0)) return;
+    plr.health -= amount;
+    plr.selfDamageTaken = (plr.selfDamageTaken ?? 0) + amount;
+}
+/** Red Star Staff (Blood Price): what using something that costs `cost` mana would take from plr.
+ *  {ok, missing, hp, reason}: missing mana is paid at the staff's attr health each, up to
+ *  balanceRules.redStarStaff.maxManaPerTurn per turn, and never with your last health. Cards only (not draws, swaps or ultimates). */
+function bloodPrice(plr,cost) {
+    let missing = Math.max(0, (cost ?? 0) - Math.max(plr.mana ?? 0, 0));
+    if (missing == 0) return {ok: true, missing: 0, hp: 0};
+    let staff = plr == p1 ? p1.relics?.redstarstaff : null;
+    if (!staff) return {ok: false, missing, hp: 0, reason: null};
+    let hp = Math.ceil(missing*staff.attr);
+    let left = balanceRules.redStarStaff.maxManaPerTurn - (plr.bloodManaThisTurn ?? 0);
+    if (missing > left) return {ok: false, missing, hp, reason: left > 0 ? `The Red Star only covers ${left} more mana this turn.` : "The Red Star has taken its price this turn."};
+    if (plr.health <= hp) return {ok: false, missing, hp, reason: `The Red Star wants ${hp} health. You don't have it to give.`};
+    return {ok: true, missing, hp};
+}
+/** Spends a card's mana; with the Red Star Staff, the part you don't have is paid in health (bloodPrice). */
+function payCardMana(plr,cost) {
+    let price = bloodPrice(plr,cost);
+    if (!(price.missing > 0)) { plr.mana -= cost ?? 0; return; }
+    plr.mana = Math.min(plr.mana, 0);
+    plr.bloodManaThisTurn = (plr.bloodManaThisTurn ?? 0) + price.missing;
+    selfDamage(plr,price.hp);
+    if (byId("battle-events")) showEventText(`Blood Price: ${price.hp} health for ${price.missing} mana.`,"danger");
+}
 /** Permanent hp growth (e.g. Soul Keeper kills): raises max hp along with hp. */
 function growHp(card,amount) {
     card.hp += amount;
     card.maxhp = maxHp(card) + amount;
 }
 /** Adds to the player's overheal block, or starts one that lasts until their next turn ends. */
+/** Charred Pan: adds to the block you already have (only the first block effect stops damage), else starts one. */
+function gainPanBlock(amount) {
+    let time = balanceRules.charredPan.time;
+    let key = Object.keys(p1.effects).find((k) => p1.effects[k].name == "block");
+    if (key) {
+        p1.effects[key].attr.block += amount;
+        p1.effects[key].attr.time = Math.max(p1.effects[key].attr.time ?? 0,time);
+    } else addPlayerEffect("p1","block",{block: amount, decay: 0, time});
+    if (byId("battle-events")) showEventText(`Charred Pan: +${amount} block`,"block");
+}
 function addBlock(player,amount) {
     let key = Object.keys(Game[player].effects).find((k) => Game[player].effects[k].name == "block" && Game[player].effects[k].attr.overheal);
     if (key) {
@@ -1193,14 +1348,131 @@ function buildDataTabs() {
     
     }
 }
+// -- SCRAP: a player resource for the battle (Game[player].scrap), not a card stat --
+// Engineer's Wrench adds 1 per discard; bean machines (Bean Materializer, Enhancer...) will spend it.
+// While you have the Wrench, your mechanical cards get +attr% atk per scrap you hold (up to balanceRules.scrap.maxCounted),
+// so spending scrap trades that bonus away.
+function gainScrap(player,n = 1) {
+    let plr = Game[player];
+    if (n > 0 && grid(player).some((c) => c.name == "conveyorbelt" && !c.dying)) n += balanceRules.conveyorBelt.extraScrap; // Conveyor Belt (more belts don't stack)
+    plr.scrap = (plr.scrap ?? 0) + n;
+    if (player == "p1" && plr.relics?.engineerswrench) { // each scrap gained: mechanical cards on the board grow attr% max hp (kept for the battle)
+        let pct = plr.relics.engineerswrench.attr / 100;
+        grid(player).filter(isMechanical).forEach((c) => { for (let i = 0; i < n; i++) growHp(c,Math.round(c.hp*pct)); });
+    }
+    refreshScrapBonus(player);
+    return plr.scrap;
+}
+/** Spends n scrap if you have it. @returns {boolean} false (nothing spent) when you don't */
+function spendScrap(player,n = 1) {
+    let plr = Game[player];
+    if ((plr.scrap ?? 0) < n) return false;
+    plr.scrap -= n;
+    refreshScrapBonus(player);
+    return true;
+}
+const isMechanical = (c) => c.subtypes?.includes("mechanical");
+// -- BEAN FACTORY: XP kept on the deck card (card.source) so it lasts the whole run; its level works while it's on the board --
+/** Where a Bean Factory's XP lives: its deck card (p1), else the card itself (a spawned or enemy copy). */
+function factoryXpHolder(card) {
+    return (card.source && Game.p1.deck?.[card.source]?.name == "beanfactory") ? Game.p1.deck[card.source] : card;
+}
+function factoryXp(card) {
+    return factoryXpHolder(card).xp ?? 0;
+}
+function levelForXp(xp) {
+    return balanceRules.beanFactory.levels.filter((need) => xp >= need).length - 1;
+}
+/** The best Bean Factory level on this side's board, or -1 with none. */
+function factoryLevel(side) {
+    return Math.max(-1, ...grid(side).filter((c) => c.name == "beanfactory" && !c.dying).map((c) => levelForXp(factoryXp(c))));
+}
+/** Adds XP to the Bean Factories on this side's board (each deck card once). */
+function addFactoryXp(side,amount) {
+    amount = Math.round(amount);
+    if (amount <= 0) return;
+    let holders = new Set(grid(side).filter((c) => c.name == "beanfactory" && !c.dying).map(factoryXpHolder));
+    holders.forEach((h) => {
+        let before = levelForXp(h.xp ?? 0);
+        h.xp = (h.xp ?? 0) + amount;
+        let after = levelForXp(h.xp);
+        if (after > before && side == "p1") showEventText(`Bean Factory reached Level ${after}!`,"critical");
+    });
+}
+/** Eat / throw strength from the Factory (level 3). */
+/** Bean Truck: one of this side's turns has passed; deliveries that are due pay out. */
+function tickBeanDeliveries(player,all = false) {
+    let plr = Game[player];
+    if (!plr.beanDeliveries?.length) return;
+    let due = 0;
+    plr.beanDeliveries.forEach((d) => { d.turns -= 1; if (all || d.turns <= 0) due += d.coins; });
+    plr.beanDeliveries = all ? [] : plr.beanDeliveries.filter((d) => d.turns > 0);
+    if (due > 0 && player == "p1") {
+        p1.coins += due;
+        showEventText(`The Bean Truck is back: +${due} coins.`,"block");
+    }
+}
+/** Winning with a Bean Packager on your board: your biggest Bean Can becomes a Canned Goods card in your deck. */
+function packAtBattleEnd() {
+    if (!grid("p1").some((c) => c.name == "beanpackager" && !c.dying)) return;
+    if (Object.values(p1.deck).filter((c) => c.name == "cannedgoods").length >= balanceRules.beanPackager.maxCanned) return;
+    let can = grid("p1").filter((c) => c.name == "beancan" && !c.dying).sort((a,b) => (b.size ?? 0) - (a.size ?? 0))[0];
+    if (!can) return;
+    let key = addToDeck("p1","cannedgoods",["noclone"]);
+    if (!key) return;
+    Object.assign(p1.deck[key],{cansize: can.size, canenchanted: !!can.effects?.enchanted, canpackaged: !!can.packaged});
+}
+function factoryProgressText(card) {
+    let xp = factoryXp(card), lvl = levelForXp(xp), next = balanceRules.beanFactory.levels[lvl+1];
+    return `Bean Factory: Level ${lvl}, ${xp} XP` + (next != null ? ` (${next - xp} to Level ${lvl+1})` : " (max level)");
+}
+function beanUseMult(side) {
+    return factoryLevel(side) >= 3 ? balanceRules.beanFactory.l3UseMult : 1;
+}
+/** Start of this side's turn: a level 2 Factory makes a free Bean Can. */
+function beanFactoryTurnStart(side) {
+    if (factoryLevel(side) < 2) return;
+    if (summonCapped(side,"beancan")) {
+        let can = grid(side).filter((c) => c.name == "beancan").pop();
+        addFactoryXp(side,(can?.size ?? 0)*balanceRules.beanFactory.xpPerSize);
+        if (side == "p1") showEventText("The Bean Factory made a Bean Can.","block");
+    }
+}
+/** Engineer's Wrench atk bonus on one card, from the scrap its owner holds now. */
+function applyScrapBonus(player,card) {
+    if (!isMechanical(card)) return;
+    clearStatMods(card,(m) => m.source == "engineerswrench");
+    let wrench = Game[player].relics?.engineerswrench;
+    let counted = Math.min(Game[player].scrap ?? 0, balanceRules.scrap.maxCounted);
+    if (!wrench || counted <= 0) return;
+    addStatMod(card,"atk",{mult: 1 + wrench.attr/100*counted, source: "engineerswrench"});
+}
+function refreshScrapBonus(player) {
+    grid(player).forEach((c) => applyScrapBonus(player,c));
+}
 function showStats(player) {
     let healthBar = byId("health-bar-"+player);
-    healthBar.style.width = Game[player].health/Game[player].maxhealth*100 +"px";
+    healthBar.style.width = Game[player].health/Game[player].maxhealth*120 +"px";
     byId("health-text-"+player).innerHTML = Game[player].health + " / " + Game[player].maxhealth;
     let manaText = byId("mana-text-"+player);
     manaText.innerHTML = Game[player].mana;
     let modDisplay = byId("mod-display-"+player);
     modDisplay.innerHTML = "";
+    if (player == "p1" && p1.relics.glowrock) {
+        // Glowrock: stack count on the rock, glowing brighter per stack (style.css .glowrock-badge[data-stacks])
+        let stacks = p1.glowStacks ?? 0;
+        let {maxStacks, manaPerStack} = balanceRules.glowrock;
+        modDisplay.innerHTML += ` <span class='tooltipholder glowrock-badge' data-stacks='${stacks}'>${stacks}<span class='tooltip'>Glowrock: ${stacks}/${maxStacks} momentum<br><span class='text-mini'>+${stacks*manaPerStack} mana per turn. Destroy an enemy card this turn for +1, or lose 1.</span></span></span>`;
+    }
+    let scrap = Game[player].scrap ?? 0;
+    if (scrap > 0 || (player == "p1" && p1.relics.engineerswrench)) {
+        let wrench = player == "p1" ? p1.relics.engineerswrench : null;
+        let bonus = wrench ? `<br>Engineer's Wrench: mechanical cards +${wrench.attr*Math.min(scrap,balanceRules.scrap.maxCounted)}% atk (${wrench.attr}% per scrap, up to ${balanceRules.scrap.maxCounted}).` : "";
+        modDisplay.innerHTML += ` <span class='tooltipholder scrap-badge'>Scrap ${scrap}<span class='tooltip'>Scrap: ${scrap}<br><span class='text-mini'>Used by bean machines.${bonus}</span></span></span>`;
+    }
+    (Game[player].beanDeliveries ?? []).forEach((d) => {
+        modDisplay.innerHTML += ` <span class='tooltipholder scrap-badge'>🚚 ${d.coins}<span class='tooltip'>Bean Truck: ${d.coins} coins arrive in ${d.turns} turn${d.turns == 1 ? "" : "s"}.</span></span>`;
+    });
     if (modsOf(player).length > 0) {
         for (let i =0; i < modsOf(player).length; i++) {
             let mod = modsOf(player)[i];
@@ -1208,6 +1480,10 @@ function showStats(player) {
             let attr = mod.values.join(",");
             if (arrHas(Object.keys(modifiers),flat.toLowerCase())) {
                 let zemod = modifiers[arrFirst(Object.keys(modifiers),flat.toLowerCase())];
+                if (!zemod.img) { // no icon drawn (Meteor, Card Block...): a text badge instead of a broken image
+                    modDisplay.innerHTML += ` <span class='tooltipholder countdown-badge'>${zemod.formal}<span class='tooltip'>${zemod.formal}<br><span class='text-mini'>${zemod.desc}<br>Mod Stats:${attr}</span></span></span>`;
+                    continue;
+                }
                 modDisplay.innerHTML += ` <span class='tooltipholder'><img class='ico' src='img/modifiers/${zemod.img}'/><span class='tooltip'>${zemod.formal}&emsp;<img class='ico' src='img/modifiers/${zemod.img}'/><br><span class='text-mini'>${zemod.desc}<br>Mod Stats:${attr}</span></span></span>`;
             }
         }
@@ -1216,6 +1492,10 @@ function showStats(player) {
     Object.keys(Game[player].effects).forEach((key) => {
         let effect = Game[player].effects[key];
         let attr = effect.attr;
+        if (!effect.img) { // countdowns (Armageddon): the turns left as a badge, so both sides can read it
+            modDisplay.innerHTML += ` <span class='tooltipholder countdown-badge'>${effect.formal} ${attr.time}<span class='tooltip'>${effect.formal}: ${attr.time} turn${attr.time == 1 ? "" : "s"} left<br><span class='text-mini'>${effect.desc}</span></span></span>`;
+            return;
+        }
         let attr_str = "";
         Object.keys(attr).forEach((key) => {
             attr_str += key+": "+attr[key]+"; ";
@@ -1228,7 +1508,7 @@ function getPosition(elem) {
         return false;
     }
     let rect = elem.getBoundingClientRect();
-    return [rect.left,rect.top];
+    return [rect.left+window.scrollX,rect.top+window.scrollY]; // page coordinates: indicators are absolute in <body>
 }
 /**
  * Displays a small text indicator at given pos. Can be found by using elem.x and elem.y
@@ -1236,11 +1516,11 @@ function getPosition(elem) {
  * @param {String} text The text displayed
  * @param {String} type The type of design
  */
-function indicators(pos,text,type="default") {
+function indicators(pos,text,type="default",dy = 0) {
     if (!pos) {
         return false;
     }
-    pos = [pos[0]+70,pos[1]];
+    pos = [pos[0]+70,pos[1]+dy];
     let elem = document.createElement("div");
     elem.className = "indicator ind-"+type; // colours: style.css
     elem.innerHTML = text;
@@ -1248,6 +1528,18 @@ function indicators(pos,text,type="default") {
     elem.style.setProperty("--y",`${pos[1]}px`);
     document.body.appendChild(elem);
     elem.addEventListener("animationend", () => elem.remove(), { once: true });
+}
+/**
+ * Keeps a card's stat line (mana, hp, atk, Advance, rock armor, charge...) on one row: when it's wider than the
+ * card, the whole row is scaled down to fit (transform, so it's exact: a browser's minimum font size or emoji
+ * widths can't make it overflow, and the layout doesn't change). Cards not on screen keep the full size.
+ */
+function fitStatLine(text,wrapper) {
+    text.style.transform = "";
+    let room = wrapper.clientWidth - 12; // 6px in from each side of the frame
+    let width = text.scrollWidth; // the row at full size (a transform doesn't change it)
+    if (room <= 0 || width <= room) return;
+    text.style.transform = `scale(${room/width})`; // style.css: shrinks toward its bottom-left corner
 }
 /**
  * Card tile sizes in px. displayCard puts the size on the tile as --tile-w / --tile-h, and style.css sizes the
@@ -1280,6 +1572,9 @@ function displayCard(elem,card) {
     elem.classList.add("card-tile");
     setCardTileSize(elem);
     let id = elem.getAttribute("id");
+    elem.classList.toggle("feebolum-coated",!!card?.feebolum); // Feebolum Coating (style.css)
+    if (elem.classList.contains("feebolum-coated")) elem.title = "Coated in feebolum: +25% attack, Brittle in battle.";
+    else if (elem.title.startsWith("Coated in feebolum")) elem.title = "";
     if (card != null && card != undefined) {
         
         if (Object.keys(card.effects).length > 0) {
@@ -1332,7 +1627,7 @@ function displayCard(elem,card) {
         cardText.className = "card-wrap-text";
         cardWrapper.appendChild(cardText);
         if (Object.hasOwn(card,"manause")) {
-            cardText.innerHTML += `<span class='mana-display stat-mana'></span> ${card.manause} &ensp;`;
+            cardText.innerHTML += `<span class='mana-display stat-mana'></span> ${manaCost(card)} &ensp;`;
         }
         if (Object.hasOwn(card,"hp")) {
             cardText.innerHTML += `<img class='stat-icon' src='https://upload.wikimedia.org/wikipedia/commons/thumb/f/f1/Heart_coraz%C3%B3n.svg/250px-Heart_coraz%C3%B3n.svg.png'> ${card.hp} &ensp;`;
@@ -1340,13 +1635,26 @@ function displayCard(elem,card) {
         if (Object.hasOwn(card,"atk")) {
             cardText.innerHTML += `<img class='stat-icon' src='https://cdn-icons-png.flaticon.com/512/9774/9774388.png'> ${card.atk ?? 0} &ensp;`;
         }
+        if (card.name == "beanfactory") {
+            cardText.innerHTML += `<span class="card-size" title="Bean Factory level">Lv ${levelForXp(factoryXp(card))}</span> &ensp;`;
+        }
+        if (Object.hasOwn(card,"size")) { // Bean Can: Size
+            cardText.innerHTML += `<span class="card-size" title="Size: eats for this, throws for twice this${card.packaged ? " (packaged)" : ""}">🫘 ${card.size}${card.packaged ? "📦" : ""}</span> &ensp;`;
+        }
+        if (card.heal > 0) { // Grand Feast (heal 0) heals to full: no number
+            cardText.innerHTML += `<img class='stat-icon' src='img/other/heal.svg' alt='heal'> ${card.heal ?? 0} &ensp;`;
+        }
         if (card.advance && card.advanceStacks) {
             cardText.innerHTML += `<span class="card-advance">▲+${card.advance*card.advanceStacks}</span> `;
+        }
+        if (card.stoneArmor > 0) {
+            cardText.innerHTML += `<span class="card-stonearmor" title="Armor: takes this much off every hit">🪨${card.stoneArmor}</span> `;
         }
         if (card.ability?.chargeuse) {
             let ready = (card.charge ?? 0) >= card.ability.chargeuse;
             cardText.innerHTML += `<span class="card-charge${ready ? " ready" : ""}">⚡${card.charge ?? 0}/${card.ability.chargeuse}</span>`;
         }
+        fitStatLine(cardText,cardWrapper);
         elem.classList.toggle("cooling",tryAccess(card,"coolleft") > 0); // the art fades and blurs while on cooldown
         if (tryAccess(card,"coolleft") > 0) {
             let cooldownText = document.createElement("span");
@@ -1378,7 +1686,7 @@ function displayCard(elem,card) {
         // TODO: remove the two lines below as they are not necessary.
         tooltip.className = "card-tooltip";
         tooltip.id = elem.id+"-tooltip";
-        let zehtml = `<h3 class="tip-title">${card.formal} [${card.level}]</h3>`;
+        let zehtml = `<h3 class="tip-title">${card.formal} <span class="tip-level rarity-${cardRarityOf(card.name)}">[${card.level ?? 0}]</span></h3>`;
         // stats handler
         if (card.exposed) {
             zehtml += `<p class="tip-tag tip-exposed"><b>EXPOSED</b>: targeted first until its side's next turn</p>`;
@@ -1386,8 +1694,14 @@ function displayCard(elem,card) {
         if (card.armor) {
             zehtml += `<p class="tip-tag tip-armor"><b>ARMOR ${card.armor}</b>: each hit deals ${card.armor} less</p>`;
         }
+        if (card.stoneArmor > 0) {
+            zehtml += `<p class="tip-tag tip-armor"><b>ROCK ARMOR ${card.stoneArmor}</b>: takes ${card.stoneArmor} off every hit; lost when the card is used</p>`;
+        }
+        if (card.unblockable) {
+            zehtml += `<p class="tip-tag tip-unblockable"><b>UNBLOCKABLE</b>: its hits ignore camouflage, phased, armor and block</p>`;
+        }
         if (card.shield) {
-            zehtml += `<p class="tip-tag tip-shield"><b>SHIELD ${shieldLeft(card)}/${card.shield}</b>: blocks the first ${card.shield} hit${card.shield > 1 ? "s" : ""} each round</p>`;
+            zehtml += `<p class="tip-tag tip-shield"><b>SHIELD ${shieldLeft(card)}/${card.shield}</b>: blocks the first ${card.shield} hit${card.shield > 1 ? "s" : ""} each ${card.shieldcool} round${card.shieldcool > 1 ? "s": ""}</p>`;
         }
         if (card.thorns) {
             zehtml += `<p class="tip-tag tip-thorns"><b>THORNS ${card.thorns}</b>: attackers take ${card.thorns} damage</p>`;
@@ -1395,9 +1709,14 @@ function displayCard(elem,card) {
         if (card.unique) {
             zehtml += `<p class="tip-tag tip-unique"><b>UNIQUE</b>: only one copy in your deck</p>`;
         }
+        if (card.uniqueinventory) {
+            zehtml += `<p class="tip-tag tip-unique"><b>ONE ON BOARD</b>: no other copy is drawn while this card is on your board</p>`;
+        }
         if (card.grow) {
             zehtml += `<p class="tip-tag tip-grow"><b>GROWS</b>: +${card.grow.atk} atk, +${card.grow.hp} max hp at the start of each of its turns (${card.growth ?? 0}/${card.grow.max})</p>`;
         }
+        let counter = CARD_ABILITIES[card.name]?.tipText?.(card);
+        if (counter) zehtml += `<p class="tip-tag tip-counter">${counter}</p>`;
         if (card.taunt) {
             zehtml += `<p class="tip-tag tip-taunt"><b>TAUNT</b>: enemy default attacks hit it first</p>`;
         }
@@ -1420,6 +1739,11 @@ function displayCard(elem,card) {
         }
         if (card.moved) {
             zehtml += `<p class="tip-tag tip-moved"><b>MOVED</b>: can't act until your next turn</p>`;
+        }
+        if (card.activated) {
+            zehtml += `<p class="tip-tag tip-armed"><b>ARMED</b>: snaps the next attacker of a card next to it</p>`;
+        } else if (card.activating) {
+            zehtml += `<p class="tip-tag tip-armed"><b>ARMING</b>: armed at the end of this turn</p>`;
         }
         zehtml += `<p class="tip-body">HP: ${card.hp}${card.maxhp != undefined ? "/"+card.maxhp : ""}`;
         if (Object.hasOwn(card,"atk")) {
@@ -1446,11 +1770,11 @@ function displayCard(elem,card) {
             zehtml += `<br> CHARGE: ${card.charge ?? 0}/${card.ability.chargeuse}${ready ? " — READY" : ""}`;
             if (card.name == DINO) zehtml += `<br><span class="tip-tag">+1 per Cheese Dino card you use (Cleaver, Deadstep, himself)</span>`;
         }
+        if (card.name == "beanfactory") {
+            zehtml += `<br> ${factoryProgressText(card).replace("Bean Factory: ","").toUpperCase()}`;
+        }
         if (Object.hasOwn(card,"storedmana")) {
             zehtml += `<br> STORED MANA: ${card.storedmana}`;
-        }
-        if (Object.hasOwn(card,"scraps")) {
-            zehtml += `<br> SCRAPS: ${card.scraps}`;
         }
         // info handler
         zehtml += `<p class="tip-body">${card.desc}<br>`;
@@ -1458,17 +1782,8 @@ function displayCard(elem,card) {
             zehtml += `${card.advdesc}<br>`;
         }
         zehtml += '</p>';
-        let tries = 0;
-        do {
-            if (zehtml.includes("${")) {
-                let zefunc = zehtml.splitTwo("${","}");
-                let result = card[zefunc];
-                if (result != null && result != undefined) {
-                    zehtml = zehtml.replace("${"+zehtml.splitTwo("${","}")+"}",result);
-                }
-            }
-            tries++;
-        } while (tries < 50 && zehtml.includes("${"));
+        // every ${key} the card has; ones it doesn't stay for annotateText (they show as [key])
+        zehtml = fillTemplate(zehtml,card);
         tooltip.innerHTML = zehtml;
         annotateText(tooltip);
         elem.addEventListener("mouseenter", (e) => {
@@ -1533,7 +1848,18 @@ function displayCard(elem,card) {
 const LIVE_TEXT = {
     time: () => { let d = new Date(); return d.getHours()+":"+String(d.getMinutes()).padStart(2,"0"); }, // Rusty Watch
     knowledge: () => Object.hasOwn(p1.relics,"knowledgejar") ? randItem(importantoknowledgo) : "", // Jar of Knowledge
+    fresh: () => p1?.relics?.prizecatch?.attr ?? "", // Prize Catch: battles until it spoils
 };
+/**
+ * Fills ${key} in a description from obj; dotted paths reach into objects (${grow.atk}).
+ * Keys obj doesn't have stay as they are (annotateText shows them as [key]).
+ */
+function fillTemplate(text,obj) {
+    return String(text ?? "").replace(/\$\{([\w.]+)\}/g,(whole,path) => {
+        let value = path.split(".").reduce((o,k) => (o == null ? undefined : o[k]),obj);
+        return (value == null || typeof value == "object") ? whole : value;
+    });
+}
 function liveText(text) {
     return String(text ?? "").replace(/\.LIVE\{(\w+)\}/g,(match,key) => LIVE_TEXT[key]?.() ?? "");
 }
@@ -1551,7 +1877,7 @@ function displayRelic(elem,relic) {
     if (tryAccess(p1.relics,"knowledgejar",false) != false) {
         secretdesc = `<br><i>${tryAccess(relic,"secretdesc",'')}</i>`;
     }
-    relictooltip.innerHTML = `<h3 class="tip-title">${relic.formal}</h3><p class="tip-body">${relic.desc}<br><br>${liveText(relic.advdesc)}<br><br>Current relic stats: ${relic.attr.toString()}${secretdesc}</p>`;
+    relictooltip.innerHTML = `<h3 class="tip-title">${relic.formal} <span class="tip-level rarity-${relic.rarity}">[${RARITY_NAMES[relic.rarity] ?? "?"}]</span></h3><p class="tip-body">${relic.desc}<br><br>${liveText(fillTemplate(relic.advdesc,relic))}<br><br>Current relic stats: ${relic.attr.toString()}${secretdesc}</p>`;
     elem.appendChild(relictooltip);
 }
 function displayItem(elem,item) {
@@ -1635,6 +1961,7 @@ function checkDead() {
         fullSD(gamescreen,menuscreen,"none","block");
         fullSD(adventurescreen,menuscreen,"none","block");
         fullSD(startmodsscreen,menuscreen,"none","block");
+        fullSD(characterselectscreen,menuscreen,"none","block");
         sob = 2;
         gametitle.innerHTML = "You Lose..";
         setMenuAction("restart");
@@ -1664,11 +1991,6 @@ function addRelic(player,relic,changes=null) {
         Game[player].relics[relic] = structuredClone(relics[relic]);
         // Phase 5: Life Capsule / Trash Can / Soul Lantern no longer give flat stats (see their reworks)
     }
-    if (relic == "watch" && plr.relics[relic].attr > 1) {
-        addToDeck(player,"drawback");
-        invspecial.innerHTML = "A strange new card has manifested..";
-    }
-    
     if (changes) {
         Game[player].relics[relic].attr = changes;
     }
@@ -1748,17 +2070,72 @@ function hasItem(player,item,attr) {
         }
     }
 }
+/** What each consumable does when used in battle: (data, side) => false to refuse (nothing is used up). */
+const CONSUMABLE_EFFECTS = {
+    crimsonwheatjuice(data,side) {
+        grid(side).forEach((card) => { card.effects = {}; }); // remove all effects
+    },
+    codacola(data,side) {
+        Game[side].health += data.heal ?? 40;
+        if (side == "p1") capPlayerHealth();
+        showEventText(`Coda Cola: +${data.heal ?? 40} health`,"heal");
+    },
+    manapowdersachet(data,side) {
+        Game[side].mana += data.mana ?? 3;
+        showEventText(`+${data.mana ?? 3} mana`,"mana");
+    },
+    cardmagnet(data,side) { // drawn at the start of your next turn (playerTurn)
+        Game[side].magnetDraws = (Game[side].magnetDraws ?? 0) + (data.draws ?? 3);
+        showEventText(`Card Magnet: ${Game[side].magnetDraws} free draws at the start of your next turn`,"block");
+    },
+    crimsontelescope(data,side) { // blinded this turn (no picking enemy targets), +strength% damage this turn
+        let plr = Game[side];
+        plr.blinded = true; // cleared at that side's turnover
+        let key = arrFirst(Object.keys(plr.effects),"strength"); // only the first Strength counts in applyMitigation
+        if (key) plr.effects[key].attr.multiplier += data.strength ?? 50;
+        else addPlayerEffect(side,"strength",{multiplier: data.strength ?? 50, time: 1});
+        if (side == "p1") selectedUids = selectedUids.filter((uid) => !Game.p2.inventory[uid]); // enemy picks are gone
+        showEventText(`The Red Star burns your eyes: +${data.strength ?? 50}% damage, but no picking enemy targets this turn`,"critical");
+    },
+    lilysoap(data,side) {
+        grid(side).forEach((c) => addEffect(c,"bubbly",{s:data.bubbly ?? 15,t:2,d:5},true,{s:data.bubbly ?? 15}));
+    },
+    ghostburger(data,side) { // t:2 so it lasts through the enemy's turn (it expires at your next turnover)
+        grid(side).slice(0,data.cards ?? 4).forEach((c) => addEffect(c,"camouflaged",{s:1,t:2}));
+    },
+    photographofwind(data,side) { // the draw pile reshuffles now (you can draw at once), and Advance cards gain stacks as if they'd moved
+        if (side == "p1") {
+            reload();
+            reloading = false; // no waiting: the new draw order is ready
+            showNextCard();
+        }
+        let n = data.advanceStacks ?? 2;
+        grid(side).filter((c) => c.advance).forEach((c) => { c.advanceStacks = Math.min(ADVANCE_MAX_STACKS, (c.advanceStacks ?? 0) + n); });
+        showEventText("A gust of wind! Draw pile reshuffled, Advance +"+n,"critical");
+    },
+    filomeatjerky(data,side) { // your other player effects last `turns` longer (not Armageddon's countdown), then heal `heal` a turn for `turns` turns
+        let turns = data.turns ?? 3;
+        Object.values(Game[side].effects).forEach((e) => { if (e.name != "armageddon") e.attr.time += turns; });
+        addPlayerEffect(side,"nourished",{heal: data.heal ?? 10, time: turns});
+        showEventText(`Filo Meat Jerky: heal ${data.heal ?? 10} for ${turns} turns, effects last ${turns} turns longer`,"heal");
+    },
+    bucketoffluoresce(data,side) {
+        grid(side).forEach((c) => {
+            for (let effect in c.effects) {
+                if (!HARMFUL_EFFECTS.includes(effect)) continue;
+                delete c.effects[effect];
+                clearStatMods(c,(m) => m.until == "effect:"+effect);
+            }
+        });
+        showEventText("Bad effects washed away!","heal");
+    },
+};
 function useConsumable(player,consumable) {
     let user = Game[player];
     let inv = user.consumables;
     let data = inv[consumable];
     let defaultUsage = (!tryAccess(data,""))
-    if (data.name == "crimsonwheatjuice") {
-        for (let key in user.inventory) {
-            let card = user.inventory[key];
-            card.effects = {}; // remove all effects.
-        }
-    }
+    if (CONSUMABLE_EFFECTS[data.name]?.(data,player) === false) return;
     if (defaultUsage) {data.attr -= 1;};
     // make sure to change this part in the future in case there are consumables with inf. uses
     if (data.attr <= 0) {
@@ -1886,6 +2263,10 @@ function placeCard(player,card,opts = {}) {
     if (!template) return null;
     let key = structuredClone(template);
     if (opts.source) key.source = opts.source;
+    if (!Object.hasOwn(key,"uses") && Object.hasOwn(cards[key.name] ?? {},"uses")) key.uses = cards[key.name].uses; // decks saved before a card became single use
+    for (let field of ["healgain","burstpercent","bursttargets"]) { // decks saved before the Healing Orb overhaul
+        if (!Object.hasOwn(key,field) && Object.hasOwn(cards[key.name] ?? {},field)) key[field] = cards[key.name][field];
+    }
     key.effects = {};
     key.deckUid = key.deckUid ?? key.uid ?? null; // a clone of a board card keeps the original's deck link
     key.uid = newUid();
@@ -1908,6 +2289,8 @@ function placeCard(player,card,opts = {}) {
         delete key.statMods;
         ensureBase(key);
     }
+    applyScrapBonus(player,key); // cards drawn later get the current Engineer's Wrench bonus too
+    for (let i = (key.growth ?? 0); i < Math.min(key.grow?.start ?? 0, key.grow?.max ?? 0); i++) growOnce(key); // Bean Sprout L1: enters already grown
     update();
     return key;
 }
@@ -1916,17 +2299,10 @@ function onCardEntersBoard(player,key) {
     if (player == "p1" && p1.relics.hammerhammer && ["factory","dysonsphere"].includes(key.name)) {
         key.manause += 1;
     }
-    if (key.name == "etherealguardian") {
-        // guards the first unguarded card on the grid; L1 Twin Ward guards the first two
-        let guards = key.level >= 1 ? 2 : 1;
-        grid(player).filter((c) => c != key && tryAccess(c.effects,"guarded") == false).slice(0,guards).forEach((c) => {
-            addEffect(c,"guarded",{s:1,t:5});
-        });
-    }
-    if (key.name != "memory") { // Memory stores the last card drawn
-        grid(player).filter((c) => c.name == "memory").forEach((m) => m.storage = structuredClone(key));
-    }
-    grid(player).filter((c) => c.name == "sandstorm").forEach((s) => heal(s,s.stat,player)); // sandstorms heal stat whenever you draw
+    CARD_ABILITIES[key.name]?.onEnter?.(key,player);
+    if (key.feebolum) addEffect(key,"brittle",{s: balanceRules.feebolumCoat.brittle, t: 99}); // Feebolum Coating: Brittle all battle
+    // cards already on this side reacting to the newcomer (the newcomer itself included, as before)
+    grid(player).forEach((c) => CARD_ABILITIES[c.name]?.onAllyEnter?.(c,key,player));
     let quickUse = modValue(player,"QuickUse");
     if (quickUse != null && tryAccess(key,"coolleft") && key.coolleft != 0) {
         key.coolleft -= quickUse;
@@ -1935,6 +2311,8 @@ function onCardEntersBoard(player,key) {
             key.hp += 15;
         }
     }
+    let armorMod = modValue(player,"Armor"); // Armor{n}: every card of that side gets n armor (each hit on it deals n less)
+    if (armorMod != null) key.armor = (key.armor ?? 0) + armorMod;
     applyModBonus(player,key,"Tank","hp");
     applyModBonus(player,key,"Strength","atk");
     applyModBonus(player,key,"Healing","heal");
@@ -1949,14 +2327,18 @@ function drawNextCard(player) {
     if (player == "p1" && reloading) return null;
     if (drawableKeys(plr).length < 1) return null;
     if (player != "p1") return placeCard(player,randKey(drawableDeck(plr)));
+    if (p1.drawarrindex >= p1.drawarr.length) { // the rest of the order was taken out (Cheese Dino left the pool): reshuffle now
+        reload();
+        return null;
+    }
     let deckKey = p1.drawarr[p1.drawarrindex];
     let template = p1.deck[deckKey] ?? p1.battledeck[deckKey];
     p1.drawarrindex++;
-    if (p1.drawarrindex == p1.drawarr.length) {
+    if (p1.drawarrindex >= p1.drawarr.length) {
         reload();
     } else {
         reloading = false;
-        battletext.innerHTML = "Next Card: "+p1.drawarr[p1.drawarrindex];
+        showNextCard();
     }
     if (!template) return null;
     return placeCard("p1",template,{source:deckKey,difficulty:true});
@@ -1975,7 +2357,8 @@ function dealCard(player, card = null) {
  * Permanently adds a card to a player's deck.
  * @param {"p1"|"p2"} player
  * @param {String|Card|null} card a name, a "name?query" string, a card object (with "setcard" in extra), or null for a random shop card
- * @param {Array} extra "setcard" (copy this exact card, foils included), "doubleStats", "query?stat=value;..."
+ * @param {Array} extra "setcard" (copy this exact card, foils included), "doubleStats", "query?stat=value;...",
+ *   "noclone" (not a card you took: relics like Quincy Amalgamation don't react to it)
  * @returns {String|false} the deck key, or false if the card isn't allowed (Unique / one Sentinel)
  */
 function addToDeck(player, card, extra = []) {
@@ -2004,6 +2387,7 @@ function addToDeck(player, card, extra = []) {
     }
     roundCardStats(key);
     update();
+    if (player == "p1" && !extra.includes("noclone")) runRelicHooks("onCardTaken",deckKey); // Quincy Amalgamation
     return deckKey;
 }
 /** Your deck holds one copy of a Unique card (Phase 4.14c) and one Sentinel. */
@@ -2096,6 +2480,7 @@ function update(reset = null) {
         renderPendingReset = renderPendingReset ?? reset;
         return;
     }
+    checkHealthTriggers(); // boss abilities at health thresholds (before deaths are reaped: a slam can kill)
     reapDeadCards();
     applyBoardPassives();
     p1.consumables = Object.fromEntries(Object.entries(p1.items).filter(([, item]) => item?.consumable == true));
@@ -2109,7 +2494,48 @@ function update(reset = null) {
     document.querySelector("#player-div .player-bar")?.classList.toggle("heal-target",pendingHeal != null);
     renderUltimatePanel();
     renderBoardCards();
+    showStatChanges();
     renderConsumables();
+    if (swapbtn) swapbtn.innerHTML = `Swap (${swapCost("p1")} mana)`; // Rock Charm makes swaps dearer
+}
+/**
+ * Floating numbers for changes since the last update: each board card's atk (net, so a bonus added and removed
+ * in the same attack shows nothing) and cooldown, and each player's mana. A card's first update only records it.
+ * Cooldowns ticking down at turnover and going on cooldown after use aren't shown (tickCard / useCardNow move the
+ * baseline), so only effects that change a cooldown are (fear, slows, Quick Use...).
+ */
+var shownMana = {p1: null, p2: null};
+function showStatChanges() {
+    if (gamescreen.style.display == "none") return;
+    for (let [side, prefix] of BOARD_SIDES) {
+        grid(side).forEach((card, i) => {
+            let atk = card.atk ?? null;
+            let cool = card.coolleft ?? null;
+            if (!card.fx) {
+                card.fx = {atk, cool};
+                return;
+            }
+            let pos = getPosition(byId(prefix+(i+1)));
+            if (atk != null && card.fx.atk != null && atk != card.fx.atk) {
+                let d = Math.round(atk - card.fx.atk);
+                if (d != 0) indicators(pos,`⚔${d > 0 ? "+" : ""}${d}`,d > 0 ? "atkup" : "atkdown",22);
+            }
+            if (cool != null && card.fx.cool != null && cool != card.fx.cool) {
+                let d = cool - card.fx.cool;
+                indicators(pos,`⌛${d > 0 ? "+" : ""}${d}`,d > 0 ? "coolup" : "cooldrop",44);
+            }
+            card.fx = {atk, cool};
+        });
+    }
+    for (let side of ["p1","p2"]) {
+        let mana = Game[side]?.mana;
+        if (mana == null) continue;
+        let last = shownMana[side];
+        shownMana[side] = mana;
+        if (last == null) continue;
+        let d = Math.round((mana - last)*10)/10;
+        if (d != 0) indicators(getPosition(byId("mana-text-"+side)),`${d > 0 ? "+" : ""}${d}`,d > 0 ? "mana" : "manaloss");
+    }
 }
 /** Cards that died outside an attack (burning, bleeding, decay...) go through the same death path. */
 function reapDeadCards() {
@@ -2121,6 +2547,18 @@ function reapDeadCards() {
 }
 /** Rules that follow the board as it is right now. */
 function applyBoardPassives() {
+    // Prism Beacon: while one is active on a side, that side's player can't lose health (any damage is undone here)
+    for (let side of ["p1","p2"]) {
+        let plr = Game[side];
+        if (!plr) continue;
+        grid(side).filter((c) => c.name == "prismbeacon" && c.deactivated).forEach((c) => c.hp = 0); // stays down until restored
+        let shielded = grid(side).some((c) => c.name == "prismbeacon" && !c.deactivated);
+        if (shielded && plr.beaconHealth != null && plr.health < plr.beaconHealth) {
+            plr.health = plr.beaconHealth;
+            showEventText(`Prism Beacon: ${plr.formal ?? "they"} can't be damaged!`,"block");
+        }
+        plr.beaconHealth = shielded ? plr.health : null;
+    }
     // Stonefish (item): a card under 40hp gets +1 cooldown and Regeneration 20 for 2 turns
     if (hasItem("p1","stonefish",1)) {
         grid("p1").forEach((card) => {
@@ -2144,7 +2582,9 @@ function renderBattleHeader() {
     battletitle.innerHTML = "Fight Against "+p2.formal+" "+deathmode;
     p1txt.innerHTML = "You: ";
     p2txt.innerHTML = p2.formal+": ";
+    renderBossIntents();
     discardbtn.innerHTML = "Discard ("+p1.discards+" left)";
+    drawbtn.innerHTML = `Draw Card (${drawCost("p1")} mana)`;
     whichturn.innerHTML = turn == 1 ? "YOUR TURN" : "OPP TURN";
 }
 /** Ends the battle when either side's health hits 0 (only while the battle screen is up). */
@@ -2196,8 +2636,12 @@ function renderBoardCard(slot, card, side, intentUids) {
     displayCard(slot,card);
     slot.classList.toggle("exposed",!!card.exposed);
     slot.classList.toggle("moved",!!card.moved);
+    slot.classList.toggle("deactivated",!!card.deactivated);
+    slot.classList.toggle("trap-armed",!!card.activated);   // Bear Trap
+    slot.classList.toggle("trap-arming",!!card.activating && !card.activated);
     slot.classList.toggle("heal-pending",pendingHeal != null && card.uid == pendingHeal);
     slot.classList.toggle("heal-target",pendingHeal != null && side == "p1" && card.uid != pendingHeal);
+    slot.classList.toggle("throw-target",pendingHeal != null && side == "p2" && !!CARD_ABILITIES[Game.p1.inventory[pendingHeal]?.name]?.targetsEnemies);
     if (side == "p2") showIntent(slot,card,intentUids.includes(card.uid));
     if (selectedCards.includes(slot.id)) byId(slot.id+"-cardwrapper").classList.add("selected");
     else unborder(slot.id);
@@ -2215,6 +2659,7 @@ function bindBoardCard(slot, card, side) {
 }
 function renderConsumables() {
     consumabletable.innerHTML = "";
+    setShown(byId("consumablebox"),Object.keys(p1.consumables).length > 0); // no empty bar when you have none
     Object.keys(p1.consumables).forEach((key, i) => {
         let td = document.createElement("div");
         td.classList.add("consumable");
@@ -2226,6 +2671,29 @@ function renderConsumables() {
             if (turn == 1) useConsumable("p1",key);
         });
     });
+    updateConsumableFades();
+}
+/** Fades the bar's edges where more consumables are scrolled out of view. */
+function updateConsumableFades() {
+    let box = byId("consumablebox");
+    if (!box) return;
+    let max = consumabletable.scrollWidth - consumabletable.clientWidth;
+    let left = consumabletable.scrollLeft;
+    box.classList.toggle("more-left",left > 1);
+    box.classList.toggle("more-right",left < max - 1);
+}
+/** The consumables bar scrolls sideways: a vertical mouse wheel scrolls it too, until it reaches an end. */
+function setupConsumableScroll() {
+    consumabletable.addEventListener("wheel",(e) => {
+        if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return; // trackpads already scroll sideways
+        let max = consumabletable.scrollWidth - consumabletable.clientWidth;
+        let left = consumabletable.scrollLeft;
+        if (max <= 0 || (e.deltaY < 0 && left <= 0) || (e.deltaY > 0 && left >= max)) return; // nothing to scroll: the page scrolls
+        consumabletable.scrollLeft = left + e.deltaY;
+        e.preventDefault();
+    },{passive: false});
+    consumabletable.addEventListener("scroll",updateConsumableFades,{passive: true});
+    window.addEventListener("resize",updateConsumableFades);
 }
 function resetBattleUI(){
     clearGrid("p1");
@@ -2233,8 +2701,14 @@ function resetBattleUI(){
     update(true);
 }
 function startBattle(enemy) {
+    battleRewards = null; // unclaimed drops from the last win are gone once the next fight starts
+    shownMana = {p1: null, p2: null}; // mana indicators start from this battle's mana
     p1.battleStartMaxHealth = p1.maxhealth; // G7: max health gained during the battle is undone in endBattle
     p1.shovelGold = 0;
+    p1.scrap = 0; // scrap is a battle resource
+    p1.truckCoins = 0; // Bean Truck: coins sold this battle
+    p1.beanDeliveries = [];
+    p1.drawsThisTurn = 0; // the first draw of each turn is cheaper (balanceRules.draw)
     Game.p2 = {};
     deathmode = "";
     deathModeLevel = 0;
@@ -2258,7 +2732,7 @@ function startBattle(enemy) {
     
     reload();
     reloading = false;
-    battletext.innerHTML = "Next Card: "+p1.drawarr[p1.drawarrindex];
+    showNextCard();
 
     ultimateBattleStart();
 
@@ -2270,7 +2744,11 @@ function startBattle(enemy) {
         drawStartingCard("p2");
     }
     p2.health *= difficultyScale("enemyHealth");
+    applyFightFraming();
     p2.health = Math.round(p2.health);
+    p2.startHealth = p2.health; // health triggers are fractions of this
+    p2.triggersFired = 0;
+    (zeopp.startingcards ?? []).forEach((name) => placeCard("p2",name)); // after the health scaling: Prism Beacons lock it
     gamescreen.style.display = "block";
     // RELICS
     if (Object.hasOwn(p1.relics,"emberring")) {
@@ -2280,6 +2758,10 @@ function startBattle(enemy) {
     }
     runRelicHooks("onBattleStart"); // R-14 registry (Grandfather Oak, ...)
     p1.screams = 0; // 3.5b Deafening Scream scaling is per battle
+    p1.glowStacks = 0; // Glowrock momentum is per battle
+    p1.selfDamageTaken = 0; p2.selfDamageTaken = 0; // Praise heals by this; per battle
+    p1.rockTurns = 0; // Rock Charm's cough counts your turns this battle
+    startPlayerTurnTracking(); // the battle opens on your turn
     if (Object.hasOwn(p1.relics,"redstarmedallion")) {
         let relic = p1.relics["redstarmedallion"];
         addMod("p1","RedStarMedallion",relic.attr);
@@ -2288,12 +2770,18 @@ function startBattle(enemy) {
         addPlayerEffect("p1","block", {block: 15*p1.relics.sireshelmet.attr,decay: 10,time: 3,},)
     }
     // ITEMS
-    for (let i = 0; i < Object.keys(p1.items).length; i++) {
-        let item = p1.items[Object.keys(p1.items)[i]];
+    p1.emberMelon = false; // Horned Ember Melon: you take triple damage this battle (applyMitigation)
+    for (let key of Object.keys(p1.items)) { // a snapshot: deleting an item used to make the loop skip the next one
+        let item = p1.items[key];
         if (item.attrname == "Battles Left") {
             item.attr -= 1;
-            if (item.attr < 0) {
-                delete p1.items[Object.keys(p1.items)[i]];
+            if (item.attr < 0) { // used up: gone, and no effect this battle (it used to give one battle more than it said)
+                delete p1.items[key];
+                continue;
+            }
+            if (item.name == "hornedembermelon") {
+                addMod("p1","Strength",balanceRules.emberMelon.damageDealtPct);
+                p1.emberMelon = true;
             }
             if (item.name == "flaming") {
                 addMod("p1","FlameTouch",[2,2]);
@@ -2313,6 +2801,8 @@ function startBattle(enemy) {
 }
 function endBattle(outcome) {
     ultimateBattleEnd();
+    tickBeanDeliveries("p1",true); // the Bean Truck still pays for what it sold
+    if (outcome == 1) packAtBattleEnd(); // Bean Packager: the biggest can goes into your deck
     ultrawrapimg.src = "";
     if (p1.battleStartMaxHealth != undefined && p1.maxhealth > p1.battleStartMaxHealth) {
         p1.maxhealth = p1.battleStartMaxHealth;
@@ -2332,9 +2822,11 @@ function endBattle(outcome) {
         setShown(byId("changelog-btn"),false);
         let enemy = enemies[p2.name];
         // Phase 5: ×BATTLE_COIN_MULT so a typical shop affords about 1.5 wanted items at rarity prices
+        let coinsBefore = p1.coins;
         p1.coins += Math.round((randNum(7,15)/10)*(enemy.health/10)*BATTLE_COIN_MULT);
         p1.coins += Math.round(enemy.coinsgive*BATTLE_COIN_MULT);
         relicWinRewards(); // Phase 5: Coin Sack interest, Party Hat fast-win heal
+        battleRewards = rollBattleRewards(enemy,p1.coins - coinsBefore); // drop system: claimed on the next stop's reward panel
 
         if (enemy.name == "cheesedino") {
             p1.maxhealth += 50;
@@ -2370,14 +2862,15 @@ function endBattle(outcome) {
  * @param {String} intention
  * @returns {Boolean} Whether or not the card is targetable based on the intended action.
  */
-function targetable(card,intention) {
+function targetable(card,intention,attacker = null) {
     let conditional = true;
-    if (intention == "Attack" && Object.hasOwn(card.effects,"camouflaged")) {
+    if (intention == "Attack" && Object.hasOwn(card.effects,"camouflaged") && !attacker?.unblockable) { // Ray Gun sees camouflaged cards
         conditional = false;
     }
     if (card.name == "ash") {
         conditional = false; // ash only wastes a draw; it isn't a free blocker
     }
+    if (card.deactivated) conditional = false; // a deactivated Prism Beacon can't be hurt, so attacks go past it
     
     return conditional;
 }
@@ -2387,22 +2880,22 @@ function targetable(card,intention) {
  * @param {Integer} startingIndex The starting point to analyze
  * @returns The first card in opponent's inventory starting from card startingInddex
  */
-function firstOpp(player,startingIndex=0) {
+function firstOpp(player,startingIndex=0,attacker=null) { // attacker: the attacking card, if any (unblockable ones ignore camouflage)
     // Default attacks skip Action cards (Phase 4.7): they can only be hit deliberately
     // (a selected target, or an enemy assassin/sniper). With no non-action cards left, the player is hit.
     let cards = grid(player).filter((c) => c.type != "Action");
     if (cards.length > 0) {
         let chosen;
         // Taunt (Phase 4.14): pulls default attacks before anything else (camouflage still wins)
-        let taunter = cards.slice(startingIndex).find((c) => c.taunt && targetable(c,"Attack"));
+        let taunter = cards.slice(startingIndex).find((c) => c.taunt && targetable(c,"Attack",attacker));
         if (taunter) return taunter.uid;
         // Exposure: a card that acted since its side's last turn started is targeted first (camouflage still wins)
-        let exposed = cards.slice(startingIndex).find((c) => c.exposed && targetable(c,"Attack"));
+        let exposed = cards.slice(startingIndex).find((c) => c.exposed && targetable(c,"Attack",attacker));
         if (exposed) {
             return exposed.uid;
         }
         for (let i = startingIndex; i < cards.length; i++) {
-            if (targetable(cards[i],"Attack")) {
+            if (targetable(cards[i],"Attack",attacker)) {
                 chosen = cards[i].uid; // the card's inventory key
                 break;
             }
@@ -2429,8 +2922,11 @@ function turnover(player) {
     plr.mana = stepRound(plr.mana,0.1);
     tickAsh(player);
     grid(player).forEach((c) => clearStatMods(c,(m) => m.until == "turn")); // "turn" mods last until this side's next turnover
-    plr.warDrum = false; // Phase 4.14b: an unused War Drum fades with the turn
+    plr.drawsThisTurn = 0; // next turn's first draw gets the discount again
+    plr.blinded = false; // Crimson Telescope lasts this turn
+    tickBeanDeliveries(player);
     if (player == "p1") runRelicHooks("onTurnover");
+    if (player == "p2") bossStrike(); // a boss's own attack (turnStrike)
     BOSS_TURN_ABILITIES[plr.name]?.(plr);
     refillTurnResources(plr);
     // snapshot: cards removed mid-loop (death, marked, comet) no longer make the next card skip its tick
@@ -2461,8 +2957,10 @@ function advanceDeathMode() {
 /** Moves the next card of your shuffled queue into the draw pile (reshuffles when the queue runs out). */
 function queueNextDraw() {
     reloading = false;
-    battletext.innerHTML = "Next Card: "+p1.drawarr[p1.drawarrindex];
-    p1.drawarr.push(p1.queuearr.shift());
+    showNextCard();
+    let next = p1.queuearr.shift();
+    // a card that left the draw pool since the queue was shuffled (Cheese Dino on the board, exhausted cards) isn't queued
+    if (next != undefined && p1.battledeck?.[next] && !p1.battledeck[next].exhausted && !heldUnique(p1,next)) p1.drawarr.push(next);
     if (p1.queuearr.length < 1) p1.queuearr = sample(drawableKeys(p1),drawableKeys(p1).length);
 }
 /** Ash weakens nearby cards each turn and is removed after 2 of its owner's turns. */
@@ -2481,7 +2979,103 @@ function refillTurnResources(plr) {
         let dice = plr.relics.gamblersdice.attr;
         gain = Math.round((randNum(dice[0],dice[1])/100)*plr.managain);
     }
+    if (plr == p1 && plr.relics.prizecatch) gain += plr.relics.prizecatch.manaGain ?? 0; // Prize Catch, while it's fresh
+    if (plr == p1 && plr.relics.glowrock) gain += (plr.glowStacks ?? 0)*balanceRules.glowrock.manaPerStack; // Glowrock momentum
     plr.mana += gain;
+}
+/**
+ * Health triggers: a boss's big moves happen when its health drops past fractions of what it started the battle with,
+ * not every N turns, so a fast deck can't skip them and a slow one doesn't get hit over and over.
+ * data.js enemy: healthTriggers: [{at: 0.75, ability: "meteorSlam", name: "Meteor Slam"}, ...] (highest first).
+ * Each fires once; a big hit past several fires each of them. The next one shows by the enemy's name.
+ */
+const BOSS_HEALTH_ABILITIES = {
+    meteorSlam() { // Lord K: 3 of your cards take 10-30 and are stunned; you lose a little health and 3 mana
+        showEventText("METEOR SLAM!!","danger");
+        for (let i = 0; i < 4; i++) {
+            let card = randKey(p1.inventory);
+            if (card) {
+                addEffect(card,"stunned",{s:1,t:2});
+                card.hp -= randNum(10,30);
+            } else {
+                p1.health -= 20;
+            }
+        }
+        playAudio("sounds/bash.mp3");
+        p1.health -= randNum(0,15);
+        p1.mana = Math.max(0, p1.mana - 3);
+    },
+    stunCards(t) { // DJ Neon: t.cards of your cards are stunned
+        for (let i = 0; i < (t.cards ?? 3); i++) {
+            let card = randKey(p1.inventory);
+            if (card) addEffect(card,"stunned",{s:1,t:3});
+        }
+        showEventText("Cards Stunned!","stun");
+    },
+};
+/**
+ * A boss's own attack at the end of its turn (data.js enemy `turnStrike`): not a card, so killing its cards doesn't stop it.
+ * turnStrike: {name, damage, playerDamage}: hits your first card for `damage` (your block soaks it, as for card hits),
+ * or you for `playerDamage` with no cards out. Shown in advance under the enemy bar (renderBossIntents).
+ */
+function bossStrikeTarget() { return grid("p1").find((c) => c.hp > 0 && !c.dying) ?? null; }
+function bossStrike() {
+    let strike = p2?.turnStrike;
+    if (!strike) return;
+    let target = bossStrikeTarget();
+    if (target) {
+        let dmg = hitAfterKeywords(target,applyMitigation(p2,p1,strike.damage,{card: true}));
+        target.hp -= dmg;
+        let el = byId("c"+(grid("p1").indexOf(target)+1));
+        if (el) indicators(getPosition(el),`-${dmg}`,"damage");
+        showEventText(`${strike.name}: ${target.formal} takes ${dmg}!`,"danger");
+    } else {
+        p1.health -= applyMitigation(p2,p1,strike.playerDamage);
+        showEventText(`${strike.name} hits you!`,"danger");
+    }
+}
+/** Under the enemy bar: what the boss itself will do (its strike, its next health trigger). Card intents stay on the cards. */
+function renderBossIntents() {
+    let box = byId("boss-intents");
+    if (!box) return;
+    let lines = [];
+    let strike = p2?.turnStrike;
+    if (strike) {
+        let target = bossStrikeTarget();
+        lines.push(`<p class="boss-intent">⚔️ <b>${strike.name}</b> at the end of turn: ${target ? `${target.formal} takes ${strike.damage}` : `you take ${strike.playerDamage}`}.</p>`);
+    }
+    if (p2?.fightRule) lines.push(`<p class="boss-intent">🎶 <b>${p2.fightRule.name}</b>: ${p2.fightRule.desc}.</p>`);
+    let sched = BOSS_SCHEDULED_MOVES[p2?.name]?.();
+    if (sched) lines.push(`<p class="boss-intent">⏳ <b>${sched.name}</b> ${sched.turnsLeft <= 1 ? "at the end of its next turn" : `in ${sched.turnsLeft} of its turns`}: ${sched.desc}.</p>`);
+    let next = nextHealthTrigger();
+    if (next && p2.startHealth > 0) {
+        let at = Math.round(p2.startHealth*next.at);
+        let more = (p2.healthTriggers?.length ?? 0) - (p2.triggersFired ?? 0) - 1;
+        lines.push(`<p class="boss-intent">☄️ <b>${next.name}</b> at ${at} health${next.desc ? `: ${next.desc}` : ""}.${more > Number.MAX_SAFE_INTEGER ? ` <span class="boss-intent-more">(${more} more after)</span>` : ""}</p>`); // used max safe integer as more after isn't intended
+    }
+    box.innerHTML = lines.join("");
+    setShown(box,lines.length > 0);
+}
+/** Boss moves on a turn schedule, for the box under the enemy bar: {name, desc, turnsLeft (its own turns)}. */
+const BOSS_SCHEDULED_MOVES = {
+    trafficlord() {
+        let {manaDrainEvery: every, manaDrainAmount: amount} = balanceRules.trafficLord;
+        let next = Math.floor(turns/every)*every + every; // its turnover runs on the turn count it lands on (turns counts both sides)
+        if (turns % every == 0 && turn == 2) next = turns; // it's the Traffic Lord's turn right now and the drain is this turnover
+        return {name: "Mana Drain", desc: `you lose ${amount} mana and your discards`, turnsLeft: Math.max(1,Math.ceil((next - turns)/2))};
+    },
+};
+function nextHealthTrigger() {
+    let list = p2?.healthTriggers;
+    return list?.[p2.triggersFired ?? 0] ?? null;
+}
+function checkHealthTriggers() {
+    if (!(p2?.startHealth > 0) || !(p2.health > 0) || adventurescreen.style.display != "none") return;
+    let t;
+    while ((t = nextHealthTrigger()) && p2.health <= p2.startHealth*t.at) {
+        p2.triggersFired = (p2.triggersFired ?? 0) + 1;
+        BOSS_HEALTH_ABILITIES[t.ability]?.(t);
+    }
 }
 /** Enemy (boss) abilities at the end of their turn, keyed by the enemy's name. */
 const BOSS_TURN_ABILITIES = {
@@ -2518,16 +3112,9 @@ const BOSS_TURN_ABILITIES = {
         }
         playAudio("sounds/burn.mp3");
     },
-    djneon() {
-        if (turns % 4 != 0) return;
-        for (let i = 0; i < 3; i++) {
-            let card = randKey(p1.inventory);
-            if (card) addEffect(card,"stunned",{s:1,t:2});
-        }
-        showEventText("Cards Stunned!","stun");
-    },
     wisespirits() { // a 3-step cycle over 6 turns, one per spirit
         if (turns % 6 == 0) { // AVOD
+            showEventText("Enemy cards strengthen.","heal");
             for (let i = 0; i < 3; i++) {
                 let card = randKey(p2.inventory);
                 if (!card) continue;
@@ -2539,35 +3126,21 @@ const BOSS_TURN_ABILITIES = {
             }
         }
         if (turns % 6 == 2) { // LAPPUR
+            showEventText("Healing time! 3 enemy cards healed!","healing");
             for (let i = 0; i < 3; i++) {
                 let card = randKey(p2.inventory);
                 if (card) card.hp += 20;
             }
         }
         if (turns % 6 == 4) { // PRASKIM
-            for (let i = 0; i < 4; i++) {
+            showEventText("The reaper calls..","void");
+            for (let i = 0; i < randNum(2,4); i++) {
                 let card = randKey(p1.inventory);
                 if (!card) continue;
                 addEffect(card,"death",{s:1,t:2});
                 card.hp -= 10;
             }
         }
-    },
-    lordk() {
-        if (turns % 4 != 0) return;
-        showEventText("METEOR SLAM!!","danger");
-        for (let i = 0; i < 4; i++) {
-            let card = randKey(p1.inventory);
-            if (card) {
-                addEffect(card,"stunned",{s:1,t:2});
-                card.hp -= randNum(10,30);
-            } else {
-                p1.health -= 30;
-            }
-        }
-        playAudio("sounds/bash.mp3");
-        p1.health -= randNum(10,20);
-        p1.mana = Math.max(0, p1.mana - 3);
     },
     trafficlord() {
         if (randNum(1,3) == 3) { // SLOW
@@ -2577,15 +3150,16 @@ const BOSS_TURN_ABILITIES = {
                 showEventText(`${card.formal} Slowed!`,"danger");
             }
         }
-        if (randNum(1,10) == 10 && drawableKeys(p1).length > 1) { // DISABLE
+        if (turns % 10 == 0 && drawableKeys(p1).length > 1) { // DISABLE
             let card = randKey(drawableDeck(p1));
             if (card) {
                 showEventText(`${card.formal} Disabled From Battle!`,"danger");
                 exhaustCard(p1,getKeyByValue(p1.battledeck,card));
             }
         }
-        if (randNum(1,6) == 6) { // MANA DRAIN
-            p1.mana = Math.max(0, p1.mana - 5);
+        let drain = balanceRules.trafficLord;
+        if (turns % drain.manaDrainEvery == 0) { // MANA DRAIN: on a schedule you can see coming (it was a 1-in-6 roll every turn)
+            p1.mana = Math.max(0, p1.mana - drain.manaDrainAmount);
             p1.discards = 0;
             showEventText("MANA DRAIN!","mana");
         }
@@ -2593,7 +3167,10 @@ const BOSS_TURN_ABILITIES = {
 };
 /** One card's turn tick: cooldown and decay, status effects, then its own per-turn ability. */
 function tickCard(card,player,plr) {
-    if (Object.hasOwn(card,"coolleft") && card.coolleft != 0) card.coolleft -= 1;
+    if (Object.hasOwn(card,"coolleft") && card.coolleft != 0) {
+        card.coolleft -= 1;
+        if (card.fx) card.fx.cool = card.coolleft; // the normal tick down isn't shown as a cooldown change
+    }
     if (card.activating) {
         card.activating = false;
         card.activated = true;
@@ -2608,7 +3185,7 @@ function tickCard(card,player,plr) {
     tickCardEffects(card,player,plr);
     if (indexOfCard(player,card) < 0) return; // an effect removed it (death, marked)
     if (card.type == "Attack") {
-        let regen = (card.name == "turret" && card.level >= 2) ? 2 : 1; // MarcoTurret-500: 2 ammo per turn
+        let regen = CARD_ABILITIES[card.name]?.ammoPerTurn?.(card) ?? 1;
         card.ammo = Math.min(card.ammo + regen, Math.max(card.ammo, card.maxammo));
     }
     if (Object.hasOwn(card,"timer")) card.timer -= 1;
@@ -2620,12 +3197,10 @@ function tickCard(card,player,plr) {
  */
 const EFFECT_TICKS = {
     burning(card,attr,player) {
-        if (player == "p1" && p1.relics.flamebean) { // Flame Bean: your burning cards pass it on (doubled) instead
-            let chosenReflect = randItem(grid("p2"));
-            addEffect(chosenReflect,"burning",{s:attr.s,t:attr.t*2},true,{s:attr.s,t:attr.t*2});
+        if (player == "p1" && p1.relics.flamebean) { // Flame Bean: your cards are immune to fire (the burn goes out)
             attr.t = 0;
         } else {
-            card.hp -= Number(attr.s)*8;
+            card.hp -= Number(attr.s)*8; // with the Flame Bean, enemy burns never fade (permanentEffect)
         }
         if (card.cardmods.includes("infernalfoil")) card.hp += Number(attr.s)*14;
     },
@@ -2644,23 +3219,94 @@ const EFFECT_TICKS = {
     },
     strength(card,attr) { addStatMod(card,"atk",{add:attr.s,until:"effect:strength"}); },
     regeneration(card,attr,player) { heal(card,attr.s,player); },
+    amefire(card,attr) {
+        if (attr.litOnTurn == turns) return; // spread this turnover: it burns from the next one (no chain wipe in one turn)
+        card.hp -= balanceRules.amefire.damagePerLevel*attr.s;
+    },
     poison(card,attr) {
-        if (card.name == "rottenglob") { // poison heals Rotten Glob
-            card.hp += attr.s*2;
-            card.poison += attr.s;
-        }
+        CARD_ABILITIES[card.name]?.onPoisonTick?.(card,attr);
         card.hp -= attr.s;
         attr.s -= 2; // G2: own decay only (was -4 plus the generic -1)
     },
 };
+/**
+ * Enchanted Bean's AmeFire: sets the card burning at `level` (max balanceRules.amefire.maxLevel). Re-lighting keeps the
+ * higher level and refreshes the turns. `owner` = the side that gets the mana when it spreads. spread = lit by a spread.
+ */
+function igniteAmefire(card,level,owner,spread = false) {
+    if (!card?.effects) return;
+    let rule = balanceRules.amefire;
+    level = Math.min(level,rule.maxLevel);
+    let fire = card.effects.amefire?.attr;
+    if (fire) {
+        fire.s = Math.max(fire.s,level);
+        fire.t = Math.max(fire.t,rule.turns);
+        fire.owner = owner;
+    } else {
+        addEffect(card,"amefire",{s: level, t: rule.turns, owner});
+        fire = card.effects.amefire?.attr;
+        if (!fire) return;
+    }
+    if (spread) fire.litOnTurn = turns;
+}
+/** A card died with AmeFire: the fire spreads to the cards next to it one level higher, and its owner gains mana. Call before it leaves the grid. */
+function spreadAmefire(card,side) {
+    let fire = card.effects?.amefire?.attr;
+    if (!fire) return;
+    let next = adjacentCards(side,card).filter((c) => !c.dying && c.hp > 0);
+    if (next.length == 0) return;
+    next.forEach((c) => igniteAmefire(c,fire.s+1,fire.owner,true));
+    if (Game[fire.owner]) Game[fire.owner].mana += balanceRules.amefire.manaOnSpread;
+    showEventText(`AmeFire spreads to ${next.length} card${next.length == 1 ? "" : "s"}!`,"void");
+}
 /** Effects that lose their own scale in EFFECT_TICKS (the rest lose 1 scale per turn down to 1). */
-const SELF_DECAYING_EFFECTS = ["bleeding","poison"];
-/** What happens when an effect runs out. Return true if the card left the board. */
+const SELF_DECAYING_EFFECTS = ["bleeding","poison","amefire"]; // AmeFire keeps its level; it lasts its turns (G2)
+/** Tesla Coil L1 Arc Surge: a shocked card that dies passes its shock to the cards next to it, while the other side has an upgraded coil. */
+function chainLightning(card,side) {
+    let shock = card.effects?.shock?.attr;
+    if (!shock || !(shock.s > 0)) return;
+    let other = side == "p1" ? "p2" : "p1";
+    if (!grid(other).some((c) => c.name == "teslacoil" && c.level >= 1)) return;
+    let next = adjacentCards(side,card).filter((c) => !c.dying && c.hp > 0);
+    next.forEach((c) => addEffect(c,"shock",{s:shock.s,t:Math.max(1,shock.t ?? 1)},true,{s:shock.s}));
+    if (next.length) showEventText(`Chain lightning! Shock ${shock.s} jumps to ${next.length} card${next.length == 1 ? "" : "s"}`,"critical");
+}
+/** Destroys a card outright (death, Hunter's Mark). Cards that can't die (Prism Beacon) take their own death path instead. */
+function destroyCard(player,card) {
+    if (CARD_ABILITIES[card.name]?.preventDeath) {
+        card.hp = 0;
+        killCard(card,player);
+    } else {
+        removeFromGrid(player,card);
+    }
+}
+/**
+ * Hunter's Mark Bloodchunks: the marked card's hp (× hpShare) is split evenly as bleeding over the other cards
+ * on its side that the mark doesn't destroy (each capped at maxBleed). balanceRules.bloodchunks.
+ */
+function bloodchunks(card,player,doomed) {
+    let rule = balanceRules.bloodchunks;
+    let others = grid(player).filter((c) => !doomed.includes(c));
+    let pool = Math.max(0,card.hp)*rule.hpShare;
+    if (others.length == 0 || pool <= 0) return;
+    let s = Math.min(rule.maxBleed,Math.round(pool/others.length));
+    if (s <= 0) return;
+    others.forEach((c) => addEffect(c,"bleeding",{s:s,t:rule.turns},true,{s:s}));
+    showEventText(`Bleeding ${s} on ${others.length} card${others.length == 1 ? "" : "s"}`,"critical");
+}
+/** What happens when an effect runs out. Return true if the card left the board (or, for a card that can't die, stopped counting). */
 const EFFECT_EXPIRES = {
-    death(card,player) { removeFromGrid(player,card); return true; },
+    death(card,player) { // Reaper L1 Reap: a mark from an upgraded Reaper summons a Soul for the other side
+        let reap = card.effects.death?.attr?.reap && !CARD_ABILITIES[card.name]?.preventDeath;
+        destroyCard(player,card);
+        if (reap) summonCapped(player == "p1" ? "p2" : "p1","soul");
+        return true;
+    },
     marked(card,player,plr) { // the marked card and the cards directly in front of and behind it are destroyed
         let pos = indexOfCard(player,card);
-        [cardAt(player,pos-1),card,cardAt(player,pos+1)].filter(Boolean).forEach((c) => removeFromGrid(player,c));
+        let doomed = [cardAt(player,pos-1),card,cardAt(player,pos+1)].filter(Boolean);
+        bloodchunks(card,player,doomed);
+        doomed.forEach((c) => destroyCard(player,c));
         plr.health -= balanceRules.huntersMarkPlayerDamage; // 3.5b: 40 (was 100)
         return true;
     },
@@ -2668,7 +3314,10 @@ const EFFECT_EXPIRES = {
 function tickCardEffects(card,player,plr) {
     for (let effect in card.effects) {
         let attr = card.effects[effect].attr;
-        EFFECT_TICKS[effect]?.(card,attr,player,plr);
+        let hpBefore = card.hp;
+        if (!watchProcsEarly(player)) EFFECT_TICKS[effect]?.(card,attr,player,plr); // Rusty Watch: already happened at the end of your turn
+        if (card.hp < hpBefore) CARD_ABILITIES[card.name]?.onStatusDamage?.(card,hpBefore - card.hp,effect,player); // Sanguine Totem
+        if (permanentEffect(effect,player)) continue; // no decay, never expires
         if (attr.s > 1 && !SELF_DECAYING_EFFECTS.includes(effect)) attr.s -= 1;
         if (attr.t <= 1 || attr.s <= 0) {
             if (EFFECT_EXPIRES[effect]) {
@@ -2686,6 +3335,21 @@ function tickCardEffects(card,player,plr) {
         if (attr.t > 1) attr.t -= 1;
     }
 }
+/** Rusty Watch: enemy cards' status effects do their thing when you end your turn, before the enemy acts (they still wear off on theirs). */
+function watchProcsEarly(player) { return player == "p2" && !!p1?.relics?.watch; }
+function procEnemyEffects() {
+    for (let card of grid("p2").slice()) {
+        for (let effect in card.effects) {
+            let hpBefore = card.hp;
+            EFFECT_TICKS[effect]?.(card,card.effects[effect].attr,"p2",p2);
+            if (card.hp < hpBefore) CARD_ABILITIES[card.name]?.onStatusDamage?.(card,hpBefore - card.hp,effect,"p2");
+        }
+    }
+}
+/** Effects that don't tick down: with the Flame Bean, burning on enemy cards lasts (at full strength) until the card dies or is cleansed. */
+function permanentEffect(effect,player) {
+    return effect == "burning" && player == "p2" && !!p1.relics?.flamebean;
+}
 /** Cards with their own per-turn ability, keyed by card name. (Ammo and timers tick in tickCard.) */
 const CARD_TURN_TICKS = {
     charger(card) { // +stat atk per turn (capped +90) and +10 max hp per turn (capped +50)
@@ -2695,7 +3359,15 @@ const CARD_TURN_TICKS = {
         }
         addStatMod(card,"atk",{add:card.stat,source:"charger",cap:90});
     },
-    bank(card) { card.storedmana += card.stat; }, // stores its stat (default 2) mana every turn
+    healorb(card) { addStatMod(card,"heal",{add:card.healgain,source:"healorb"}); }, // grows like Charger: +healgain heal per turn (no cap)
+    bank(card) { // stores its stat (1.5) mana every turn, up to maxmana; L1 Compound Interest: +10% of what's stored too
+        let interest = card.level >= 1 ? card.storedmana*balanceRules.upgradeRules.bankInterestPct/100 : 0;
+        card.storedmana = Math.min(card.maxmana ?? Infinity, stepRound(card.storedmana + card.stat + interest,0.1));
+    },
+    sniper(card) { // L1 Steady Aim: a turn it wasn't used adds an aim stack (used or not, the turn's flag resets)
+        if (card.level >= 1 && !card.firedThisTurn) card.aim = Math.min((card.aim ?? 0) + 1, balanceRules.upgradeRules.sniperAimMax);
+        card.firedThisTurn = false;
+    },
     hotpotato(card,player,plr) {
         if (card.timer != 0) return;
         plr.health -= card.stat ?? 50;
@@ -2712,6 +3384,29 @@ const CARD_TURN_TICKS = {
         removeFromGrid(player,card);
         neighbours.forEach((c) => damageCard(card,c,balanceRules.cometSplash,player,player == "p1" ? "p2" : "p1"));
     },
+    prismbeacon(card,player) { // a deactivated beacon counts down; at 0 an active beacon on its side restores it to full hp
+        if (!card.deactivated) return;
+        card.restoreIn = (card.restoreIn ?? balanceRules.prismBeacon.restoreTurns) - 1;
+        if (card.restoreIn > 0) return;
+        if (!grid(player).some((c) => c.name == "prismbeacon" && !c.deactivated)) return;
+        card.deactivated = false;
+        delete card.restoreIn;
+        card.hp = maxHp(card);
+        showEventText("Prism Beacon restored!","danger");
+    },
+    prismaticstar(card,player) { // thrown: shatters at this side's turnover, its hp as damage + confused to the cards next to it
+        if (!card.armed) return;
+        let other = player == "p1" ? "p2" : "p1";
+        let at = indexOfCard(player,card);
+        let neighbours = [-1,1,-4,4].map((p) => cardAt(player,at+p)).filter(Boolean); // behind, front, up, down
+        let damage = Math.max(0,Math.round(card.hp));
+        removeFromGrid(player,card);
+        showEventText("Prismatic Star shatters!","danger");
+        neighbours.forEach((c) => {
+            damageCard(card,c,damage,player,other);
+            addEffect(c,"confused",{s:1,t:1},true,{t:1});
+        });
+    },
     phaser(card) { // stat% chance (base 30) to phase for a turn
         if (randNum(1,100) <= card.stat) addEffect(card,"phased",{s:1,t:1});
     },
@@ -2720,24 +3415,49 @@ const CARD_TURN_TICKS = {
 function tickPlayerEffects(plr,opp) {
     Object.keys(plr.effects).forEach((key) => {
         let effect = plr.effects[key];
+        if (effect.name == "nourished") { // Filo Meat Jerky
+            plr.health += effect.attr.heal;
+            if (plr == p1) capPlayerHealth();
+        }
         if (effect.name == "glowing") {
             let totalglow = 0;
             Object.values(opp.inventory).forEach((chosen) => {
                 let prehp = chosen.hp;
-                chosen.hp -= effect.glow;
+                chosen.hp -= effect.attr.glow;
                 totalglow += prehp-Math.max(chosen.hp,0);
             });
-            plr.health += Math.round(totalglow*(effect.heal/100));
+            plr.health += Math.round(totalglow*(effect.attr.heal/100));
         }
         effect.attr.time -= 1;
         if (effect.attr.time <= 0) {
             delete plr.effects[key];
+            PLAYER_EFFECT_EXPIRES[effect.name]?.(effect,plr);
             return;
         }
         if (effect.name == "block") effect.attr.block -= effect.attr.decay;
         if (effect.name == "glowing") effect.attr.glow -= effect.attr.decay;
     });
 }
+/** What a player effect does when its time runs out (after it's removed). */
+const PLAYER_EFFECT_EXPIRES = {
+    block(effect,plr) { // Wooden Shield L1 Shield Bash: block left when it runs out of time hits the first enemy card
+        if (!effect?.attr?.bash || !(effect.attr.block > 0)) return;
+        let side = plr == p1 ? "p1" : "p2";
+        let other = side == "p1" ? "p2" : "p1";
+        let target = reachPool(other)[0];
+        if (!target) return;
+        damageCard({name: "shield", formal: "Shield Bash", effects: {}, cardmods: []},target,Math.round(effect.attr.block),other,side);
+        reapDeadCards();
+        showEventText(`Shield Bash! ${Math.round(effect.attr.block)} damage`,"critical");
+    },
+    armageddon(effect,plr) { // every card on both boards takes the damage (direct hp: shields, armor and block don't stop it)
+        let {damage} = balanceRules.armageddon;
+        if (effect?.attr?.judgement && plr == p1) p2.skipNextTurn = true; // Judgement (yours only): oppTurn skips the enemy's turn
+        ["p1","p2"].forEach((side) => grid(side).forEach((c) => { c.hp -= damage; }));
+        showEventText(`ARMAGEDDON! ${damage} damage to every card.`,"deathmode");
+        reapDeadCards();
+    },
+};
 function unborder(id) {
     byId(id+"-cardwrapper")?.classList.remove("selected","used","chosen");
      // ? not sure if to change back to 1px solid black, dont see a reason to
@@ -2747,20 +3467,32 @@ function unblockOpp() {
     blockoppturn = false;
     blockturnover = false;
 }
+/** Your turn starts: no enemy cards destroyed yet (Glowrock), none of your cards has acted yet (Rock Charm, Sleep Mask), no Blood Price paid (Red Star Staff). */
+function startPlayerTurnTracking() {
+    p1.killsThisTurn = 0;
+    p1.bloodManaThisTurn = 0; // Red Star Staff: missing mana paid in health, per turn
+    p1.cardsUsedThisTurn = 0; // Sleep Mask: a turn with no card used pays mana
+    grid("p1").forEach((c) => c.actedThisTurn = false);
+}
 function playerTurn() {
     let prevturn = turn;
     if (prevturn == 2) {
         turn = 1;
+        startPlayerTurnTracking();
         clearExposure("p1"); // your turn starts: your cards are no longer exposed
         growCards("p1");
         dinoTurnTick();
+        beanFactoryTurnStart("p1"); // a level 2 Bean Factory makes a free can
         oppturndone = false;
         blockoppturn = true;
         blockturnover = true;
         window.setTimeout(unblockOpp,2000);
         turnover("p2");
-        if (prevturn == 2) {
-
+        if (p1.magnetDraws > 0) { // Card Magnet: free draws at the start of this turn
+            let n = p1.magnetDraws;
+            p1.magnetDraws = 0;
+            for (let i = 0; i < n; i++) drawNextCard("p1");
+            showEventText(`Card Magnet: drew ${n} cards!`,"critical");
         }
 
         update();
@@ -2825,13 +3557,15 @@ function oppAttack() {
 }
 function oppDraw() {
     if (Object.keys(p2.inventory).length < 10 && drawableKeys(p2).length > 0) {
+        let cost = drawCost("p2");
         drawNextCard("p2");
         if (tryAccess(p2,"aitype") == "super-buff" && cardAt("p2",Object.keys(p2.inventory).length - 1).type == "Healing" && randNum(1,3) == 1) {
             update();
             window.setTimeout(useCard(null,true,getFirstWithValue(p2.inventory,"type","Healing")),300)
             
         }
-        p2.mana -= 3;
+        p2.mana -= cost;
+        p2.drawsThisTurn = (p2.drawsThisTurn ?? 0) + 1;
         if (randNum(0,1) == 1) {
             window.setTimeout(oppAttack,350);
         }   
@@ -2852,36 +3586,41 @@ function oppDraw() {
 // -- ENEMY TURN: PLAN, THEN EXECUTE (Phase 4.4) --
 // The enemy decides which cards act with planEnemyTurn(), a pure function of the board. Intents show that
 // plan during your turn (recomputed on every update), and the enemy turn runs the same plan, so intents are honest.
-// Cards the enemy draws during its turn don't act until its next turn.
+// Cards the enemy draws during its turn get the same judgement right away (planEnemyTurn({only})), with the mana left:
+// the ones worth playing act that turn, without an intent shown first; the rest wait.
 /** Can this card be used right now (ignoring mana)? */
 function canAct(card) {
-    if (!card || card.type == "Object" || card.type == "Sentinel") return false;
+    if (!card || card.type == "Sentinel") return false;
+    if (card.type == "Object" && !CARD_ABILITIES[card.name]?.enemyCanUse?.(card)) return false; // most objects never act (Prismatic Star does)
     if (tryAccess(card.effects,"stunned") != false || tryAccess(card.effects,"frozen") != false) return false;
     if (card.moved) return false;
     if (Object.hasOwn(card,"coolleft") && card.coolleft > 0) return false;
     if (tryAccess(card,"activated") || tryAccess(card,"activating")) return false;
-    if (card.name == "drawback" && grid("p2").length < 3) return false;
+    if (CARD_ABILITIES[card.name]?.passive) return false; // War Drum works on its own
+    if (card.name == "drawback") return false; // a planning card for your draw order: the enemy draws at random
     return true;
 }
-/** Which enemy cards will act this/next enemy turn, in order. Returns [{card}] */
-function planEnemyTurn() {
+/**
+ * Which enemy cards will act this/next enemy turn, in order. Returns [{card}]
+ * @param {{only?: Set<string>}} opts only: judge just these card uids (cards drawn mid-turn), with the mana left now
+ */
+function planEnemyTurn(opts = {}) {
     let aitype = tryAccess(p2,"aitype","normal");
     let mana = p2.mana;
     let cards = grid("p2").filter(canAct);
+    if (opts.only) cards = cards.filter((c) => opts.only.has(c.uid));
     if (aitype == "super-buff") {
         const rank = {Healing: 0, Support: 1, Action: 2, Attack: 3, Spawn: 3};
         cards.sort((a,b) => (rank[a.type] ?? 4) - (rank[b.type] ?? 4));
     }
     cards = orderForShields(cards);
-    let drums = cards.filter((c) => c.name == "wardrum");
-    if (drums.length) cards = [...drums, ...cards.filter((c) => c.name != "wardrum")]; // drum first, so an attack after it is doubled
     // keep 3 mana for a draw when the grid is nearly empty
     let reserve = (grid("p2").length < 3 && drawableKeys(p2).length > 0) ? 3 : 0;
     let plan = [];
     let shields = {}; // simulated shield hits left on your cards this turn
     let mainTarget = (card) => (card.type == "Attack" && Object.hasOwn(card,"atk")) ? p1.inventory[attackTargets(card,"p1","p2")[0]] : null;
     cards.forEach((card, i) => {
-        let cost = card.manause ?? 0;
+        let cost = manaCost(card);
         if (mana - cost < reserve) return;
         if (card.reach && attackTargets(card,"p1","p2").length == 0) return; // nothing in reach
         let target = mainTarget(card);
@@ -2901,7 +3640,7 @@ function planEnemyTurn() {
     return plan;
 }
 // Attack cards whose hit is only damage: the enemy skips them when armor or a shield would waste the hit
-const PLAIN_ATTACKERS = ["spearman","wizard","soul","robot","oblivion","phaser","vine","cultist","soulkeeper","etherealguardian","bloodstainedspear","sandstorm"];
+const PLAIN_ATTACKERS = ["spearman","wizard","soul","robot","oblivion","phaser","vine","cultist","soulkeeper","etherealguardian","bloodstainedspear","sandstorm","securitydrone"];
 /** Weakest attacker first into a shielded card, so the shield eats the small hit. Other cards keep their place. */
 function orderForShields(cards) {
     let byTarget = {};
@@ -2960,18 +3699,22 @@ function attackTargets(card,targetSide,userSide) {
     }
     let rule = userSide == "p2" ? ENEMY_TARGETING[card.name] : undefined;
     // rules work over non-action cards; only deliberate targeters (assassin, sniper) may go for an action card
-    let pool = grid(targetSide).filter((c) => targetable(c,"Attack") && c.type != "Action");
+    let pool = grid(targetSide).filter((c) => targetable(c,"Attack",card) && c.type != "Action");
     if (rule == "assassin" || rule == "sniper") {
-        let priority = grid(targetSide).find((c) => targetable(c,"Attack") && isPriorityAction(c));
+        let priority = grid(targetSide).find((c) => targetable(c,"Attack",card) && isPriorityAction(c));
         if (priority) return [priority.uid];
     }
     if (!rule || pool.length == 0) {
-        return [firstOpp(targetSide)];
+        return [firstOpp(targetSide,0,card)];
     }
     if (rule == "assassin" || rule == "sniper") {
         // deliberate targeters avoid cards their hit can't get through (shield up, or armor ≥ atk)
         let open = pool.filter((c) => hitAfterKeywords(c,card.atk ?? 0) > 0);
         if (open.length) pool = open;
+    }
+    if (rule == "assassin" || rule == "sniper") { // a ramping Turret (MarcoTurret-500 has no ceiling) is the first threat
+        let ramped = pool.filter((c) => c.name == "turret" && (c.atk ?? 0) > (c.base?.atk ?? c.atk ?? 0));
+        if (ramped.length) return [ramped.reduce((a,b) => (b.atk > a.atk ? b : a)).uid];
     }
     if (rule == "assassin") return [pool[pool.length-1].uid];
     if (rule == "brute") return pool.slice(0,2).map((c) => c.uid);
@@ -2984,6 +3727,8 @@ function attackTargets(card,targetSide,userSide) {
 }
 /** What a planned card will do, for its intent badge. */
 function describeIntent(card) {
+    let custom = CARD_ABILITIES[card.name]?.intent?.(card);
+    if (custom) return {kind: "ability", text: custom};
     if (card.type == "Attack" || card.type == "Spawn") {
         let targets = attackTargets(card,"p1","p2");
         let names = targets.map((t) => {
@@ -2993,7 +3738,8 @@ function describeIntent(card) {
         }).join(" + ");
         let rule = ENEMY_TARGETING[card.name];
         let tag = rule ? ` (${TARGETING_LABEL[rule]})` : "";
-        return {kind: "attack", text: `${card.atk + shiftBonusAtk(card,"p2")}${tag} → ${names}`};
+        let bonus = CARD_ABILITIES[card.name]?.bonusAtk?.(card) ?? 0; // Sniper L1 aim
+        return {kind: "attack", text: `${card.atk + shiftBonusAtk(card,"p2") + bonus}${tag}${bonus ? " (aimed)" : ""} → ${names}`};
     }
     if (card.type == "Healing") return {kind: "heal", text: `heal ${card.heal ?? ""}`.trim()};
     return {kind: "ability", text: "ability"};
@@ -3023,19 +3769,21 @@ function oppChoice(start) {
     while (enemyTurnPlan.length > 0) {
         let uid = enemyTurnPlan.shift();
         let card = p2.inventory[uid];
-        if (!card || !canAct(card) || p2.mana < (card.manause ?? 0)) continue; // died, got stunned, or lost mana since planning
+        if (!card || !canAct(card) || p2.mana < manaCost(card)) continue; // died, got stunned, or lost mana since planning
         useCard(null,true,indexOfCard("p2",card));
         window.setTimeout(oppChoice,350,false);
         return;
     }
-    // 2. draw with leftover mana (drawn cards wait until next turn)
-    let wantDraw = drawableKeys(p2).length > 0 && grid("p2").length < 10 && p2.mana >= 3
-        && (grid("p2").length < 4 || p2.mana >= 6);
+    // 2. draw with leftover mana; a drawn card the planner judges worth playing (affordable, in reach, not wasted) acts this turn
+    let wantDraw = drawableKeys(p2).length > 0 && grid("p2").length < 10 && p2.mana >= drawCost("p2")
+        && (grid("p2").length < 4 || p2.mana >= drawCost("p2") + 3);
     if (wantDraw && enemyTurnDrawn.size < 3) {
         let before = new Set(grid("p2"));
+        payDraw("p2");
         drawNextCard("p2");
-        p2.mana -= 3;
-        grid("p2").filter((c) => !before.has(c)).forEach((c) => enemyTurnDrawn.add(c.uid));
+        let fresh = grid("p2").filter((c) => !before.has(c));
+        fresh.forEach((c) => enemyTurnDrawn.add(c.uid));
+        enemyTurnPlan.push(...planEnemyTurn({only: new Set(fresh.map((c) => c.uid))}).map((p) => p.card.uid));
         window.setTimeout(oppChoice,350,false);
         return;
     }
@@ -3062,9 +3810,11 @@ function oppChoice(start) {
 function oppTurn() {
     // states: spend, save, neutral
     turnover("p1");
-    if (tryAccess(p1.relics,"watch") != false && p1.relics.watch.attr >= 2 && randNum(1,5) == 5) {
+    if (p2.skipNextTurn) { // Armageddon's Judgement: straight back to your turn
+        p2.skipNextTurn = false;
+        showEventText("Judgement: the enemy's turn is skipped!","critical");
+        turn = 2;
         playerTurn();
-        turnover("p2");
         return;
     }
     if (currentmode == "Custom" && customtype == "interest") {
@@ -3102,6 +3852,12 @@ function grid(player) {
 /** The card at position i (0 = front), or undefined. */
 function cardAt(player,i) {
     return grid(player)[i];
+}
+/** The cards next to `card` on its grid: behind, front, up, down (the same ±1/±4 offsets as Bear Trap and Deafening Scream). */
+function adjacentCards(player,card) {
+    let at = indexOfCard(player,card);
+    if (at < 0) return [];
+    return [-1,1,-4,4].map((p) => cardAt(player,at+p)).filter((c) => c && c != card);
 }
 /** A card's position on its grid (0 = front), or -1. */
 function indexOfCard(player,card) {
@@ -3148,6 +3904,7 @@ function insertIntoGrid(player,card,index = null) {
     let plr = Game[player];
     if (!card.uid) card.uid = newUid();
     if (player == "p1" && card.name == DINO) dinoLeavesPool();
+    if (player == "p1" && card.uniqueinventory) uniqueLeavesPool(plr,card.name);
     plr.inventory[card.uid] = card;
     plr.order = (plr.order ?? []).filter((uid) => uid != card.uid);
     if (index == null) {
@@ -3182,7 +3939,7 @@ function applyAshWeakness(player,ash) {
             c.effects.weakness.attr.t = Math.max(c.effects.weakness.attr.t,2);
         } else {
             addEffect(c,"weakness",{s:1,t:2});
-            addStatMod(c,"atk",{mult:0.75,until:"effect:weakness",source:"ash"});
+            if (c.effects.weakness) addStatMod(c,"atk",{mult:0.75,until:"effect:weakness",source:"ash"}); // (Rotten Glob L1 refuses it)
         }
     });
 }
@@ -3191,7 +3948,19 @@ function clearExposure(player) {
     grid(player).forEach((c) => {
         delete c.exposed;
         delete c.moved;
-        if (c.shield) c.shieldLeft = c.shield; // Phase 4.11: shields refill when their side's turn starts
+        if (c.parryShield) { // Radiant Fists L1: the parry shield lasts until its owner's turn
+            delete c.parryShield;
+            if (!c.shield) delete c.shieldLeft;
+        }
+        if (c.shield) { // refill shield
+            if (c.shieldLeft === 0) {
+                if (c.shieldcoolleft === 0) {
+                    c.shieldLeft = c.shield;
+                } else {
+                    c.shieldcoolleft -= 1;
+                }
+            }
+        }
     });
 }
 // -- SHIFT KEYWORDS (Phase 4.13) --
@@ -3257,7 +4026,7 @@ function evacuate(side,card) {
             let i = plr.drawarr.indexOf(key, plr.drawarrindex);
             if (i >= 0) plr.drawarr.splice(i,1);
             plr.drawarr.splice(plr.drawarrindex,0,key);
-            battletext.innerHTML = "Next Card: "+plr.drawarr[plr.drawarrindex];
+            showNextCard();
         }
     }
     if (side == "p1") showEventText(`${card.formal} evacuated: it's your next draw.`,"block");
@@ -3266,7 +4035,7 @@ function evacuate(side,card) {
 // A relic's behavior lives in one place: relicHooks[name].<event>(relic, ...args). Moved here "on touch" (the relics
 // reworked in Phase 5); other relics still use scattered checks until they're edited.
 // Events: onBattleStart(), onWin(), onDiscard(card, ctx), onCardDeath(card) -> true if it saved the card,
-//         onAttack(card, target, ctx), onOverheal(extra), onUpdate().
+//         onAttack(card, target, ctx), onOverheal(extra), onUpdate(), onEnemyKilled(card) (an enemy card destroyed; p1.killsThisTurn already counts it).
 const PARTY_HAT_TURNS = 5; // win within your first 5 turns
 const relicHooks = {
     grandfatheroak: { // once per battle, the first of your cards to die comes back with 1 hp
@@ -3306,27 +4075,139 @@ const relicHooks = {
             if (target) damageCard(card,target,Math.round(card.atk*relic.attr),ctx.stropp,ctx.strmain);
         },
     },
-    redstarstaff: { // every 10th turn (above 60 health): pay 20 health, every card +attr% hp/atk/heal, +1 ammo, ready; +3 mana
+    sleepmask: { // end your turn without using a card: +attr mana
         onTurnover(relic) {
-            if ((turns+1) % 10 != 0 || p1.health <= 60 || grid("p1").length == 0) return;
-            p1.health -= 20;
-            grid("p1").forEach((card) => {
-                growHp(card,Math.round(card.hp*relic.attr));
-                addStatMod(card,"atk",{mult:1+relic.attr,source:"redstarstaff"});
-                addStatMod(card,"heal",{mult:1+relic.attr,source:"redstarstaff"});
-                if (Object.hasOwn(card,"ammo")) card.ammo++;
-                card.coolleft = 0;
-            });
-            p1.mana += 3;
+            if ((p1.cardsUsedThisTurn ?? 0) > 0) return;
+            p1.mana += relic.attr;
+            if (byId("battle-events")) showEventText(`Sleep Mask: you rest and gain ${relic.attr} mana.`,"mana");
         },
     },
-    beamturret: { // every 8th turn, 1 mana: attr damage to the first enemy card (or the enemy if none)
+    beamturret: { // Lock-On: your attack hitting the same card as your last one halves its armor (up to attr removed per card)
+        onBattleStart() { p1.beamTarget = null; },
+        onAttack(relic,card,target) {
+            if (!target) return;
+            let repeated = p1.beamTarget == target;
+            p1.beamTarget = target; // a hit on any other card breaks the lock
+            if (!repeated || !(target.armor > 0)) return;
+            let budget = relic.attr - (target.beamStripped ?? 0);
+            let removed = Math.min(Math.ceil(target.armor/2), budget);
+            if (!(removed > 0)) return;
+            target.armor -= removed;
+            target.beamStripped = (target.beamStripped ?? 0) + removed;
+            if (byId("battle-events")) showEventText(`SXR-500 burns ${removed} armor off ${target.formal}!`,"phaser");
+        },
+    },
+    rockcharm: { // end of your turn: each card that could have acted and didn't gains armor (capped per card); using it drops it
+        onTurnover() {
+            let {armorPerTurn, maxArmor} = balanceRules.rockCharm;
+            grid("p1").forEach((card) => {
+                // abstinence: only a card that could have been used (not on cooldown, stunned or frozen) and wasn't
+                let usable = !(card.coolleft > 0) && !Object.hasOwn(card.effects,"stunned") && !Object.hasOwn(card.effects,"frozen");
+                if (!usable || card.actedThisTurn) return;
+                card.stoneArmor = Math.min(maxArmor, (card.stoneArmor ?? 0) + armorPerTurn);
+            });
+            // the cough: every coughEvery-th turn of yours this battle, a Pebble goes into your draw pile
+            p1.rockTurns = (p1.rockTurns ?? 0) + 1;
+            if (p1.rockTurns % balanceRules.rockCharm.coughEvery == 0) coughPebble();
+        },
+    },
+    glowrock: { // momentum: +1 stack after a turn where you destroyed an enemy card, else -1; each stack is extra mana per turn
+        onTurnover() { // runs before refillTurnResources, so the new count already pays this turn's mana
+            let change = (p1.killsThisTurn ?? 0) > 0 ? 1 : -1;
+            p1.glowStacks = Math.max(0, Math.min(balanceRules.glowrock.maxStacks, (p1.glowStacks ?? 0) + change));
+        },
+    },
+    enchantedbean: { // your attacks set their target on AmeFire (magic cards: a higher level)
+        onAttack(relic,card,target) {
+            if (!target?.effects) return;
+            let rule = balanceRules.amefire;
+            igniteAmefire(target,card.subtypes?.includes("magic") ? rule.magicLevel : 1,"p1");
+        },
+    },
+    manamodule: { // +attr mana at the start of every battle (on top of startingmana)
+        onBattleStart(relic) { p1.mana += relic.attr; },
+    },
+    clerkquincy: { // shop discount: shopPriceMult. Sticky fingers: at each stop, a chance he pockets some coins
+        onArrive(relic) {
+            if (!(p1.coins > 0) || Math.random() >= (relic.stealChance ?? 0)) return;
+            let [min, max] = relic.stealCoins ?? [10,30];
+            let taken = Math.min(p1.coins, randNum(min,max));
+            p1.coins -= taken;
+            byId("aftertext").innerHTML += `<p>Clerk Quincy pocketed ${taken} of your coda coins. He says it's "inventory".</p>`;
+        },
+    },
+    quincyamalgamation: { // every card you take (addToDeck without "noclone") comes with attr Quincy copies, each with a rolled quirk
+        onCardTaken(relic,deckKey) {
+            let original = p1.deck[deckKey];
+            if (!original) return;
+            let quirks = relic.quirks ?? relics.quincyamalgamation.quirks;
+            for (let i = 0; i < (relic.attr ?? 1); i++) {
+                let quirkKey = lib.weight(Object.fromEntries(Object.entries(quirks).map(([k,q]) => [k,q.weight])));
+                let copyKey = addToDeck("p1",structuredClone(original),["setcard","noclone"]);
+                if (!copyKey) return; // Unique / Sentinel: no copy
+                let copy = p1.deck[copyKey];
+                applyQuincyQuirk(copy,quirks[quirkKey]);
+                copy.quincyQuirk = quirkKey;
+                if (typeof invspecial != "undefined" && invspecial) invspecial.innerHTML = `A ${quirks[quirkKey].h2} Quincy copy of ${original.formal} joins your backpack!`;
+            }
+        },
+    },
+    constructshardhat: { // start every battle with attr block (fades like Siree's Helmet: balanceRules.hardHat)
+        onBattleStart(relic) {
+            let {decay, time} = balanceRules.hardHat;
+            addPlayerEffect("p1","block",{block: relic.attr, decay, time});
+        },
+    },
+    drippingveil: { // cultist cards cost attr less (manaCost); every battle starts with a little blood
+        onBattleStart(relic) {
+            let cost = relic.healthCost ?? relics.drippingveil.healthCost;
+            p1.health = Math.max(1, p1.health - cost); // it never kills you by itself
+            if (byId("battle-events")) showEventText(`Dripping Veil: you lose ${cost} health.`,"danger");
+        },
+    },
+    fracturedbonemask: { // destroying more than 2 enemy cards in one turn: Fear on every other enemy card (once per turn)
+        onEnemyKilled(relic) {
+            if ((p1.killsThisTurn ?? 0) != balanceRules.boneMask.kills) return; // exactly when the count reaches it: once per turn
+            let rest = grid("p2").filter((c) => c.hp > 0 && !c.dying);
+            if (!rest.length) return;
+            rest.forEach((c) => addEffect(c,"fear",{s: relic.attr, t: balanceRules.boneMask.fearTurns}));
+            if (byId("battle-events")) showEventText("Fractured Bone Mask: the rest of them are afraid!","critical");
+        },
+    },
+    watch: { // Rusty Watch: watchProcsEarly / procEnemyEffects (burn, poison, bleed, shock... hit before the enemy's turn)
+        onTurnover() { procEnemyEffects(); },
+    },
+    charredpan: { // Janjo's starting relic: addEffect gives block for each stack of burning you put on an enemy card (gainPanBlock)
+    },
+    prizecatch: { // +manaGain each turn (refillTurnResources) while fresh; attr = battles left. At 0 it spoils into the Rotten Fish
+        onWin(relic) {
+            relic.attr -= 1;
+            if (relic.attr > 0) return;
+            delete p1.relics.prizecatch;
+            addRelic("p1","rottenfish");
+            byId("aftertext").innerHTML += "<p>Your Prize Catch has gone off. It's a Rotten Fish now.</p>";
+        },
+    },
+    aftershockgauntlet: { // enemy cards shocked since your last turnover are stunned for their next turn (stun immunity still applies)
         onTurnover(relic) {
-            if ((turns+1) % 8 != 0 || !(p1.mana > 0)) return;
-            p1.mana -= 1;
-            let card = cardAt("p2",0);
-            if (card) card.hp -= relic.attr;
-            else p2.health -= relic.attr;
+            grid("p2").filter((c) => c.aftershock).forEach((c) => {
+                delete c.aftershock;
+                if (c.hp <= 0 || c.dying) return;
+                addEffect(c,"stunned",{s: 1, t: relic.attr});
+                if (byId("battle-events")) showEventText(`Aftershock: ${c.formal} is stunned!`,"block");
+            });
+        },
+    },
+    beanmelonposter: { // MOVE FORWARD TOGETHER! a card added to the deck: a random deck card gets its next upgrade, free
+        onCardTaken(relic) {
+            for (let i = 0; i < (relic.attr ?? 1); i++) {
+                let upgradable = Object.values(p1.deck).filter((c) => c.upgrades && availableUpgrades(c).length > 0);
+                if (!upgradable.length) return;
+                let card = randItem(upgradable);
+                levelUpDefault(card,1);
+                let note = `The BeanMelon poster inspires your ${card.formal}: it got an upgrade!`;
+                if (byId("aftertext")) byId("aftertext").innerHTML += `<p>${note}</p>`;
+            }
         },
     },
     soullantern: { // magic cards deal attr% extra (a second hit on the target)
@@ -3336,6 +4217,26 @@ const relicHooks = {
         },
     },
 };
+/** A Quincy Amalgamation quirk on a deck card: one stat × mult ("any" = a random stat it has), and/or a cooldown change. */
+function applyQuincyQuirk(card,quirk) {
+    if (quirk.coolChange) changeCardCool(card,quirk.coolChange);
+    if (!quirk.stat) return;
+    let stat = quirk.stat == "any" ? randItem(["hp","atk","heal"].filter((s) => card[s] > 0)) : quirk.stat;
+    if (!(card[stat] > 0)) stat = "hp"; // e.g. Sharp on a card without atk
+    card[stat] = Math.round(card[stat]*quirk.mult);
+}
+/** Changes a deck card's cooldown; a lower cooldown never goes below 1 (a card with none keeps none). */
+function changeCardCool(card,change) {
+    if (!Object.hasOwn(card,"cool")) return;
+    card.cool = change < 0 ? Math.max(Math.min(card.cool,1), card.cool + change) : card.cool + change;
+}
+/** Chainsaw Quincy's flaw: stat direct damage to a random card next to it on its own side (deaths through reapDeadCards). */
+function chainsawFriendlyFire(card,ctx) {
+    let ally = randItem(adjacentCards(ctx.strmain,card));
+    if (!ally || !(card.stat > 0)) return;
+    ally.hp -= card.stat;
+    showEventText(`Chainsaw Quincy nicks ${ally.formal} for ${card.stat}!`,"danger");
+}
 /** Runs `event` on every relic you own that has it. Returns the hooks' results. */
 function runRelicHooks(event,...args) {
     let results = [];
@@ -3365,13 +4266,17 @@ function cardRarityOf(name) {
 function varyPrice(base) {
     return Math.max(5, Math.round(base*(1 - PRICE_VARIANCE + Math.random()*2*PRICE_VARIANCE)/5)*5);
 }
+/** Shop prices (vary = true) are multiplied by this: Clerk Quincy's discount. */
+function shopPriceMult() {
+    return p1?.relics?.clerkquincy ? 1 - p1.relics.clerkquincy.attr/100 : 1;
+}
 function cardPrice(card,vary = true) {
     let base = CARD_PRICES[cardRarityOf(card.name ?? card)];
-    return vary ? varyPrice(base) : base;
+    return vary ? varyPrice(base*shopPriceMult()) : base;
 }
 function relicPrice(name,vary = true) {
     let base = RELIC_PRICES[relics[name]?.rarity] ?? RELIC_PRICES[3];
-    return vary ? varyPrice(base) : base;
+    return vary ? varyPrice(base*shopPriceMult()) : base;
 }
 // -- SHOPS (Phase 5) --
 // 5 card slots + 3 relic slots, nothing twice. One reroll per shop for SHOP_REROLL_COST (unsold slots only).
@@ -3384,8 +4289,12 @@ const INSATIABLE_REROLLS = 5;
 var shopOffers = {}; // slot element id -> the card copy it offers
 var shopData = {};
 const SHOP_RELIC_SLOTS = 3;
+/** The shop / choose-a-card / boss-relic slots of the current stop (not the battle reward panel's, which use the same look). */
+function eventSlots(kind) {
+    return [...document.querySelectorAll(`.asp-main.asp-${kind}`)].filter((el) => !el.closest("#battle-rewards"));
+}
 function shopCardSlots() {
-    return [...document.querySelectorAll(".asp-main.asp-card")];
+    return eventSlots("card");
 }
 /**
  * Builds n slots in the shop window (kind "card" -> #asp-1-flex, "relic" -> #asp-2-flex), like specials do:
@@ -3410,6 +4319,12 @@ function buildShopSlots(kind,n) {
     }
     return made;
 }
+/** Colours an event slot's shadow by rarity tier (1-5, style.css .rarity-N); no tier clears it. */
+function setRarityGlow(element,tier) {
+    if (!element) return;
+    element.classList.remove("rarity-glow",...Object.keys(RARITY_NAMES).map((t) => "rarity-"+t));
+    if (RARITY_NAMES[tier]) element.classList.add("rarity-glow","rarity-"+tier);
+}
 function setShopCardSlots(n) {
     buildShopSlots("card",n);
 }
@@ -3428,9 +4343,10 @@ function buyShopCard(element) {
     let card = shopOffers[element.id];
     if (!card || element.hasAttribute("data-sold")) return false;
     if (ownsUnique(card.name)) return false; // one copy only, and nothing is charged
-    let cost = Number(element.getAttribute("data-cost"));
+    let cost = couponPrice(Number(element.getAttribute("data-cost")));
     if (!canPay(cost)) return false;
     p1.coins -= cost;
+    spendReadyCoupon("discount");
     addToDeck("p1",structuredClone(card),["setcard"]); // exactly the version you saw
     markSold(element);
     updateAdventureScreen();
@@ -3439,23 +4355,40 @@ function buyShopCard(element) {
 function buyShopRelic(element) {
     let relic = element.getAttribute("data-relic");
     if (!relic || element.hasAttribute("data-sold") || Object.hasOwn(p1.relics,relic)) return false;
-    let cost = Number(element.getAttribute("data-cost"));
+    let cost = couponPrice(Number(element.getAttribute("data-cost")));
     if (!canPay(cost)) return false;
     p1.coins -= cost;
+    spendReadyCoupon("discount");
     addRelic("p1",relic);
     markSold(element);
     updateAdventureScreen();
     return true;
 }
-function fillShopRelicSlot(element,data,picked) {
+/**
+ * Fills one relic shop slot. Small pools (the Collector's 5) run dry once you own their relics, so it tries, in order:
+ * the shop's table without `avoid` (what a reroll replaces), the standard table without `avoid`, then both again allowing `avoid`.
+ * Only when every one of those is out does the slot (frame and tag) go away.
+ */
+function fillShopRelicSlot(element,data,picked,avoid = []) {
     element.classList.remove("hide","sold","chosen");
     element.removeAttribute("data-sold");
+    let slot = element.parentElement;
+    slot?.classList.remove("hide");
     let tempLootTable = "standard";
     if (tryAccess(data,"relicloottable") && Object.hasOwn(relicLootTables,tryAccess(data,"relicloottable"))) {
         tempLootTable = data.relicloottable;
     }
-    let relicName = relicPick(tempLootTable,false,picked);
-    if (!relicName) { element.classList.add("hide"); element.removeAttribute("data-relic"); return; } // you own everything in this pool
+    let relicName = relicPick(tempLootTable,false,[...picked,...avoid])
+        ?? relicPick("standard",false,[...picked,...avoid])
+        ?? relicPick(tempLootTable,false,picked)
+        ?? relicPick("standard",false,picked);
+    if (!relicName) { // you own everything it could offer
+        element.classList.add("hide");
+        slot?.classList.add("hide");
+        element.removeAttribute("data-relic");
+        setRarityGlow(element,null);
+        return;
+    }
     picked.push(relicName);
     let relic = structuredClone(relics[relicName]);
     element.setAttribute('data-relic',relic.name);
@@ -3463,54 +4396,303 @@ function fillShopRelicSlot(element,data,picked) {
     element.setAttribute("data-cost",cost);
     byId(element.getAttribute("id").replace("-main","-tag")).innerHTML = `${RARITY_NAMES[relic.rarity] ?? ""} · ${cost} Coda Coins`;
     displayRelic(element,relic);
+    setRarityGlow(element,relic.rarity);
+}
+// -- COUPONS (rare drops; items with a `coupon` field) --
+/** The readied coupon's `coupon` data ({discount} / {upgrade} / {removal}), or null. */
+function readyCoupon() {
+    let key = p1.readyCoupon;
+    if (!key || !(p1.items?.[key]?.attr > 0)) return null;
+    return items[key]?.coupon ?? null;
+}
+/** A shop price with the readied discount coupon applied (unchanged without one). */
+function couponPrice(cost) {
+    let d = readyCoupon()?.discount;
+    return d ? Math.round(cost*(100-d)/100) : cost;
+}
+/** Uses up the readied coupon if it's of this kind ("discount", "upgrade", "removal"). */
+function spendReadyCoupon(kind) {
+    let data = readyCoupon();
+    if (!data || data[kind] == undefined) return false;
+    takeCoupon(p1.readyCoupon);
+    p1.readyCoupon = null;
+    return true;
+}
+function takeCoupon(key) {
+    p1.items[key].attr -= 1;
+    if (p1.items[key].attr <= 0) delete p1.items[key];
+}
+/** One free reroll from a used Reroll Coupon, if any are banked. */
+function spendCouponReroll() {
+    if (!(p1.couponRerolls > 0)) return false;
+    p1.couponRerolls -= 1;
+    return true;
+}
+/** Backpack click on a coupon: a Reroll Coupon is used straight away (2 banked free rerolls); the others are readied (click again to put away). */
+function useCoupon(key) {
+    let data = items[key]?.coupon;
+    if (!data || !(p1.items[key]?.attr > 0)) return;
+    if (data.rerolls) {
+        takeCoupon(key);
+        p1.couponRerolls = (p1.couponRerolls ?? 0) + data.rerolls;
+        invspecial.innerHTML = `REROLL COUPON USED: your next ${p1.couponRerolls} rerolls are free.`;
+    } else if (p1.readyCoupon == key) {
+        p1.readyCoupon = null;
+        invspecial.innerHTML = `${items[key].formal} put away.`;
+    } else {
+        p1.readyCoupon = key;
+        invspecial.innerHTML = `${items[key].formal.toUpperCase()} READY: ${items[key].advdesc.replace(/^Click to ready it: /,"")}`;
+    }
+    if (typeof showShopReroll == "function" && curspecials && (curspecials.buycard || curspecials.buyrelic)) showShopReroll();
+    else if (byId("reroll") && !byId("reroll").classList.contains("is-hidden")) showEventReroll();
+    renderBattleRewards();
+    updateAdventureScreen();
+}
+
+// -- BATTLE REWARDS (drop system: balanceRules.drops, by enemies[].tier) --
+// Rolled when you win (endBattle) and kept in the run (saved), so reloading can't reroll them. They show on a panel at
+// the next stop, next to that stop's own story and rewards; leaving the stop forfeits what you didn't take.
+function enemyTier(enemy) {
+    return balanceRules.drops[enemy?.tier] ? enemy.tier : "normal";
+}
+/** Card names for a card drop: from the standard table, no repeats; a boss's are rare or better when the pool allows. */
+function rollCardOffers(tier,exclude = []) {
+    let rules = balanceRules.drops;
+    let out = [];
+    for (let i = 0; i < rules.cardChoices; i++) {
+        let name = null;
+        for (let tries = 0; tries < 25; tries++) {
+            let pick = lootPick("standard",[...exclude,...out]);
+            name = pick;
+            if (tier != "boss" || cardRarityOf(pick) >= rules.bossCardMinRarity) break;
+        }
+        if (name && !out.includes(name)) out.push(name);
+    }
+    return out;
+}
+function rollBattleRewards(enemy,coins) {
+    let rules = balanceRules.drops;
+    let tier = enemyTier(enemy);
+    let chances = rules[tier];
+    dropPity ??= {card: 0};
+    let list = [];
+    if (randNum(1,100) <= chances.card + dropPity.card) {
+        list.push({kind: "card", offers: rollCardOffers(tier), rerolls: rules.cardRerolls, free: quincyFreeRerolls()});
+        dropPity.card = 0;
+    } else dropPity.card += rules.cardPity;
+    let sig = enemy?.signatureRelic && !Object.hasOwn(p1.relics,enemy.signatureRelic) ? enemy.signatureRelic : null;
+    if (sig || randNum(1,100) <= chances.relic) {
+        let picks = sig ? [sig] : [];
+        let want = sig ? rules.signatureRelicChoices : chances.relicChoices;
+        while (picks.length < want) {
+            let r = relicPick(rules.relicTable[tier] ?? "standard",false,picks) ?? relicPick("standard",false,picks);
+            if (!r) break;
+            picks.push(r);
+        }
+        if (picks.length) list.push({kind: "relic", choices: shuffle(picks)});
+    }
+    let item = rollItemDrop(chances.treasure);
+    if (item) list.push({kind: "item", name: item});
+    return {at: null, enemy: enemy?.formal ?? "", tier, coins, list};
+}
+/**
+ * Treasure meter: the win adds `gain` (by tier) + 0..treasureLuck. The meter is the % chance of an item drop; the item is
+ * picked from itemDropPool among those whose value fits in the meter (weight × value, so pricier items lean in as it fills),
+ * and the meter is cashed in (back to 0). Harder fights, luck and dry streaks all fill it. Returns a name or null.
+ */
+function rollItemDrop(gain) {
+    treasure = (treasure ?? 0) + gain + randNum(0,balanceRules.drops.treasureLuck);
+    if (randNum(1,100) > treasure) return null;
+    // what fits in the meter, weighted by weight × value, so a fuller meter leans toward the pricier items
+    let fits = Object.fromEntries(Object.entries(itemDropPool).filter(([name,d]) => items[name] && d.value <= treasure).map(([name,d]) => [name,d.weight*d.value]));
+    if (Object.keys(fits).length == 0) return null; // not enough treasure for anything yet: it keeps building
+    let name = lib.weight(fits);
+    treasure = 0; // the meter is cashed in for this item
+    return name;
+}
+/** The reward panel at the stop after a win (the first stop shown after the battle claims it). Its cards, relics and items
+ *  use the same slots as shops and choose-a-card events (asp-1 / asp-main / asp-tag), shown straight away. */
+function renderBattleRewards() {
+    let panel = byId("battle-rewards");
+    if (!panel) return;
+    let r = battleRewards;
+    if (r && r.at == null) r.at = curStopKey();
+    if (!r || r.at != curStopKey()) { panel.innerHTML = ""; setShown(panel,false); return; }
+    setShown(panel,true);
+    panel.innerHTML = `<h2>Battle Rewards <span class="rw-tier rw-${r.tier}">${r.enemy} · ${r.tier}</span></h2>`;
+    if (r.coins > 0) panel.insertAdjacentHTML("beforeend",`<p class="rw-coins">+${r.coins} Coda Coins</p>`);
+    r.list.forEach((entry,i) => {
+        let row = document.createElement("div");
+        row.className = "event-flex rw-row"; // the shop's slot strip, so the cards look and layer exactly like a shop's
+        panel.appendChild(row);
+        if (entry.kind == "card") renderCardReward(row,entry,i);
+        if (entry.kind == "relic") renderRelicReward(row,entry,i);
+        if (entry.kind == "item" || entry.kind == "coupon") renderItemReward(row,entry,i);
+    });
+    if (r.list.length == 0) panel.insertAdjacentHTML("beforeend",`<p class="rw-none">No other drops this time.</p>`);
+}
+/** One reward slot like a shop slot: asp-1 > asp-main (+ asp-tag). Returns the asp-main. */
+function rewardSlot(row,id,kind,tag) {
+    let slot = document.createElement("div");
+    slot.className = "asp-1";
+    slot.innerHTML = `<div id="${id}-main" class="asp-main asp-${kind}"></div><div id="${id}-tag" class="asp-tag">${tag}</div>`;
+    row.appendChild(slot);
+    return slot.firstElementChild;
+}
+/** Marks the taken slot (Taken) and greys the rest, like the boss relic choice. */
+function markRewardRow(row,takenIndex) {
+    row.querySelectorAll(".asp-main").forEach((el,j) => {
+        if (j == takenIndex) { el.classList.add("rw-taken"); byId(el.id.replace("-main","-tag")).innerHTML = "Taken"; } // an outline, not the shop's thick "chosen" border (it squeezed the card)
+        else el.classList.add("sold");
+    });
+}
+function renderCardReward(row,entry,i) {
+    entry.offers.forEach((name,j) => {
+        let card = structuredClone(shopcards[name] ?? cards[name]);
+        card.effects ??= {};
+        let el = rewardSlot(row,`rw-card-${i}-${j}`,"card",RARITY_NAMES[cardRarityOf(name)] ?? "");
+        displayCard(el,card);
+        setRarityGlow(el,cardRarityOf(name));
+        if (entry.taken || entry.skipped) return;
+        el.addEventListener("click",() => {
+            if (!addToDeck("p1",structuredClone(card),["setcard"])) { invspecial.innerHTML = "YOU CAN'T TAKE THIS CARD (UNIQUE)"; return; }
+            entry.taken = name;
+            entry.takenIndex = j;
+            renderBattleRewards();
+            updateAdventureScreen();
+        });
+    });
+    if (entry.taken) { markRewardRow(row,entry.takenIndex ?? entry.offers.indexOf(entry.taken)); return; }
+    if (entry.skipped) { markRewardRow(row,-1); return; }
+    let actions = document.createElement("div");
+    actions.className = "rw-actions";
+    row.appendChild(actions);
+    let skip = document.createElement("button");
+    skip.type = "button"; skip.textContent = "Skip card";
+    skip.addEventListener("click",() => { entry.skipped = true; renderBattleRewards(); });
+    actions.appendChild(skip);
+    if (entry.free > 0 || entry.rerolls > 0) {
+        let rules = balanceRules.drops;
+        let label = entry.free > 0 ? "free: Quincy's Orb" : p1.couponRerolls > 0 ? "free: Reroll Coupon" : `${rules.cardRerollCost} coda coins`;
+        let rr = document.createElement("button");
+        rr.type = "button"; rr.textContent = `Reroll (${label})`;
+        rr.addEventListener("click",() => {
+            if (entry.free > 0) entry.free -= 1;
+            else {
+                if (!spendCouponReroll()) {
+                    if (!canPay(rules.cardRerollCost)) return;
+                    p1.coins -= rules.cardRerollCost;
+                }
+                entry.rerolls -= 1;
+            }
+            unlockCounters.total_rerolls += 1;
+            if (unlockCounters.total_rerolls >= INSATIABLE_REROLLS) addUnlock("a2");
+            entry.offers = rollCardOffers(battleRewards.tier,entry.offers);
+            renderBattleRewards();
+            updateAdventureScreen();
+        });
+        actions.appendChild(rr);
+    }
+}
+function renderRelicReward(row,entry,i) {
+    entry.choices.forEach((name,j) => {
+        if (!relics[name]) return;
+        let owned = Object.hasOwn(p1.relics,name) && entry.taken != name;
+        let el = rewardSlot(row,`rw-relic-${i}-${j}`,"relic",owned ? "Owned" : RARITY_NAMES[relics[name].rarity] ?? "");
+        displayRelic(el,structuredClone(relics[name]));
+        setRarityGlow(el,relics[name].rarity);
+        if (owned) el.classList.add("sold");
+        if (entry.taken || owned) return;
+        el.addEventListener("click",() => {
+            addRelic("p1",name);
+            entry.taken = name;
+            renderBattleRewards();
+            updateAdventureScreen();
+        });
+    });
+    if (entry.taken) markRewardRow(row,entry.choices.indexOf(entry.taken));
+}
+function renderItemReward(row,entry,i) {
+    let item = items[entry.name];
+    if (!item) return;
+    let el = rewardSlot(row,`rw-item-${i}`,"relic",item.coupon ? "Coupon" : item.consumable ? "Potion" : "Item");
+    displayItem(el,structuredClone(item));
+    if (entry.taken) { markRewardRow(row,0); return; }
+    el.addEventListener("click",() => {
+        addItem("p1",entry.name,1);
+        entry.taken = true;
+        renderBattleRewards();
+        updateAdventureScreen();
+    });
 }
 // -- BOSS RELIC CHOICE (Phase 5) --
 /** A free relic slot: `include` (a boss's signature relic) if given and not owned, otherwise a pick from the table. */
 function fillChoiceRelicSlot(element,data,picked,include = null) {
     element.classList.remove("hide","sold","chosen");
     let name = include && !Object.hasOwn(p1.relics,include) && !picked.includes(include) ? include : relicPick(tryAccess(data,"relicloottable","boss"),false,picked);
-    if (!name) { element.classList.add("hide"); element.removeAttribute("data-relic"); return; }
+    if (!name) { element.classList.add("hide"); element.removeAttribute("data-relic"); setRarityGlow(element,null); return; }
     picked.push(name);
     element.setAttribute("data-relic",name);
     element.removeAttribute("data-cost");
     byId(element.id.replace("-main","-tag")).innerHTML = `${RARITY_NAMES[relics[name].rarity] ?? ""} · Free`;
     displayRelic(element,structuredClone(relics[name]));
+    setRarityGlow(element,relics[name].rarity);
+}
+/** This stop, unique across stages (the index alone repeats: DJ Neon's and Lord K's victories can share one). */
+function curStopKey() {
+    return `${curlocationpart}.${curlocationstage}.${curlocationindex}`;
 }
 function takeChoiceRelic(element) {
-    if (relicChosenAt == curlocationindex) return false; // one per boss
+    if (relicChosenAt == curStopKey()) return false; // one per boss
     let name = element.getAttribute("data-relic");
     if (!name || Object.hasOwn(p1.relics,name)) return false;
     addRelic("p1",name);
-    relicChosenAt = curlocationindex;
-    document.querySelectorAll(".asp-main.asp-relic").forEach((el) => {
+    relicChosenAt = curStopKey();
+    eventSlots("relic").forEach((el) => {
         if (el == element) { byId(el.id.replace("-main","-tag")).innerHTML = "Taken"; el.classList.add("chosen"); }
         else el.classList.add("sold");
     });
     updateAdventureScreen();
     return true;
 }
+/** Quincy's Orb: how many free rerolls you get at each place that lets you reroll (0 without it). */
+function quincyFreeRerolls() {
+    return p1.relics?.quincyorb ? Math.max(1, p1.relics.quincyorb.attr ?? 1) : 0;
+}
+function shopFreeRerollReady() {
+    return quincyFreeRerolls() > 0 && shopFreeRerollAt != curStopKey();
+}
 function showShopReroll() {
     let btn = byId("reroll");
-    btn.innerHTML = `Reroll shop (${SHOP_REROLL_COST} coda coins)`;
-    setShown(btn,shopRerollAt != curlocationindex);
+    let free = shopFreeRerollReady();
+    btn.innerHTML = free ? "Reroll shop (free: Quincy's Orb)" : (p1.couponRerolls > 0 ? "Reroll shop (free: Reroll Coupon)" : `Reroll shop (${SHOP_REROLL_COST} coda coins)`);
+    setShown(btn,free || shopRerollAt != curStopKey());
 }
 /** One reroll per shop: new cards/relics in the slots you didn't buy. */
 function rerollShop() {
-    if (shopRerollAt == curlocationindex) return false;
-    if (!canPay(SHOP_REROLL_COST)) return false;
-    p1.coins -= SHOP_REROLL_COST;
-    shopRerollAt = curlocationindex;
+    if (shopFreeRerollReady()) { // Quincy's Orb: one extra free reroll per shop, used first
+        shopFreeRerollAt = curStopKey();
+    } else {
+        if (shopRerollAt == curStopKey()) return false;
+        if (!spendCouponReroll()) { // a Reroll Coupon makes the paid reroll free
+            if (!canPay(SHOP_REROLL_COST)) return false;
+            p1.coins -= SHOP_REROLL_COST;
+        }
+        shopRerollAt = curStopKey();
+    }
     unlockCounters.total_rerolls += 1;
     if (unlockCounters.total_rerolls >= INSATIABLE_REROLLS) addUnlock("a2");
     let cardsKept = shopCardSlots().filter((el) => el.hasAttribute("data-sold")).map((el) => shopOffers[el.id]?.name).filter(Boolean);
-    let relicsKept = [...document.querySelectorAll(".asp-main.asp-relic")].filter((el) => el.hasAttribute("data-sold")).map((el) => el.getAttribute("data-relic")).filter(Boolean);
+    let relicsKept = eventSlots("relic").filter((el) => el.hasAttribute("data-sold")).map((el) => el.getAttribute("data-relic")).filter(Boolean);
     if (Object.hasOwn(curspecials,"buycard")) {
         let picked = [...cardsKept];
         shopCardSlots().filter((el) => !el.hasAttribute("data-sold")).forEach((el) => fillShopCardSlot(el,curspecials.buycard,picked));
     }
     if (Object.hasOwn(curspecials,"buyrelic")) {
         let picked = [...relicsKept];
-        [...document.querySelectorAll(".asp-main.asp-relic")].filter((el) => !el.hasAttribute("data-sold")).forEach((el) => fillShopRelicSlot(el,curspecials.buyrelic,picked));
+        let unsold = eventSlots("relic").filter((el) => !el.hasAttribute("data-sold"));
+        let onOffer = unsold.map((el) => el.getAttribute("data-relic")).filter(Boolean); // a reroll brings different relics when it can
+        unsold.forEach((el) => fillShopRelicSlot(el,curspecials.buyrelic,picked,onOffer));
     }
     showShopReroll();
     updateAdventureScreen();
@@ -3524,11 +4706,13 @@ function canRemove(key) {
     return card && Object.keys(p1.deck).length > 1 && card.name != DINO;
 }
 function removeFromDeckForCoins(key) {
-    let cost = removalCost();
+    let free = readyCoupon()?.removal; // Removal Coupon: free, and the next removal's price doesn't go up
+    let cost = free ? 0 : removalCost();
     if (!canRemove(key)) { invspecial.innerHTML = Object.keys(p1.deck).length <= 1 ? "ONLY ONE CARD LEFT" : "THIS CARD CAN'T BE REMOVED"; return false; }
     if (!canPay(cost)) { invspecial.innerHTML = `INSUFFICIENT FUNDS, NEED ${cost}`; return false; }
     p1.coins -= cost;
-    p1.removals = (p1.removals ?? 0) + 1;
+    if (free) spendReadyCoupon("removal");
+    else p1.removals = (p1.removals ?? 0) + 1;
     let name = p1.deck[key].formal;
     delete p1.deck[key];
     invspecial.innerHTML = `${name} REMOVED (${cost} coins). Next removal: ${removalCost()}.`;
@@ -3556,11 +4740,81 @@ function refreshShopServices(wrap = byId("shop-services")) {
     [up,rm].forEach((o) => o.classList.toggle("focused", focusedSpecial == o.getAttribute("data-choice")));
 }
 /** Fills one shop card slot (Phase 5): a fresh copy, rolled stats, price. `picked` = names already in this shop. */
+// -- CARD PACKS (Jamodar's Cards): buy 1 of the packs on offer, open it, keep 1 of its cards --
+/** Packs a Card Packs stop can sell: not obtainable:false, and with at least one card this run can get. */
+function sellablePacks() {
+    return Object.keys(cardPacks).filter((k) => cardPacks[k].obtainable != false
+        && Object.keys(cardPackLootTables[k] ?? {}).some((n) => lootAllowed(n) && !ownsUnique(n)));
+}
+/** The cards in an opened pack: balanceRules.cardPacks.choices names, one of each guaranteed type the pack has, no repeats. */
+function packChoices(pack) {
+    let rules = balanceRules.cardPacks;
+    let open = Object.fromEntries(Object.entries(cardPackLootTables[pack] ?? {}).filter(([n]) => lootAllowed(n) && !ownsUnique(n)));
+    let out = [];
+    let take = (test) => {
+        let pool = Object.fromEntries(Object.entries(open).filter(([n]) => !out.includes(n) && test(cards[n])));
+        if (Object.keys(pool).length == 0) return false;
+        out.push(lib.weight(pool));
+        return true;
+    };
+    rules.guaranteed.forEach((type) => take((c) => c.type == type));
+    while (out.length < rules.choices && take(() => true));
+    return shuffle(out);
+}
+function renderCardPackShop(data) {
+    if (cardPack?.at == curStopKey()) { renderPackChoices(); return; } // already bought here
+    let packs = sample(sellablePacks(),data?.packs ?? 2);
+    if (packs.length == 0) { buildShopSlots("card",0); emtitle.innerHTML = "Card Packs: sold out"; return; }
+    buildShopSlots("card",packs.length).forEach((element,i) => {
+        let pack = cardPacks[packs[i]];
+        element.setAttribute("data-pack",packs[i]);
+        element.classList.add("pack-slot");
+        element.innerHTML = `<span class="pack-name">${pack.formal ?? packs[i]}</span><img class="pack-art" src="${pack.img}" alt="${pack.formal ?? packs[i]}" onerror="this.remove()">`;
+        byId(element.id.replace("-main","-tag")).innerHTML = `${pack.cost} Coda Coins`;
+    });
+}
+function buyCardPack(element) {
+    if (cardPack?.at == curStopKey()) return false; // one pack per stop
+    let name = element.getAttribute("data-pack");
+    let cost = couponPrice(cardPacks[name]?.cost ?? 0);
+    if (!canPay(cost)) return false; // like the other shop slots: nothing happens without the coins
+    p1.coins -= cost;
+    spendReadyCoupon("discount");
+    cardPack = {at: curStopKey(), pack: name, offers: packChoices(name), picked: null};
+    renderPackChoices();
+    updateAdventureScreen();
+    return true;
+}
+/** The opened pack's cards in the shop slots; after a pick, the kept card is marked and the rest greyed out. */
+function renderPackChoices() {
+    emtitle.innerHTML = `${cardPacks[cardPack.pack]?.formal ?? "Card Pack"}: keep 1`;
+    buildShopSlots("card",cardPack.offers.length).forEach((element,i) => {
+        let name = cardPack.offers[i];
+        let card = structuredClone(shopcards[name] ?? cards[name]);
+        card.effects ??= {};
+        shopOffers[element.id] = card;
+        displayCard(element,card);
+        setRarityGlow(element,cardRarityOf(name));
+        element.setAttribute("data-card",name);
+        byId(element.id.replace("-main","-tag")).innerHTML = cardPack.picked == null ? `${cards[name]?.type ?? ""}` : (cardPack.picked == i ? "Kept" : "");
+        if (cardPack.picked != null) {
+            if (cardPack.picked == i) element.classList.add("chosen");
+            else element.classList.add("sold");
+        }
+    });
+}
+function pickPackCard(element) {
+    if (!cardPack || cardPack.at != curStopKey() || cardPack.picked != null) return false;
+    let offer = shopOffers[element.id];
+    if (!offer) return false;
+    addToDeck("p1",structuredClone(offer),["setcard"]);
+    cardPack.picked = shopCardSlots().indexOf(element);
+    renderPackChoices();
+    updateAdventureScreen();
+    return true;
+}
 function fillShopCardSlot(element,data,picked) {
-    let tempLootTable = "standard";
-    if (tryAccess(data,"cardloottable") && Object.hasOwn(cardLootTables,tryAccess(data,"cardloottable"))) {
-        tempLootTable = data.cardloottable;
-    }
+    let tempLootTable = cardTable(data?.cardloottable) ? data.cardloottable : "standard";
     // its own copy: the stat rolls below used to change the shared shopcards template for the rest of the run
     let card = structuredClone(shopcards[lootPick(tempLootTable,picked)]);
     picked.push(card.name); // nothing twice in one shop
@@ -3603,6 +4857,7 @@ function fillShopCardSlot(element,data,picked) {
     
     byId(element.getAttribute("id").replace("-main","-tag")).innerHTML = `${RARITY_NAMES[cardRarityOf(card.name)]} · ${cost} Coda Coins`;
     displayCard(element,card);
+    setRarityGlow(element,cardRarityOf(card.name));
     shopOffers[element.id] = card;
     element.removeAttribute("data-sold");
     element.classList.remove("sold","chosen");
@@ -3657,12 +4912,26 @@ function availableUpgrades(card) {
 function hasUpgrade(card,key) {
     return upgradesTaken(card).includes(String(key));
 }
+/**
+ * An upgrade's stat changes as [path, value] pairs. `stats` is shaped like the card: {atk: 5, grow: {atk: 2}} gives
+ * [["atk",5],["grow.atk",2]]. Arrays are values (stat: [40,-5] adds slot by slot). The old [["atk",5]] list still works.
+ */
+function upgradeStatList(stats,prefix = "") {
+    if (Array.isArray(stats)) return stats;
+    return Object.entries(stats ?? {}).flatMap(([key,value]) =>
+        (value && typeof value == "object" && !Array.isArray(value)) ? upgradeStatList(value,prefix+key+".") : [[prefix+key,value]]);
+}
 /** Takes one upgrade: its stat changes, level +1. */
 function takeUpgrade(card,key) {
     let node = card.upgrades[key];
     upgradesTaken(card).push(String(key));
     card.level = card.upgradesTaken.length;
-    (node.stats ?? []).forEach(([attr,value]) => card[attr] = lib.enhUpgrade(card[attr],value));
+    upgradeStatList(node.stats).forEach(([attr,value]) => { // "grow.atk" reaches into card.grow
+        let path = attr.split(".");
+        let last = path.pop();
+        let holder = path.reduce((o,k) => (o[k] ??= {}),card);
+        holder[last] = lib.enhUpgrade(holder[last],value);
+    });
     return node;
 }
 /** ?level=N: N upgrades along the default path. */
@@ -3689,6 +4958,11 @@ function takeUpgradeList(card,list) {
  */
 function offerUpgrade(card,price,pay,onDone) {
     if (!card?.upgrades || upgradeKeys(card).length == 0) { invspecial.innerHTML = "THIS CARD HAS NO UPGRADES"; return false; }
+    if (readyCoupon()?.upgrade) { // Upgrade Coupon: this upgrade is free
+        let done = onDone;
+        price = () => 0;
+        onDone = (node) => { spendReadyCoupon("upgrade"); done?.(node); };
+    }
     let options = availableUpgrades(card);
     if (options.length == 0) { invspecial.innerHTML = "CARD IS AT MAX LEVEL"; return false; }
     let buy = (key) => {
@@ -3720,19 +4994,21 @@ function payShop(cost) {
 // -- UNIQUE RELICS (Phase 5) --
 /**
  * A weighted relic pick that leaves out relics you own (and names in `exclude`). null if nothing is left.
- * Relic tables are INVERSE weights: a higher number is rarer (the beans at 7-10 are the rarest). The inverse base is
- * the table's highest weight + 1 so every chance stays positive (shops used plain weights, which made beans the most
- * common relics; the old fixed base of 6 made the beans' weights negative).
+ * Relic tables are plain weights like card tables (higher = more common): see relicTableWeights.
  */
 function relicPick(tableName,_unused = null,exclude = []) {
-    let table = relicLootTables[tableName] ?? relicLootTables.standard;
+    let table = relicTableWeights(tableName);
     let filtered = {};
     Object.keys(table).forEach((k) => {
-        if (!Object.hasOwn(p1.relics,k) && !exclude.includes(k) && relics[k]) filtered[k] = table[k];
+        if (!Object.hasOwn(p1.relics,k) && !exclude.includes(k) && relics[k] && table[k] > 0) filtered[k] = table[k];
     });
     if (Object.keys(filtered).length == 0) return null;
-    let base = Math.max(...Object.values(table)) + 1;
-    return lib.weight(filtered,base);
+    return lib.weight(filtered);
+}
+/** A relic table as {name: weight}: `true` entries take the weight for the relic's rarity (balanceRules.relicWeights), numbers stay. */
+function relicTableWeights(tableName) {
+    let table = relicLootTables[tableName] ?? relicLootTables.standard;
+    return Object.fromEntries(Object.entries(table).map(([k,w]) => [k, w === true ? balanceRules.relicWeights[relics[k]?.rarity ?? 3] ?? 0 : w]));
 }
 // -- UNIQUE + LOOT (Phase 4.14c) --
 /** True if `name` is a Unique card and p1 already has it in their deck. */
@@ -3741,23 +5017,44 @@ function ownsUnique(name) {
     return !!def?.unique && Object.values(p1.deck).some((c) => c.name == name);
 }
 /** A weighted pick from a card loot table, leaving out Unique cards you own (and any names in `exclude`). */
+/** Can this card drop at all this run? Unlock gates, and the card's own `lootrequires` (meetsCondition keys, e.g. {character: "cheesedino"}). */
+function lootAllowed(name) {
+    if (!cards[name]) return false; // a table entry whose card was removed (it used to crash whoever drew it)
+    if (cards[name].obtainable === false) return false; // unfinished or spawn-only cards (Bean Can, unbuilt bean machines)
+    return !isLocked("cards",name) && meetsCondition(cards[name]?.lootrequires);
+}
+/**
+ * A card loot table by name: cardLootTables first, then cardPackLootTables, so an event can use a pack's table
+ * (cardloottable: "chaos"). A list of names is merged into one table (weights added), e.g. ["standard","industrial"].
+ * @returns {Object|null} null when no name matches
+ */
+function cardTable(names) {
+    let list = (Array.isArray(names) ? names : [names]).map((n) => cardLootTables[n] ?? cardPackLootTables[n]).filter(Boolean);
+    if (list.length == 0) return null;
+    if (list.length == 1) return list[0];
+    let merged = {};
+    list.forEach((t) => Object.entries(t).forEach(([k,w]) => { merged[k] = (merged[k] ?? 0) + w; }));
+    return merged;
+}
 function lootPick(tableName,exclude = []) {
-    let table = cardLootTables[tableName] ?? cardLootTables.standard;
-    let filtered = {};
-    Object.keys(table).forEach((k) => {
-        if (!ownsUnique(k) && !exclude.includes(k) && !isLocked("cards",k)) filtered[k] = table[k];
-    });
-    return lib.weight(Object.keys(filtered).length ? filtered : table);
+    let table = cardTable(tableName) ?? cardLootTables.standard;
+    let allowed = Object.fromEntries(Object.entries(table).filter(([k]) => lootAllowed(k)));
+    let filtered = Object.fromEntries(Object.entries(allowed).filter(([k]) => !ownsUnique(k) && !exclude.includes(k)));
+    // out of new picks: repeat an allowed card rather than hand out one this run can't have
+    return lib.weight(Object.keys(filtered).length ? filtered : Object.keys(allowed).length ? allowed : Object.fromEntries(Object.entries(table).filter(([k]) => cards[k])));
 }
 // -- GROWERS (Phase 4.14b) --
 // grow: {atk, hp, max}: at the start of its side's turn the card gains atk and max hp (healed too), up to max times. Kept after attacking.
 function growCards(side) {
     grid(side).forEach((c) => {
         if (!c.grow || (c.growth ?? 0) >= c.grow.max) return;
-        c.growth = (c.growth ?? 0) + 1;
-        addStatMod(c,"atk",{add: c.grow.atk, source: "grow"});
-        growHp(c,c.grow.hp);
+        growOnce(c);
     });
+}
+function growOnce(c) {
+    c.growth = (c.growth ?? 0) + 1;
+    addStatMod(c,"atk",{add: c.grow.atk, source: "grow"});
+    growHp(c,c.grow.hp);
 }
 // -- REACH, TAUNT, CENTER SPLASH (Phase 4.14) --
 // reach "pierce": hits its target and the card behind it, so it can't target the last card, unless it's the only one (default: front-most valid).
@@ -3809,13 +5106,33 @@ function applyThorns(attacker,attacked,attackerSide) {
     if (el) indicators(getPosition(el),`-${attacked.thorns}`,"damage");
 }
 // -- SWAPPING (Phase 4.3) --
+/** Mana for this player's next draw: balanceRules.draw.cost, less firstDrawDiscount for the first draw of the turn,
+ *  less the Lightning Bean's attr (p1), never under minCost. */
+function drawCost(player) {
+    let rules = balanceRules.draw;
+    let plr = Game[player];
+    let cost = rules.cost;
+    if (!(plr.drawsThisTurn > 0)) cost -= rules.firstDrawDiscount;
+    if (player == "p1" && plr.relics?.lightningbean) cost -= plr.relics.lightningbean.attr ?? 1;
+    return Math.max(rules.minCost, cost);
+}
+/** Pays for one draw and counts it toward this turn's draws. */
+function payDraw(player) {
+    Game[player].mana -= drawCost(player);
+    Game[player].drawsThisTurn = (Game[player].drawsThisTurn ?? 0) + 1;
+}
 const SWAP_COST = 1;
-/** Swaps two cards on a side's grid for SWAP_COST mana. Both can't act until that side's next turn. */
+/** Mana for one swap: SWAP_COST, more while you carry the Rock Charm (stone is slow to move). */
+function swapCost(player) {
+    return SWAP_COST + (player == "p1" && p1.relics?.rockcharm ? balanceRules.rockCharm.swapExtraMana : 0);
+}
+/** Swaps two cards on a side's grid for swapCost(player) mana. Both can't act until that side's next turn. */
 function swapCards(player,a,b) {
     let plr = Game[player];
+    let cost = swapCost(player);
     if (!a || !b || a == b) return false;
-    if (plr.mana < SWAP_COST) {
-        showEventText(`Swapping costs ${SWAP_COST} mana!`,"danger");
+    if (plr.mana < cost) {
+        showEventText(`Swapping costs ${cost} mana!`,"danger");
         return false;
     }
     let cards = grid(player);
@@ -3827,7 +5144,7 @@ function swapCards(player,a,b) {
     advanceOff = true; // swapping never triggers Advance (it would be farmable with mana)
     setGridOrder(player,cards);
     advanceOff = false;
-    plr.mana -= SWAP_COST;
+    plr.mana -= cost;
     a.moved = true;
     b.moved = true;
     return true;
@@ -3843,8 +5160,9 @@ function clearGrid(player) {
  * @param {"p1" | "p2"} owner whose card died
  * @returns {Boolean} true if the card was removed, false if it was revived
  */
-function killCard(card,owner) {
+function killCard(card,owner,killer = null) { // killer: the attacking card, when an attack did it
     let plr = Game[owner];
+    if (CARD_ABILITIES[card.name]?.preventDeath?.(card,owner)) return false; // Prism Beacon
     if (card.cardmods?.includes("diamondfoil") && randNum(1,4) == 4 && card.name != DINO) {
         // diamond foil cards have 1/4 chance of getting deleted after dying
         delete plr.deck[card.source];
@@ -3855,6 +5173,17 @@ function killCard(card,owner) {
         return false;
     }
     if (owner == "p1" && runRelicHooks("onCardDeath",card).includes(true)) return false; // R-14: e.g. Grandfather Oak
+    if (owner == "p2") {
+        p1.killsThisTurn = (p1.killsThisTurn ?? 0) + 1; // enemy cards destroyed this turn (Glowrock); reset when your turn starts
+        runRelicHooks("onEnemyKilled",card); // Fractured Bone Mask
+    }
+    // every real death runs it (attacks, burn/bleed/poison, decay, boss abilities...), not when Guarded or a relic saved it
+    let other = owner == "p1" ? "p2" : "p1";
+    if (card.dying) return false; // already on its way out: onKilled placing a card (Wrath) re-runs update -> reapDeadCards
+    card.dying = true;
+    CARD_ABILITIES[card.name]?.onKilled?.(card,killer,{user: Game[other], opponent: plr, strmain: other, stropp: owner});
+    chainLightning(card,owner);
+    spreadAmefire(card,owner); // Enchanted Bean: needs the neighbours, so before it leaves the grid
     removeFromGrid(owner,card);
     if (owner == "p1" && card.name == DINO) dinoDied();
     if (currentmode == "Custom" && customtype == "flagship" && owner == "p1") {
@@ -3867,7 +5196,9 @@ function killCard(card,owner) {
  * Uses up block and the defense charge as a side effect.
  * @returns {Number} damage left after mitigation
  */
-function applyMitigation(user,opponent,damage) {
+function applyMitigation(user,opponent,damage,opts = {}) { // opts.ignoreBlock: unblockable hits (Ray Gun) skip the block effect
+    // Horned Ember Melon: hits on you (not on your cards: damageCard passes opts.card) do triple damage
+    if (opponent == p1 && p1.emberMelon && !opts.card) damage = Math.round(damage*balanceRules.emberMelon.damageTakenMult);
     if (arrHas(Object.keys(user.effects),"strength")) {
         let key = arrFirst(Object.keys(user.effects),"strength");
         let effect = user.effects[key].attr;
@@ -3875,7 +5206,7 @@ function applyMitigation(user,opponent,damage) {
         damage *= (100+mult)/100;
         damage = Math.round(damage);
     }
-    if (arrHas(Object.keys(opponent.effects),"block")) {
+    if (arrHas(Object.keys(opponent.effects),"block") && !opts.ignoreBlock) {
         let key = arrFirst(Object.keys(opponent.effects),"block");
         let effect = opponent.effects[key].attr;
         let block = effect.block;
@@ -3931,9 +5262,13 @@ function damageCard(card,attacked,damage,stropp,strmain,opts = {}) {
     } else {
         playAudio("sounds/sword.mp3");
     }
-    if (Object.hasOwn(attacked.effects ?? {},"phased") && damage > 0) return 0; // Phased: immune to damage
+    let unblockable = card.unblockable == true; // Ray Gun: ignores phased, armor (both kinds) and block
+    if (Object.hasOwn(attacked.effects ?? {},"phased") && damage > 0 && !unblockable) return 0; // Phased: immune to damage
     if (shieldLeft(attacked) > 0 && damage > 0) {
         attacked.shieldLeft = shieldLeft(attacked) - 1;
+        if (attacked.shieldLeft === 0) {
+            resetShield(attacked);
+        }
         showEventText(`${attacked.formal}'s shield blocked the hit!`,"block");
         applyThorns(card,attacked,strmain);
         update();
@@ -3944,60 +5279,53 @@ function damageCard(card,attacked,damage,stropp,strmain,opts = {}) {
         let pattr = card.effects.predicted.attr;
         attacked.hp += damage;
         card.hp -= Math.round(pattr.s*damage);
-        if (pattr.healOnParry && pattr.parrier) {
-            let parrier = objectToArray(Game[stropp].inventory).find((c) => c.uid == pattr.parrier);
-            if (parrier) heal(parrier,pattr.healOnParry,stropp);
+        let parrier = pattr.parrier ? objectToArray(Game[stropp].inventory).find((c) => c.uid == pattr.parrier) : null;
+        if (parrier && pattr.healOnParry) heal(parrier,pattr.healOnParry,stropp);
+        if (parrier && parrier.level >= 1 && !(parrier.shieldLeft > 0)) { // L1 Guard Up: Shield 1 until its owner's next turn
+            parrier.shieldLeft = 1;
+            parrier.parryShield = true;
         }
+        if (pattr.stunOnParry) addEffect(card,"stunned",{s:1,t:1}); // L2 Radiance
         showEventText("Parried!","block");
     }
-    if (attacked.name == "rottenglob" && Object.hasOwn(card.effects,"poison")) {
-        attacked.hp += damage*2;
-    }
-    let isProtector = (c) => c.name == "etherealguardian" || c.name == "juggernaut";
+    let hitCtx = {user, opponent, strmain, stropp};
+    CARD_ABILITIES[attacked.name]?.beforeDamaged?.(attacked,card,damage,hitCtx);
+    let isProtector = (c) => c.subtypes?.includes("protector"); // some cards (Stone Wall) have no subtypes
     if (tryAccess(Game,stropp) != false && grid(stropp).some(isProtector) && Object.keys(tryAccess(opponent,"relics",{})).includes("divineshield")) {
         let protector = grid(stropp).filter((c) => c != attacked && isProtector(c)).pop();
         if (protector) {
             protector.hp -= damage;
-            if (protector.hp <= 0) {
-                attacked.hp += damage/2;
-            } 
-            damage = 0;
+            // the protector soaks the hit; only what it couldn't take (it died) carries through to the target
+            // (it used to heal the target for half the hit instead)
+            damage = protector.hp < 0 ? -protector.hp : 0;
             showEventText("Divine Shield - Damage Redirected!","block");
         }
         
     }
     // PLAYER EFFECT INTERVENTION
-    damage = applyMitigation(user,opponent,damage);
+    damage = applyMitigation(user,opponent,damage,{ignoreBlock: unblockable, card: true});
     // G4: brittle = +25% damage taken per scale
     if (tryAccess(attacked.effects,"brittle")) {
         damage = Math.round(damage*(1+0.25*attacked.effects.brittle.attr.s));
     }
-    if (attacked.armor && damage > 0) {
+    if (attacked.armor && damage > 0 && !unblockable) {
         damage = Math.max(0, damage - attacked.armor);
     }
     // CARD INTERVENTIONS
-    if (grid(stropp).some((c) => c.name == "beartrap")) {
-        let positions = [-1,1,-4,4]; // behind, front, up, down
-        let pos = grid(stropp).indexOf(attacked);
-        positions.forEach((p) => {
-            if (grid(stropp)[pos+p] != undefined) {
-                let chosen = grid(stropp)[pos+p];
-                if (chosen.name == "beartrap" && chosen.activated == true) {
-                    chosen.coolleft = chosen.cool;
-                    chosen.activated = false;
-                    chosen.activating = false;
-                    damage /= 2;
-                    damage = Math.round(damage);
-                    damageCard(chosen,card,chosen.atk,strmain,stropp);
-                    addEffect(card,"bleeding",{s:chosen.stat,t:2},true,{s:chosen.stat});
-                    addEffect(card,"stunned",{s:1,t:1},true,{t:1});
-                }
-            }
-        });
+    // cards next to the one being hit can step in (Bear Trap)
+    let pos = grid(stropp).indexOf(attacked);
+    [-1,1,-4,4].forEach((p) => { // behind, front, up, down
+        let neighbour = grid(stropp)[pos+p];
+        let guard = neighbour && CARD_ABILITIES[neighbour.name]?.neighbourHit;
+        if (guard) damage = guard(neighbour,attacked,card,damage,hitCtx);
+    });
+    if (attacked.stoneArmor > 0 && damage > 0 && !unblockable) { // Rock Charm armor: a flat cut on every hit; hits don't wear it down (only acting resets it)
+        damage = Math.max(0, damage - attacked.stoneArmor);
     }
     let hpBeforeHit = attacked.hp;
     attacked.hp -= damage;
     applyThorns(card,attacked,strmain);
+    if (attacked.hp > 0 && damage > 0) CARD_ABILITIES[attacked.name]?.afterDamaged?.(attacked,card,damage,hitCtx); // Security Drone
     let index = grid(stropp).indexOf(attacked)+1;
     let starter = stropp == "p1" ? "c" : "o";
     indicators(getPosition(byId(starter+index)),`-${damage}`,"damage");
@@ -4005,49 +5333,15 @@ function damageCard(card,attacked,damage,stropp,strmain,opts = {}) {
     // only the hit that takes the card from alive to dead runs on-kill effects
     // (extra hits like Double Strike can land on a card that already died this attack)
     if (attacked.hp <= 0 && predamagehp > 0) {
-        if (card.name == "soulkeeper") {
-            card.killcount += 1;
-            user.mana += 0.5;
-            user.mana = Number(user.mana.toFixed(1));
-            if (card.hp < 75+card.stat*5) {
-                growHp(card,Math.round(card.stat*2.3)); // 7
-            }
-            if (user.health < user.maxhealth-25) {
-                user.health += card.stat; // 3
-            }
-            if (card.atk < 55+card.stat*5) {
-                addStatMod(card,"atk",{add:Math.round(card.stat*1.3),source:"soulkeeper"}); // 4
-            }
-            if (card.killcount % 5 == 0 && card.level >= 1) {
-                addEffect(card,"camouflaged",{s:1,t:2});
-
-            }
-            if (card.level >= 2 && card.killcount > 10 && (card.killcount-10) % 4 == 0) {
-                summonCapped(strmain,"soul",{query:"?keeper="});
-            }
-        }
-        if (attacked.name == "spearman") {
-            if (countCards(opponent.inventory,"bloodstainedspear") >= 1) {
-                countCards(opponent.inventory,"spearman",true).forEach((x) => {
-                    let y = getFirstWithValue(grid(stropp),"name","bloodstainedspear",true).stat;
-                    growHp(x,y);
-                    addStatMod(x,"atk",{add:y,source:"bloodstainedspear"});
-                })
-                if (getFirstWithValue(grid(stropp),"name","bloodstainedspear",true).level >= 1) {
-                    countCards(opponent.inventory,"bloodstainedspear",true).forEach((x) => {
-                        growHp(x,x.stat*3);
-                    placeCard(stropp,"wrath",{freshMods:true});
-                    });
-                }
-                
-            } 
-        }
-        let pos = grid(stropp).indexOf(attacked);
-        killCard(attacked,stropp);
+        CARD_ABILITIES[card.name]?.onKill?.(card,attacked,hitCtx);
+        pos = grid(stropp).indexOf(attacked);
+        killCard(attacked,stropp,card); // runs the victim's onKilled
         if (opts.overflow) overflowDamage(card,attacked,damage - Math.max(hpBeforeHit,0),pos,stropp,strmain);
-    } else if (attacked.hp > 0) {
+    }
+    if (damage > 0 && endDamage > 0) CARD_ABILITIES[attacked.name]?.onDamaged?.(attacked,card,damage,hitCtx); // War Drum
+    if (attacked.hp > 0) {
         if (user == p1 && Object.hasOwn(p1.relics,"morningglory") && turns == 0) {
-            p1.health -= 15;
+            selfDamage(p1,15);
             if (p1.health < 0) {
                 p1.health = 0;
             }
@@ -4162,40 +5456,101 @@ function idsToCard(pool,ids) {
  * @var findex - the index of the selected card
  * @returns 
  */
-// -- CARD ABILITIES (Phase 6: per-card registry, filled on touch) --
+// -- CARD ABILITIES (per-card registry) --
 // Everything special about one card lives in its entry; useCardNow only runs the shared flow and calls these.
 // ctx: {user, opponent, strmain, stropp, selectMain, selectOpp, selected, index,
 //       extraatk (bonus damage for this attack), differentAttack (set true when the card deals its own hits),
-//       firstTarget (uid the attack picked before any selection, or "Opp")}
-// Hooks:
-//   beforeAttack(card, ctx)        Attack cards, before damage: change ctx.extraatk, buff itself...
-//   onHit(card, target, ctx)       Attack cards hitting a card, before the main damage (effects on the target)
-//   afterHit(card, target, ctx)    Attack cards hitting a card, after the main damage
-//   use(card, ctx)                 Support / Action / Object cards: the whole action. Return false to cancel (nothing is spent).
-// Cards not listed here still use the old name checks inside useCardNow; move a card here when you change it.
+//       firstTarget (uid the attack picked before any selection, or "Opp"), healmult (Healing cards)}
+// Hooks (all optional):
+//   beforeAttack(card, ctx)          Attack cards, before damage: change ctx.extraatk, buff itself...
+//   onHitPlayer(card, ctx)           Attack cards, when the attack goes to the enemy player instead of a card
+//   onHit(card, target, ctx)         Attack cards hitting a card, before the main damage (effects on the target, own hits)
+//   whenAttacked(card, attacker, ctx) the TARGET's hook: runs when an enemy attack hits this card, before the main damage
+//   afterHit(card, target, ctx)      Attack cards hitting a card, after the main damage
+//   onReload(card, ctx)              Attack cards, when the last ammo is spent and the card goes on cooldown
+//   onHealPlayer(card, ctx)          Healing cards, after the normal heal on your player
+//   healCard(card, target, ctx)      Healing cards: replaces the normal heal on a card
+//   afterHeal(card, target, ctx)     Healing cards, after the normal heal on a card
+//   healsPoisoned: true              Healing cards that may heal a poisoned card
+//   use(card, ctx)                   Support / Action / Object / Sentinel cards: the whole action. Return false to cancel (nothing is spent).
+//   afterUse(card, ctx)              any card, after its mana is spent
+//   onEnemyUse(card, used, ctx)      a card on the OTHER side, whenever the enemy uses a card
+// Outside useCard (hitCtx = {user, opponent, strmain, stropp} from damageCard, attacker's side = strmain):
+//   beforeDamaged(card, attacker, damage, hitCtx)  in damageCard, before protectors/mitigation (the card being hit)
+//   afterDamaged(card, attacker, damage, hitCtx)   in damageCard, when the hit took hp and the card is still alive
+//   onStatusDamage(card, lost, effect, side)  in tickCardEffects, when a status effect's tick took hp (Sanguine Totem)
+//   manaCost(card)                   what using it costs right now, instead of card.manause (Phaser); read through manaCost()
+//   onDamaged(card, attacker, damage, hitCtx)      in damageCard, after any hit that took hp, the destroying hit included (War Drum)
+//   passive                          never used by clicking or by the enemy AI (canAct skips it)
+//   preventDeath(card, owner)        in killCard, first: return true and the card stays (it handles its own state)
+//   enemyCanUse(card)                Object cards: return true when the enemy AI may use it (objects never act otherwise)
+//   intent(card)                     text for the enemy intent badge, instead of "ability"
+//   neighbourHit(card, hitCard, attacker, damage, hitCtx)  a card next to the one being hit (behind/front/up/down); returns the new damage
+//   onKill(card, victim, hitCtx)     the attacker, when its hit takes a card from alive to dead
+//   onKilled(card, killer, hitCtx)   the card that died, before it leaves the board (killCard: any death, killer null if no attack;
+//                                    not when Guarded or a relic saves it)
+//   onEnter(card, side)              when the card enters the board (drawn, summoned, placed)
+//   targeted / targetPrompt          p1: clicking the card arms it like a heal card; the next click picks a target
+//                                    (your card, your player bar, or with targetsEnemies an enemy card): ctx.selected / ctx.selectedSide
+//   onAllyEnter(card, newcomer, side) every card on that side (the newcomer included) when a card enters it
+//   ammoPerTurn(card)                Attack cards: ammo regained each turn (default 1)
+//   onPoisonTick(card, attr)         each turn the card is poisoned, before the poison damage
+//   blocksEffect(card, name)         in addEffect: return true and the effect isn't applied (Rotten Glob L1)
+//   bonusAtk(card)                   Attack cards: extra atk its next attack gets, also shown in its enemy intent (Sniper L1)
+//   tipText(card)                    a line for its tooltip (counters: Spearman, Cannoneer, Sniper, Factory)
 const CARD_ABILITIES = {
-    bus: { // 3.5b Evacuate: the selected (or first) other card goes back on top of your draw pile, redrawn at full health
-        use(card,ctx) {
-            let at = ctx.selectMain.length > 0 ? Number(ctx.selectMain[0].replace(/[co]/,""))-1 : 0;
-            let target = cardAt(ctx.strmain,at);
-            if (!target || target == card) return false;
-            evacuate(ctx.strmain,target);
-            spendAmmo(card);
+    // ---- Attack cards ----
+    chainsawquincy: { // every swing (card or player) also takes stat hp straight from a random card next to it on its own side
+        afterHit(card,target,ctx) { chainsawFriendlyFire(card,ctx); },
+        onHitPlayer(card,ctx) { chainsawFriendlyFire(card,ctx); },
+    },
+    sleepyquincy: { // enters asleep (on cooldown) for stat turns; its first attack after waking deals atk × wakeMult
+        onEnter(card) { card.coolleft = Math.max(card.coolleft ?? 0, card.stat ?? 3); },
+        beforeAttack(card,ctx) {
+            if (card.wokeUp) return;
+            card.wokeUp = true;
+            ctx.extraatk += card.atk*((card.wakeMult ?? 4) - 1);
+            showEventText("Sleepy Quincy wakes up!","critical");
+        },
+        tipText(card) {
+            if (card.wokeUp) return null;
+            return card.coolleft > 0 ? `<b>ASLEEP</b>: wakes in ${card.coolleft} turn${card.coolleft == 1 ? "" : "s"}` : `<b>WIDE AWAKE</b>: next attack ×${card.wakeMult ?? 4}`;
         },
     },
-    factory: { // summons a Robot (3.5b: max 3); Hammer Hammer summons a second one
-        use(card,ctx) {
-            summonCapped(ctx.strmain,"robot");
-            spendAmmo(card);
-            if (ctx.user == p1 && p1.relics.hammerhammer) summonCapped(ctx.strmain,"robot");
+    sanguinetotem: {
+        onStatusDamage(card,lost,effect) { // L1 Blood Infusion: status effect damage it takes becomes atk, for the battle
+            if (card.level >= 1) addStatMod(card,"atk",{add: lost, source: "bloodinfusion:"+effect, cap: balanceRules.upgradeRules.bloodInfusionPerEffect});
+        },
+    },
+    phaser: {
+        manaCost(card) { return card.level >= 1 && card.effects?.phased ? 0 : card.manause; }, // L1 The Art of Static: free while phased
+    },
+    securitydrone: {
+        afterDamaged(card,attacker,damage,hitCtx) { // alarm: its owner gains block (stacks on the drone's own block effect)
+            let rule = balanceRules.securityDrone;
+            let owner = hitCtx.stropp;
+            let mine = Object.values(Game[owner].effects).find((e) => e.name == "block" && e.attr.source == "securitydrone");
+            if (mine) {
+                mine.attr.block += rule.block;
+                mine.attr.time = rule.time;
+            } else {
+                addPlayerEffect(owner,"block",{block: rule.block, decay: rule.decay, time: rule.time, source: "securitydrone"});
+            }
+            showEventText(`Security Drone alarm! +${rule.block} block`,"block");
         },
     },
     ninja: {
-        beforeAttack(card,ctx) {
-            if (card.level >= 1 && Object.hasOwn(card.effects,"camouflaged")) ctx.extraatk += Math.round(card.atk*0.2); // L1: +20% while camouflaged
+        onKill(card) { // L1 Vanish: a kill from hiding keeps it hidden (through the enemy's turn) and refunds the shot
+            if (card.level >= 1 && Object.hasOwn(card.effects,"camouflaged")) card.vanish = true;
         },
         afterHit(card) {
             addEffect(card,"camouflaged",{s:1,t:1}); // camouflaged for 1 turn (3.5b, was 2); doesn't refresh while already camouflaged
+            if (card.vanish) {
+                delete card.vanish;
+                card.effects.camouflaged.attr.t = Math.max(card.effects.camouflaged.attr.t ?? 1, 2);
+                card.ammo = Math.min(card.ammo + 1, card.maxammo + 1); // spendAmmo takes the shot right after: net, the kill was free (never above maxammo)
+                showEventText("Vanish!","critical");
+            }
         },
     },
     cleaver: {
@@ -4207,20 +5562,1524 @@ const CARD_ABILITIES = {
             addEffect(target,"bleeding",{s:card.stat,t:2},true,{s:card.stat}); // 3.5b: 2 turns (was 1); stacks
         },
     },
+    charger: {
+        beforeAttack(card,ctx) {
+            // +0.5× atk per Energy Capsule on the grid, additive, max +1.5× (it used to multiply per capsule: ×2, ×4, ×8...)
+            // added on top of the other bonuses (it used to replace them: Red Star Medallion, bubbly, Morning Glory... did nothing for Charger)
+            let capsules = countCards(ctx.user.inventory,"energycapsule",false);
+            let bonus = Math.round(card.atk*Math.min(0.5*capsules,1.5));
+            ctx.extraatk += bonus;
+            if (bonus > 0) {
+                showEventText("Charger Energized!","mana");
+            }
+        },
+        afterHit(card,zeattacked,ctx) {
+            let {user, opponent, strmain, stropp} = ctx;
+            let chargeAmount = 4;
+            let superCharge = false;
+            let stored = (card.statMods ?? []).filter((m) => m.source == "charger").reduce((sum,m) => sum + (m.add || 0), 0);
+            if (card.level >= 1 && stored >= 90) { // L1: firing at full charge (+90 stored) is a Super Charge
+                superCharge = true;
+                chargeAmount = 10;
+                showEventText("Super Charge!","mana");
+            }
+            // discharge: atk goes back to base (it used to reset to 40, below its base of 50)
+            clearStatMods(card,(m) => m.source == "charger" || m.source == "charger-reset");
+            for (let i = 0; i < chargeAmount; i++) {
+                // shocks and (50%) stuns 4 opponent cards
+                let chosen = cardAt(stropp,i);
+                if (chosen != undefined) {
+                    if (i < 2 || superCharge) addEffect(chosen,"shock",{s:1,t:1}); // shocks the first 2 (all 10 on a Super Charge)
+                    if (i == 0 && randNum(1,2) == 1) {
+                        addEffect(chosen,"stunned",{s:1,t:1}); // 50% stun, first target only (the old check was always true)
+                    }
+                    if (superCharge) damageCard(card,chosen,8,stropp,strmain);
+                } else {
+                    // if no card to shock, deal 20 damage
+                    opponent.health -= applyMitigation(user,opponent,Math.round(card.atk/5));
+                }
+            }
+            if (superCharge) user.mana += 1; // a flat 1 mana (it used to steal up to 2.5)
+        },
+    },
+    turret: {
+        beforeAttack(card) {
+            addStatMod(card,"atk",{add:card.stat,source:"turret"});
+        },
+        afterHit(card,zeattacked,ctx) {
+            if (card.level >= 1 && randNum(1,4) == 1) { // 25% chance to triple shot
+                // 3.5b: the two extra shots deal 50% atk (were full)
+                window.setTimeout(damageCard,200,card,zeattacked,Math.round(card.atk*0.5),ctx.stropp,ctx.strmain);
+                window.setTimeout(damageCard,400,card,zeattacked,Math.round(card.atk*0.5),ctx.stropp,ctx.strmain);
+                showEventText("Triple Shot!","critical");
+            }
+        },
+        onReload(card) {
+            addStatMod(card,"atk",{add:-card.stat*2,source:"turret"});
+        },
+        ammoPerTurn(card) {
+            return card.level >= 2 ? 2 : 1; // MarcoTurret-500: 2 ammo per turn
+        },
+    },
+    celestialstriker: {
+        beforeAttack(card,ctx) {
+            placeCard(ctx.stropp,"comet");
+        },
+    },
+    rottenglob: {
+        blocksEffect(card,name) { // L1 Decrepit Rot: no harmful status effect except poison sticks; blocking one heals 5
+            if (!(card.level >= 1) || name == "poison" || !HARMFUL_EFFECTS.includes(name)) return false;
+            heal(card,5);
+            return true;
+        },
+        beforeAttack(card,ctx) {
+            for (let i =0; i < randNum(2,4); i++) {
+                let chosen = randItem(grid(ctx.stropp));
+                addEffect(chosen,"poison",{s:card.poison,t:1});
+            }
+        },
+        beforeDamaged(card,attacker,damage) {
+            if (Object.hasOwn(attacker.effects,"poison")) card.hp += damage*2; // a poisoned attacker heals it
+        },
+        onPoisonTick(card,attr) { // poison heals Rotten Glob
+            card.hp += attr.s*2;
+            card.poison += attr.s;
+        },
+    },
+    spiritstaff: {
+        beforeAttack(card,ctx) {
+            for (let tempCard in ctx.user.inventory) {
+                let cardInfo = ctx.user.inventory[tempCard];
+                if (cardInfo.name == "soulkeeper" && cardInfo.level >= 2) {
+                    summonCapped(ctx.strmain,"soul");
+                }
+            }
+        },
+        onHit(card,zeattacked,ctx) {
+            let {opponent, strmain, stropp} = ctx;
+            addEffect(zeattacked,"shock",{s:card.shock ?? 1,t:1}); // shock stacks come from `shock` (it used `stat`, the heal value)
+            if (card.level >= 1) {
+                // level one ability allows the card to attack 1 exstra for every soul on board
+                ctx.differentAttack = true;
+                getFirstCards(opponent.inventory,selectedCards,Math.min(card.range ?? 1,4),true).forEach((chosen) => {
+                    damageCard(card,chosen,card.atk,stropp,strmain);
+                })
+            }
+        },
+        onEnemyUse(staff,used,ctx) {
+            // heals a random ally of its own by stat whenever the other side uses a card (it sits on ctx.stropp)
+            heal(randKey(ctx.opponent.inventory),staff.stat,ctx.stropp);
+        },
+    },
+    cultist: {
+        beforeAttack(card,ctx) {
+            let add = -card.stat; // balance out for own cultist
+            for (let i = 0; i < Object.keys(ctx.user.inventory).length; i++) { // add 8 extra damage per cultist, undodgeable
+                let tempchosen = cardAt(ctx.strmain,i);
+                if (tempchosen.name == "cultist") {
+                    add += card.stat;
+                }
+            }
+            ctx.extraatk += add;
+        },
+        afterHit(card,zeattacked,ctx) {
+            let {user} = ctx;
+            if (hasMod(user,"RedStarMedallion")) {
+                user.mana += 0.5;
+                if (ctx.extraatk > 0) {
+                    user.health += ctx.extraatk/8;
+                    user.health = Math.round(user.health);
+                }
+            }
+        },
+    },
+    corruptedclaw: {
+        beforeAttack(card,ctx) {
+            let target = ctx.selectOpp?.length > 0 ? getFirstCards(ctx.opponent.inventory,ctx.selectOpp,1,false)
+                : ctx.firstTarget != "Opp" ? ctx.opponent.inventory[ctx.firstTarget] : null;
+            let poisoned = card.level >= 1 && !!target?.effects?.poison; // L1 Lethal Tips: poisoned targets are always crit
+            if (poisoned || randNum(1,100) <= card.stat) {
+                ctx.extraatk += card.atk; // stat% chance to crit for 2x
+                showEventText("Critical!","critical");
+            }
+        },
+        onHit(card,zeattacked) {
+            addEffect(zeattacked,"poison",{s:card.poison,t:4},true,{s:Math.round(card.poison/2),t:1});
+            // card's stat is the poison given
+        },
+    },
+    deadstep: {
+        onHit(card,zeattacked,ctx) {
+            let {user, opponent, strmain, stropp} = ctx;
+            let steps = 0;
+            ctx.differentAttack = true;
+            let dino = grid(strmain).find((c) => c.name == "sentinel_cheesedino");
+            if (dino) {
+                // step back up to stat[0] places (fewer if it reaches the back)
+                let i1 = indexOfCard(strmain,dino);
+                moveCard(strmain,dino,i1+card.stat[0]);
+                steps = indexOfCard(strmain,dino)-i1;
+            }
+            let fullStride = card.level >= 2 && steps > 0 && steps == card.stat[0]; // L2 Sharp Swipes: a full stride doubles the last hit
+            for (let i =0; i < steps; i++) {
+                let hit = fullStride && i == steps-1 ? card.atk*2 : card.atk;
+                let firstopp = firstOpp(stropp);
+                if (firstopp != "Opp") {
+                    firstopp = opponent.inventory[firstopp];
+                    damageCard(card,firstopp,hit,stropp,strmain);
+                    if (firstopp) {
+                        addEffect(firstopp,"bleeding",{s:card.stat[1],t:1},true,{s:card.stat[1]});
+                    }
+                } else {
+                    opponent.health -= applyMitigation(user,opponent,hit);
+                }
+            }
+            showEventText("Cheese Dino took "+steps+" step(s) back."+(fullStride ? " Full stride!" : ""),"critical");
+        },
+    },
+    spearman: {
+        tipText(card) { return card.level >= 1 ? `<b>DOUBLE STRIKE</b>: every 3rd attack (${(card.strikeCount ?? 0) % 3}/3)` : null; },
+        onHit(card,zeattacked,ctx) {
+            card.strikeCount = (card.strikeCount ?? 0) + 1;
+            if (card.level >= 1 && card.strikeCount % 3 == 0) {// every 3rd attack hits twice (was a random 1 in 3)
+                showEventText("Double Strike!","critical");
+                damageCard(card,zeattacked,card.atk,ctx.stropp,ctx.strmain);
+            }
+            if (card.level >= 2) {
+                addEffect(zeattacked,"bleeding",{s:10,t:2}); // 3.5b: bleed 10 for 2 turns (was 5)
+            }
+            if (card.level >= 3) {
+                let count = countCards(ctx.user.inventory,"wrath",false);
+                if (count > 0) {
+                    addEffect(card,"strength",{s:count*10,t:1},true,{s:count*10});
+                }
+            }
+        },
+        onKilled(card,killer,hitCtx) {
+            // Bloodstained Spear: when a spearman dies, every OTHER spearman on its side gains the first spear's stat
+            // in max hp and atk, and each spear gains 3x its stat in max hp (L1 Vengeance: each also makes a Wrath)
+            let {stropp} = hitCtx; // the dead card's side
+            let spears = grid(stropp).filter((c) => c.name == "bloodstainedspear");
+            if (spears.length == 0) return;
+            let y = spears[0].stat;
+            grid(stropp).filter((c) => c.name == "spearman" && c != card).forEach((x) => {
+                growHp(x,y);
+                addStatMod(x,"atk",{add:y,source:"bloodstainedspear"});
+            });
+            spears.forEach((x) => growHp(x,x.stat*3)); // was L1 only; the card says every spear gets it
+            if (spears.some((x) => x.level >= 1)) summonCapped(stropp,"wrath"); // L1 Vengeance: one Wrath per death, however many Spears (max 4)
+        },
+    },
+    starfall: {
+        onHitPlayer(card,ctx) {
+            removeFromGrid(ctx.strmain,card); // spent even when it hits the player
+        },
+        onHit(card,zeattacked,ctx) {
+            // Phase 4.14c: atk to each of the first 3 enemy cards (non-action), each hit with Overflow; then it's spent
+            ctx.differentAttack = true;
+            reachPool(ctx.stropp).slice(0,3).forEach((c) => damageCard(card,c,card.atk+ctx.extraatk,ctx.stropp,ctx.strmain,{overflow: true}));
+            addPlayerEffect(ctx.strmain,"glowing",{glow: 15,heal:2,decay:5,time:2});
+            removeFromGrid(ctx.strmain,card);
+            showEventText("The stars..","critical");
+        },
+    },
+    cultistswarm: {
+        onHit(card,zeattacked,ctx) {
+            // hits the first 3 enemy cards for atk + stat per other cultist on your grid
+            ctx.differentAttack = true;
+            let swarmDmg = card.atk + ctx.extraatk + card.stat*countCards(ctx.user.inventory,"cultist",false);
+            let swarmTargets = grid(ctx.stropp).filter((c) => targetable(c,"Attack")).slice(0,3);
+            swarmTargets.forEach((c) => damageCard(card,c,swarmDmg,ctx.stropp,ctx.strmain));
+        },
+    },
+    cannoneer: {
+        tipText(card) { return card.level >= 1 ? `<b>SUPER CANNON</b>: every ${balanceRules.upgradeRules.superCannonEvery}rd shot (${(card.shotCount ?? 0) % balanceRules.upgradeRules.superCannonEvery}/${balanceRules.upgradeRules.superCannonEvery})` : null; },
+        onHit(card,zeattacked,ctx) {
+            let {opponent, strmain, stropp, selectOpp} = ctx;
+            addEffect(zeattacked,"stunned",{s:1,t:2});
+            let attackAmount = 1;
+            let attackMult = 0.4;
+            card.shotCount = (card.shotCount ?? 0) + 1;
+            if (card.level >= 1 && card.shotCount % balanceRules.upgradeRules.superCannonEvery == 0) { // L1: every 3rd shot (was a 1/2 chance)
+                attackAmount = 3;
+                attackMult = 0.7;
+                showEventText("Super Cannon Shot!","critical");
+            }
+            // splash isn't deliberate, so it skips action cards; and it never hits the main target again (it used to: the pool started with it)
+            let attackPool = grid(stropp).filter((c) => c.type != "Action" && c != zeattacked);
+            if (selectOpp.length > 0) { // selected cards first, never the main target again (the selection is usually just the main target)
+                let picked = getFirstCards(opponent.inventory,selectOpp,attackAmount,true).filter((c) => c && c != zeattacked);
+                attackPool = [...picked, ...attackPool.filter((c) => !picked.includes(c))];
+            }
+            for (let i = 0; i < attackAmount; i++) {
+                let chosencard = attackPool.shift();
+                damageCard(card,chosencard,Math.round(card.atk*attackMult),stropp,strmain);
+                // 3.5b: splash hits don't stun (only the main target is stunned)
+            }
+        },
+    },
+    bandit: {
+        onKill(card,victim,hitCtx) { // L1 Plunder: a copy of what it destroyed joins your battle deck (not Sentinels, bosses or one-off spawns)
+            if (!(card.level >= 1) || !cards[victim.name] || victim.type == "Sentinel" || victim.type == "Spawn" || victim.unstealable || victim.boss) return;
+            let key = addToBattleDeck(hitCtx.strmain,victim.name);
+            if (key && hitCtx.strmain == "p1" && p1.drawarr) p1.drawarr.splice(p1.drawarrindex + randNum(0,Math.max(0,p1.drawarr.length - p1.drawarrindex)),0,key); // shuffled into what's left of your draw pile
+            if (key) showEventText(`Plunder! ${victim.formal} joins your draw pile.`,"critical");
+        },
+        onHit(card,zeattacked,ctx) {
+            let {user, opponent, strmain} = ctx;
+            // 3.5b: steals a fixed `stat` mana (2, +1 per level) instead of a random 20-60%
+            let managain = Math.max(0, Math.min(card.stat, opponent.mana));
+            user.mana += managain;
+            opponent.mana -= managain;
+            let starter = strmain == "p1" ? "c" : "o";
+            let elem_id = starter+(grid(strmain).indexOf(card)+1);
+            indicators(getPosition(byId(elem_id)),`+${Math.round(managain)}`,"mana");
+        },
+    },
+    solarprism: {
+        onHit(card,zeattacked,ctx) {
+            let {user, opponent} = ctx;
+            let beamDamage = card.atk;
+            if (card.level >= 1) beamDamage += 5*grid(ctx.strmain).filter((c) => c.name == "solarprism" && c != card).length; // L1 Sunlight
+            opponent.health -= applyMitigation(user,opponent,beamDamage);
+        },
+        onKilled(card,killer,hitCtx) { // Dyson Sphere L1 Stellar Array: losing a prism resets its cooldown
+            grid(hitCtx.stropp).filter((c) => c.name == "dysonsphere" && c.level >= 1).forEach((c) => { c.coolleft = 0; });
+        },
+    },
+    radiantfists: {
+        onHit(card,zeattacked) {
+            addEffect(zeattacked,"predicted",{s:card.stat,t:1,parrier:card.uid,healOnParry:card.level >= 2 ? 15 : 0,stunOnParry:card.level >= 2},true,{s:0.5,t:1});
+            // predicts opponent's attack
+        },
+    },
+    stopsign: {
+        onHit(card,zeattacked,ctx) {
+            let {strmain, stropp} = ctx;
+            for (let i =0; i < grid(stropp).length; i++) {
+                let chosen = cardAt(stropp,i);
+                damageCard(card,chosen,card.atk+randNum(0,20),stropp,strmain);
+                Object.hasOwn(chosen, "coolleft") && (chosen.coolleft += randNum(0,1));
+                addEffect(chosen,"stunned",{s:1,t:1},true,{s:1,t:1}); // 3.5b: 1 turn (was 2), plus G1 immunity
+                if (card.level >= 1) {
+                    addEffect(chosen,"brittle",{s:2,t:2});
+                }
+            }
+            Object.hasOwn(zeattacked, "coolleft") && (zeattacked.coolleft += card.stat);
+        },
+    },
+    wizard: {
+        afterHit(card,zeattacked,ctx) {
+            let {user, opponent, strmain, stropp} = ctx;
+            if (card.level >= 3) {
+                // Soul Power: +1 extra target per Soul on your grid (max +2), 50% atk each
+                let souls = Math.min(countCards(user.inventory,"soul",false),2);
+                grid(stropp).filter((c) => c != zeattacked).slice(0,souls).forEach((c) => {
+                    damageCard(card,c,Math.round(card.atk*0.5),stropp,strmain);
+                });
+            }
+            if (card.level >= 1 && randNum(1,card.level >= 2 ? 3 : 4) == 1) { // daze 3 enemies (1/4; L2 Mana Mage 1/3)
+                for (let i = 0; i < 3; i++) {
+                    let chosencard = randKey(opponent.inventory);
+                    if (chosencard) {
+                        damageCard(card,chosencard,Math.round(card.atk/2),stropp,strmain); // deal half of attack
+                        // harness
+                        addEffect(chosencard,"harness",{s:card.stat,t:3},true,{t:2});
+                    }
+                }
+            }
+        },
+    },
+    weakener: {
+        afterHit(card,zeattacked,ctx) {
+            let {user, opponent} = ctx;
+            // steals attack, if not takes 30 hp
+            let chosen;
+            let weakenAmount = 1;
+            if (card.level >= 1 && randNum(1,5) == 5) {
+                showEventText("Weakening Wave!","critical");
+                weakenAmount = 5;
+            }
+            let gainSelf = () => addStatMod(card,"atk",{add:card.stat,source:"weakenerself",cap:balanceRules.upgradeRules.weakenerSelfGain});
+            let gained = false; // a wave saps up to 5 cards, but Weakener gains one stack per use
+            let sampleInventory = structuredClone(opponent.inventory);
+            for (let i = 0; i< weakenAmount; i++) {
+                chosen = null; // each wave stack saps a different card (it used to sap the last one again)
+                for (let j = 0; j < Object.keys(sampleInventory).length; j++) {
+                    let tempchosen = opponent.inventory[Object.keys(sampleInventory)[j]];
+                    if (tempchosen.type == "Attack" || tempchosen.type == "Healing") {
+                        chosen = tempchosen;
+                        delete sampleInventory[Object.keys(sampleInventory)[j]];
+                        break;
+                    }
+                }
+                if (chosen == null) {
+                    if (i > 0) break; // the wave ran out of cards
+                    opponent.health -= applyMitigation(user,opponent,30);
+                } else {
+                    if (chosen.type == "Attack") addStatMod(chosen,"atk",{add:-Math.round(card.stat*2),source:"weakener"});
+                    if (chosen.type == "Healing") addStatMod(chosen,"heal",{add:-Math.round(card.stat*2),source:"weakener"}); // was "Heal", which no card has
+                    if (!gained) { gainSelf(); gained = true; }
+                }
+            }
+        },
+    },
+    teslacoil: {
+        afterHit(card,zeattacked,ctx) {
+            let {opponent, strmain, stropp, selectOpp} = ctx;
+            // every enemy card takes 1/7 of the coil's atk; 3.5b: only the main target and its neighbours get shocked
+            let line = grid(stropp).slice();
+            let mainAt = line.indexOf(zeattacked);
+            line.forEach((c,i) => {
+                damageCard(card,c,Math.ceil(card.atk/7),stropp,strmain);
+                if (mainAt >= 0 && Math.abs(i - mainAt) <= 1 && indexOfCard(stropp,c) >= 0) addEffect(c,"shock",{s:1,t:1},true);
+            });
+            let zapped = getFirstCards(opponent.inventory,selectOpp,2,true); // (L1 Arc Surge is chain lightning: chainLightning in killCard)
+            for (let chosen of zapped) {
+                damageCard(card,chosen,5,stropp,strmain);
+            }
+        },
+    },
+    oblivion: {
+        afterHit(card,zeattacked,ctx) {
+            // (removed: Oblivion in slot 1 refunded its mana and +1 ammo, giving unlimited free hits)
+            if (ctx.index != 0 && zeattacked.hp - card.atk <= 0) {
+                // if oblivion is not at the front it will use less mana and cooldown
+                card.cool -= 1;
+                card.manause -= 0.5
+                if (card.cool < 2) {
+                    card.cool = 2; // floor was 1
+                }
+                if (card.manause < 1) {
+                    card.manause = 1; // floor was 0.5
+                }
+            }
+        },
+    },
+    flamethrower: {
+        afterHit(card,zeattacked,ctx) {
+            let {user, strmain, stropp} = ctx;
+            // deals extra damage if player has flametouch
+            if (hasMod(user,"FlameTouch")) {
+                damageCard(card,zeattacked,7,stropp,strmain);
+            }
+            // add burning effect to enemy
+            // L2 Fahrenheit 452: +1 burning per hit, no limit; its fire lasts 2 turns from the latest hit (it used to add a turn per hit too)
+            let fahrenheit = (c) => {
+                let burning = c.effects?.burning?.attr;
+                if (burning) {
+                    burning.s = Number(burning.s) + 1;
+                    burning.t = Math.max(Number(burning.t), 2);
+                } else {
+                    addEffect(c,"burning",{s:1,t:2});
+                }
+            };
+            if (card.level < 2) {
+                addEffect(zeattacked,"burning",{s:1,t:1},false);
+            } else {
+                fahrenheit(zeattacked);
+            }
+            if (card.level >= 1 && randNum(1,6) == 6) {
+                // Firebomb: 4 different enemy cards take 10 and catch fire (was 1/16, with attacker and victim swapped)
+                sample(grid(stropp),4).forEach((chosen) => {
+                    damageCard(card,chosen,10,stropp,strmain);
+                    if (card.level >= 2) fahrenheit(chosen);
+                    else addEffect(chosen,"burning",{s:1,t:1},true,{s:1,t:1});
+                });
+                showEventText("Firebomb!","critical");
+            }
+        },
+    },
+    juggernaut: {
+        onDamaged(card) { if (card.level >= 1) card.slamReady = true; },
+        tipText(card) { return card.level >= 1 ? `<b>ULTRA SLAM</b>: ${card.slamReady ? "ready (it was hit)" : "next attack after it takes damage"}` : null; },
+        afterHit(juggernaut,zeattacked,ctx) {
+            let {user, opponent, strmain, stropp} = ctx;
+            let stunAmount = 1;
+            let bashDamage = 10;
+            if (juggernaut.level >= 1 && juggernaut.slamReady) { // L1: hit since its last attack -> Ultra Slam (was a 1/5 chance)
+                juggernaut.slamReady = false;
+                showEventText("Ultra Slam!","critical");
+                stunAmount = 2; // G1: was 4
+                bashDamage = 30;
+            }
+            let bashLine = grid(stropp).filter((c) => c.type != "Action"); // the bash skips action cards
+            for (let i = 0; i < 4; i++) {
+                let card = bashLine[i];
+                if (card != undefined) {
+                    if (i < stunAmount) {
+                        addEffect(card,"stunned",{s:1,t:1});
+                    }
+                    damageCard(juggernaut,card,bashDamage,stropp,strmain); // deal bash damage
+                } else {
+                    opponent.health -= applyMitigation(user,opponent,8);
+                }
+            }
+            for (let i = 0; i < Object.keys(opponent.inventory).length; i++) { // delete opponent card if dead
+                let card = cardAt(stropp,i);
+                if (card.hp <= 0 && card != zeattacked) {
+                    killCard(card,stropp);
+                }
+            }
+        },
+    },
+    soulkeeper: {
+        afterHit(card) {
+            if (Object.hasOwn(card.effects,"camouflaged")) {
+                growHp(card,Math.round(card.stat));
+            }
+        },
+        onKill(card,victim,hitCtx) {
+            let {user, strmain} = hitCtx;
+            card.killcount += 1;
+            user.mana += 0.5;
+            user.mana = Number(user.mana.toFixed(1));
+            if (card.hp < 75+card.stat*5) {
+                growHp(card,Math.round(card.stat)); // 7
+            }
+            if (user.health < user.maxhealth-25) {
+                user.health += card.stat; // 3
+            }
+            if (card.atk < 55+card.stat*5) {
+                addStatMod(card,"atk",{add:Math.round(card.stat),source:"soulkeeper"}); // 4
+            }
+            if (card.killcount % 5 == 0 && card.level >= 1) {
+                addEffect(card,"camouflaged",{s:1,t:2});
+            }
+            let army = balanceRules.upgradeRules.soulArmy;
+            if (card.level >= 2 && card.killcount > army.after && (card.killcount-army.after) % army.every == 0) { // after 5 kills, every 3rd (max 4 Souls)
+                summonCapped(strmain,"soul",{query:"?keeper="});
+            }
+        },
+    },
+    sniper: {
+        bonusAtk(card) { return card.level >= 1 ? Math.round(card.atk*(card.aim ?? 0)*balanceRules.upgradeRules.sniperAimPct/100) : 0; },
+        tipText(card) { return card.level >= 1 ? `<b>AIM</b>: +${(card.aim ?? 0)*balanceRules.upgradeRules.sniperAimPct}% on its next shot (resets when hit)` : null; },
+        beforeAttack(card,ctx) { // L1 Steady Aim: the stored aim goes into this shot
+            let bonus = CARD_ABILITIES.sniper.bonusAtk(card);
+            if (bonus > 0) { ctx.extraatk += bonus; showEventText(`Steady Aim! +${bonus}`,"critical"); }
+            card.aim = 0;
+            card.firedThisTurn = true;
+        },
+        onDamaged(card) { if (card.hp > 0) card.aim = 0; },
+        afterHit(card,zeattacked,ctx) {
+            let {user, opponent, strmain, stropp} = ctx;
+            // pierce: the shot carries through the grid. Without Phaser Shot: 2 cards at 20% atk (used to be 0 damage).
+            let hasPhaser = Object.hasOwn(user.relics,"phasershot");
+            let pierce = hasPhaser ? 10 : 2;
+            let damage = hasPhaser ? card.atk : Math.round(card.atk*0.2);
+            if (hasPhaser) showEventText("Pierce Shot!","phaser");
+            let pierceTargets = grid(stropp).filter((c) => c != zeattacked && c.type != "Action"); // pierce skips action cards
+            for (let i = 0; i < pierce; i++) {
+                if (hasPhaser) {
+                    damage -= user.relics.phasershot.attr; // decrease slower with relic
+                }
+                if (damage <= 0) break;
+                let chosen = pierceTargets[i];
+                if (chosen != undefined) {
+                    if (i < 2) addEffect(chosen,"stunned",{s:1,t:1}); // G1: stuns at most 2
+                    damageCard(card,chosen,damage,stropp,strmain);
+                    if (Object.hasOwn(user.relics,"feebolumbullets")) {
+                        addEffect(chosen,"brittle",{s:1,t:2},true,{s:1});
+                    }
+                } else {
+                    opponent.health -= applyMitigation(user,opponent,Math.min(Math.round(damage/5),50));
+                    break;
+                }
+            }
+            // shrapnel
+            if (card.level >= 2) {
+                for (let i = 0; i < 3; i++) {
+                    let chosen = randKey(opponent.inventory);
+                    if (chosen) {
+                        damageCard(card,chosen,Math.round(card.atk/5),stropp,strmain);
+                    }
+                }
+            }
+            for (let i = 0; i < Object.keys(opponent.inventory).length; i++) {
+                let dead = cardAt(stropp,i);
+                if (dead.hp <= 0 && dead != zeattacked) {
+                    killCard(dead,stropp);
+                }
+            }
+        },
+    },
+    reaper: {
+        afterHit(card,zeattacked,ctx) {
+            let {opponent, stropp} = ctx;
+            let mosthp = 0;
+            let chosen;
+            let tries = 0;
+            // rare error found here, reason stil unknown
+            do {
+                mosthp = 0;
+                chosen = null;
+                for (let i = 0; i < Object.keys(opponent.inventory).length; i++) {
+                    let tempchosen = cardAt(stropp,i);
+                    if (tempchosen.hp > mosthp && tryAccess(tempchosen.effects,"death") == false) {
+                        chosen = tempchosen;
+                        mosthp = chosen.hp;
+                    }
+                }
+                tries++;
+            } while (tries < 50)
+            // 3.5b: one active death mark per Reaper (no new mark while its last one is still alive)
+            if (grid(stropp).some((c) => c.deathBy == card.uid && tryAccess(c.effects,"death") != false)) chosen = null;
+            if (chosen != null) {
+                chosen.deathBy = card.uid;
+                addEffect(chosen,"death",{s:1,t:2,reap:card.level >= 1}); // L1 Reap: when the mark destroys it, a Soul (EFFECT_EXPIRES.death)
+            }
+        },
+    },
+    froster: {
+        onKill(card,victim,hitCtx) { // L1 Shatter: a frozen card it destroys bursts onto the cards next to it
+            if (!(card.level >= 1) || !victim.effects?.frozen) return;
+            let shards = adjacentCards(hitCtx.stropp,victim).filter((c) => !c.dying);
+            let dmg = Math.round(card.atk*balanceRules.upgradeRules.frosterShatterPct/100);
+            shards.forEach((c) => damageCard(card,c,dmg,hitCtx.stropp,hitCtx.strmain));
+            if (shards.length) showEventText(`Shatter! ${dmg} to ${shards.length} card${shards.length == 1 ? "" : "s"}`,"critical");
+        },
+        afterHit(card,zeattacked,ctx) {
+            let {opponent, stropp} = ctx;
+            let mostatk = 0;
+            let chosen;
+            let tries = 0;
+            do {
+                mostatk = 0;
+                chosen = null;
+                for (let i = 0; i < Object.keys(opponent.inventory).length; i++) {
+                    let tempchosen = cardAt(stropp,i);
+                    if (Object.hasOwn(tempchosen,"atk")) {
+                        if (tempchosen.atk > mostatk && tempchosen.coolleft < 2 && tryAccess(tempchosen.effects,"frozen") == false) {
+                            chosen = tempchosen;
+                            mostatk = chosen.atk;
+                        }
+                    }
+                }
+                tries++;
+            } while (tries < 50)
+            if (chosen != null) {
+                addEffect(chosen,"frozen",{s:1,t:2});
+            }
+        },
+    },
+    jester: {
+        afterHit(card,zeattacked,ctx) {
+            // confuses the first enemy Attack card that isn't confused; L1 Double Trouble confuses two
+            let confuses = card.level >= 1 ? 2 : 1;
+            grid(ctx.stropp).filter((c) => c.type == "Attack" && tryAccess(c.effects,"confused") == false).slice(0,confuses).forEach((c) => {
+                addEffect(c,"confused",{s:1,t:1},true,{t:1}); // 3.5b: 1 turn (was 2)
+            });
+        },
+    },
+    robot: {
+        afterHit(card,zeattacked,ctx) {
+            let {user, strmain} = ctx;
+            if (turns >= 5) return;
+            let add = 0;
+            for (let i = 0; i < Object.keys(user.inventory).length; i++) {
+                let tempchosen = cardAt(strmain,i);
+                if (tempchosen.name == "robot") {
+                    add += 1;
+                }
+            }
+            user.maxhealth += add;
+            user.health += add/1;
+            user.health = Math.round(user.health);
+        },
+    },
+    soul: {
+        afterUse(card,ctx) {
+            // after attacking, heals a Soul Keeper on your grid by stat
+            let keeper = grid(ctx.strmain).find((c) => c.name == "soulkeeper");
+            if (keeper) heal(keeper,card.stat,ctx.strmain);
+        },
+    },
+    raygun: {
+        afterHit(card,zeattacked,ctx) {
+            // Brittle I for 2 turns; L1 Brittle II; L2 the cards next to the target get Brittle I too. A weaker brittle already there is raised, not stacked.
+            let s = card.level >= 1 ? 2 : 1;
+            let make = (c,s) => {
+                let brittle = c.effects?.brittle;
+                if (brittle) {
+                    brittle.attr.s = Math.max(brittle.attr.s, s);
+                    brittle.attr.t = Math.max(brittle.attr.t, 2);
+                } else {
+                    addEffect(c,"brittle",{s,t:2});
+                }
+            };
+            make(zeattacked,s);
+            if (card.level >= 2) adjacentCards(ctx.stropp,zeattacked).filter((c) => !c.dying).forEach((c) => make(c,1)); // L2 Lingering Glow: neighbours Brittle I
+        },
+    },
+    skirmisher: {
+        beforeAttack(card,ctx) {
+            if (randNum(1,100) <= card.stat) {
+                ctx.extraatk += card.atk; // stat% chance to crit for 2x
+                ctx.skirmisherCrit = true;
+                showEventText("Critical!","critical");
+            }
+        },
+        afterHit(card,zeattacked,ctx) {
+            let s = 8; // stack
+            let t = 1; // time
+            addEffect(zeattacked,"bleeding",{s,t},true);
+            if (card.level >= 1 && ctx.skirmisherCrit) { // L1 Flank Tactics: a crit also hits the whole back half for 1/4 atk, bleeding 8 on everyone hit
+                let flank = reachTargets({reach: "backhalf"},ctx.stropp).filter((c) => c != zeattacked);
+                flank.forEach((c) => damageCard(card,c,Math.round(card.atk/4),ctx.stropp,ctx.strmain));
+                [zeattacked,...flank].filter((c) => c.hp > 0).forEach((c) => addEffect(c,"bleeding",{s:8,t:1},true,{s:8}));
+                reapDeadCards();
+                showEventText("Flank Tactics!","critical");
+            }
+        },
+    },
+    pebble: {
+        afterUse(card,ctx) {
+            removeFromGrid(ctx.strmain,card); // thrown: it's gone
+        },
+    },
+    sandstorm: {
+        onAllyEnter(card,newcomer,side) {
+            heal(card,card.stat,side); // heals stat whenever a card is drawn on its side
+        },
+        whenAttacked(sandstorm,attacker,ctx) {
+            addEffect(attacker,"poison",{s:sandstorm.poison,t:2},true,{s:sandstorm.poison,t:2}); // full poison value (was poison/5)
+            if (sandstorm.level >= 1 && attacker.effects?.poison) { // L1 Dust Devil: the attacker's neighbours get half
+                let half = Math.round(sandstorm.poison/2);
+                adjacentCards(ctx.strmain,attacker).forEach((c) => addEffect(c,"poison",{s:half,t:2},true,{s:half,t:2}));
+            }
+            // worsen opponent's poison
+        },
+    },
+
+    etherealguardian: {
+        onEnter(card,side) {
+            // guards the first unguarded card on the grid; L1 Twin Ward guards the first two
+            let guards = card.level >= 1 ? 2 : 1;
+            grid(side).filter((c) => c != card && tryAccess(c.effects,"guarded") == false).slice(0,guards).forEach((c) => {
+                addEffect(c,"guarded",{s:1,t:5});
+            });
+        },
+    },
+
+    // ---- Healing cards ----
+    bubblemancer: {
+        healsPoisoned: true, // you cannot heal poison, only bubblemancer can fix
+        onHealPlayer(card,ctx) {
+            ctx.user.health += Math.round(card.heal*2*ctx.healmult);
+        },
+        healCard(card,zechosen,ctx) {
+            let {strmain, healmult} = ctx;
+            // selected (or targeted) card + 2 random others (+1 at L1): cleanse bad effects, heal, bubbly 15
+            let targets = (zechosen && zechosen != "plr") ? [zechosen] : [];
+            let extra = (card.level >= 1 ? 3 : 2) + (targets.length ? 0 : 1);
+            targets.push(...sample(grid(strmain).filter((c) => !targets.includes(c) && c != card),extra));
+            targets.forEach((chosencard) => {
+                // cleanse first, so poisoned cards can be healed (it checked .type on the effect name, so it never cleansed)
+                for (let effect in chosencard.effects) {
+                    if (HARMFUL_EFFECTS.includes(effect) && effect != "marked" && effect != "weakness" && effect != "amefire") {
+                        delete chosencard.effects[effect];
+                        clearStatMods(chosencard,(m) => m.until == "effect:"+effect);
+                    }
+                }
+                heal(chosencard,card.heal*healmult,strmain);
+                let starter = strmain == "p1" ? "c" : "o";
+                let elem_id = starter+(grid(strmain).indexOf(chosencard)+1);
+                indicators(getPosition(byId(elem_id)),`+${Math.round(card.heal*healmult)}`,"heal");
+                addEffect(chosencard,"bubbly",{s:15,t:2,d:5},true,{s:15});
+            });
+        },
+    },
+    healorb: {
+        onKilled(card,killer,hitCtx) { // burst: burstpercent% of its heal to bursttargets random allied cards (overflow -> owner block)
+            let owner = hitCtx.stropp;
+            let amount = Math.round(card.heal*card.burstpercent/100);
+            let targets = sample(grid(owner).filter((c) => c != card && !c.dying),card.bursttargets);
+            if (amount <= 0 || targets.length == 0) return;
+            let starter = owner == "p1" ? "c" : "o";
+            targets.forEach((c) => {
+                heal(c,amount,owner);
+                let elem = byId(starter+(grid(owner).indexOf(c)+1));
+                if (elem) indicators(getPosition(elem),`+${amount}`,"heal");
+            });
+            showEventText(`Healing Orb burst! +${amount}`,"heal");
+        },
+        afterHeal(card,zechosen) {
+            if (card.level >= 1) {
+                let goodeffects = ["bubbly","phased","strength","regeneration"];
+                addEffect(zechosen,randItem(goodeffects),{s:15,t:2});
+            }
+        },
+    },
+    healbubble: {
+        afterHeal(card,zechosen) {
+            if (card.level >= 1) {
+                addEffect(zechosen,"bubbly",{s:5,t:2},true,{s:5,t:2});
+            }
+        },
+    },
+
+    // ---- Support cards ----
+    bus: { // 3.5b Evacuate: the selected (or first) other card goes back on top of your draw pile, redrawn at full health
+        use(card,ctx) {
+            let at = ctx.selectMain.length > 0 ? Number(ctx.selectMain[0].replace(/[co]/,""))-1 : 0;
+            let target = cardAt(ctx.strmain,at);
+            if (!target || target == card) return false;
+            evacuate(ctx.strmain,target);
+            spendAmmo(card);
+        },
+    },
+    factory: { // summons a Robot (3.5b: max 3); Hammer Hammer summons a second one
+        tipText(card) { let every = balanceRules.upgradeRules.megaRobotEvery; return card.level >= 1 ? `<b>MEGA ROBOT</b>: every ${every}rd robot (${(card.robotsMade ?? 0) % every}/${every})` : null; },
+        use(card,ctx) {
+            CARD_ABILITIES.factory.build(card,ctx.strmain);
+            spendAmmo(card);
+            if (ctx.user == p1 && p1.relics.hammerhammer) CARD_ABILITIES.factory.build(card,ctx.strmain);
+        },
+        build(card,side) { // stat: +% robot atk (L1 Assembly Line +25%); L1: every 3rd robot is a Mega Robot (double atk and hp)
+            if (!summonCapped(side,"robot")) return;
+            let robot = grid(side).filter((c) => c.name == "robot").pop();
+            card.robotsMade = (card.robotsMade ?? 0) + 1;
+            if (card.stat) addStatMod(robot,"atk",{mult: 1 + card.stat/100, source: "factory"});
+            if (card.level >= 1 && card.robotsMade % balanceRules.upgradeRules.megaRobotEvery == 0) {
+                addStatMod(robot,"atk",{mult: 2, source: "megarobot"});
+                growHp(robot,robot.hp);
+                robot.formal = "Mega Robot";
+                showEventText("Mega Robot!","critical");
+            }
+        },
+    },
+    supplycrate: {
+        use(card,ctx) {
+            let chosen = pickOwnAttack(ctx);
+            if (chosen == null) return false;
+            let gain = Math.round((100-chosen.atk)/150*card.stat); // get 100-atk, so if atk is 80 it would be 20/150*card.stat (default 10), so 20/150*10 = 1.3 ammo. with upgrade would be 2
+            // minimum 3 ammo gained
+            if (gain < 3) {
+                gain = 3;
+            }
+            let second = card.level >= 1 ? grid(ctx.strmain).find((c) => c.type == "Attack" && c != chosen) : null; // L1: split with the next Attack card
+            if (second) {
+                second.ammo += Math.floor(gain/2);
+                gain = Math.ceil(gain/2);
+            }
+            chosen.ammo += gain;
+            if (ctx.user == p1 && Object.hasOwn(p1.relics,"thundercrate")) energize(chosen); // Thunder Crate: also works as an Energy Capsule
+        },
+    },
+    energycapsule: {
+        use(card,ctx) {
+            let chosen = pickOwnAttack(ctx);
+            if (chosen == null) return false;
+            energize(chosen,card.level >= 1 ? 2 : 1); // L1 Supercell: its -1 cooldown can land on the same card twice
+            spendAmmo(card);
+        },
+    },
+    wardrum: {
+        passive: true,
+        use(card) { // nothing to use: it works when it's hit
+            showEventText(`${card.formal} can't be used: when it takes damage, you draw ${card.draws} cards.`,"danger");
+            return false;
+        },
+        onDamaged(card,attacker,damage,hitCtx) { // every hit that takes hp (the one that destroys it too): its owner draws the next cards, free
+            let owner = hitCtx.stropp;
+            let drawn = 0;
+            for (let i = 0; i < card.draws; i++) if (drawNextCard(owner)) drawn++;
+            if (drawn > 0 && owner == "p1") showEventText(`War Drum: drew ${drawn} card${drawn == 1 ? "" : "s"}!`,"critical");
+        },
+    },
+    zealot: {
+        use(card,ctx) {
+            let {strmain} = ctx;
+            // sacrifice: it leaves the board (the cards behind step forward, so Advance triggers), the rest heal and hit harder this turn
+            removeFromGrid(strmain,card);
+            grid(strmain).forEach((c) => {
+                heal(c,card.stat,strmain);
+                if (Object.hasOwn(c,"atk")) addStatMod(c,"atk",{mult: 1 + card.atkboost/100, until: "turn", source: "zealot"});
+            });
+            showEventText(`Zealot: +${card.stat} hp and +${card.atkboost}% atk this turn!`,"critical");
+        },
+    },
+    atkpotion: {
+        use(card,ctx) {
+            let chosen = pickOwnAttack(ctx);
+            if (chosen == null) return false;
+            let atkMult = 1+(card.stat/100);
+            if (card.level >= 1) {
+                let wrathCount = countCards(ctx.user.inventory,"wrath");
+                atkMult += wrathCount*0.1;
+            }
+            addStatMod(chosen,"atk",{mult:atkMult,source:card.name});
+            if (card.level >= 1 && chosen.name == "spearman") chosen.maxammo += 1; // L1 Rage Vial
+            if (tryAccess(chosen.effects,"guarded") == false) {
+                addEffect(chosen,"guarded",{s:1,t:3});
+            }
+            chosen.ammo += 1;
+        },
+    },
+    managenerator: {
+        use(card,ctx) {
+            let {user, strmain} = ctx;
+            let overclocked = card.level >= 1 && card.ammo < card.maxammo; // L1 Overclock: the second use each cycle wears it down
+            if (overclocked) card.hp -= balanceRules.upgradeRules.managenSecondUseHp; // direct hp (no block or armor)
+            user.mana += card.stat;
+            let starter = strmain == "p1" ? "c" : "o";
+            let elem_id = starter+(grid(strmain).indexOf(card)+1);
+            indicators(getPosition(byId(elem_id)),`+${Math.round(card.stat)}`,"mana");
+            spendAmmo(card);
+            if (overclocked && card.hp <= 0) reapDeadCards(); // it can burn itself out
+        },
+    },
+    dysonsphere: {
+        use(card,ctx) {
+            let {user, opponent, strmain, stropp} = ctx;
+            let summon = () => {
+                if (summonCapped(strmain,"solarprism",card.level >= 1 ? {query: "?level=1"} : {})) { // 3.5b: max 3 Prisms; L1 prisms have Sunlight
+                    let prism = grid(strmain).filter((c) => c.name == "solarprism").pop();
+                    if (card.stat) addStatMod(prism,"atk",{mult: 1 + card.stat/100, source: "dysonsphere"}); // L1 Stellar Array: +25% damage
+                }
+                let chosen = firstOpp(stropp);
+                if (chosen != "Opp") {
+                    chosen = opponent.inventory[chosen];
+                    if (tryAccess(chosen.effects,"fear") == false) {
+                        addEffect(chosen,"fear",{s:1,t:1});
+                        changeAttribute(chosen,"coolleft",(x) => x + 1);
+                    }
+                }
+            };
+            summon();
+            spendAmmo(card);
+            if (user == p1 && Object.hasOwn(p1.relics,"hammerhammer")) { // Hammer Hammer: a second Prism (and a second ammo, with no reload check, as before)
+                summon();
+                card.ammo -= 1;
+            }
+        },
+    },
+    clonebox: {
+        use(card,ctx) {
+            let {strmain, selectMain} = ctx;
+            // clones the selected card (slot ids are 1-based; it used to clone the card after it), or the first other card.
+            // With no selection there's a 10% chance of an Oblivion instead.
+            let toClone = null;
+            if (selectMain.length > 0) {
+                toClone = cardAt(strmain,Number(selectMain[0].replace(/[co]/,""))-1);
+            } else if (randNum(1,10) != 1) {
+                toClone = grid(strmain).find((c) => c != card && c.type != "Sentinel");
+            }
+            if (toClone && toClone.type != "Sentinel") {
+                placeCard(strmain,toClone,{freshMods:true});
+            } else {
+                placeCard(strmain,"oblivion",{freshMods:true});
+            }
+            spendAmmo(card);
+        },
+    },
+    bank: {
+        use(card,ctx) {
+            let {user, strmain} = ctx;
+            if (card.storedmana > 0) {
+                user.mana += card.storedmana;
+                let starter = strmain == "p1" ? "c" : "o";
+                let elem_id = starter+(grid(strmain).indexOf(card)+1);
+                indicators(getPosition(byId(elem_id)),`+${Math.round(card.storedmana)}`,"mana");
+                removeFromGrid(strmain,card);
+            }
+        },
+    },
+
+    // ---- Action cards ----
+    praise: { // single use (uses: 1): heals every other cultist on your board by all the health you've cost yourself this battle
+        use(card,ctx) {
+            let amount = ctx.user.selfDamageTaken ?? 0;
+            let cultists = grid(ctx.strmain).filter((c) => c != card && c.subtypes?.includes("cultist"));
+            if (amount <= 0 || cultists.length == 0) {
+                showEventText(amount <= 0 ? "No sacrifice has been made yet.." : "No cultists to hear the praise..","danger");
+                return false;
+            }
+            let starter = ctx.strmain == "p1" ? "c" : "o";
+            cultists.forEach((c) => {
+                let healed = heal(c,amount);
+                let el = byId(starter+(grid(ctx.strmain).indexOf(c)+1));
+                if (healed > 0 && el) indicators(getPosition(el),`+${healed}`,"heal");
+            });
+            showEventText(`Praise the red star! Cultists healed by ${amount}.`,"critical");
+        },
+    },
+    deathtocoda: { // single use: cultists' cooldowns to 0, then per cultist on your board: Burning +1 and 5 damage to every opponent card
+        manaCost(card) { // 1 mana off per other cultist on its owner's board (never below 0)
+            let side = ["p1","p2"].find((p) => Game[p].inventory?.[card.uid] == card);
+            let n = side ? grid(side).filter((c) => c != card && c.subtypes?.includes("cultist")).length : 0;
+            return Math.max(0, card.manause - n*(card.discount_per_cultist ?? 1));
+        },
+        use(card,ctx) {
+            let cultists = grid(ctx.strmain).filter((c) => c != card && c.subtypes?.includes("cultist"));
+            if (cultists.length == 0) {
+                showEventText("No cultists to answer the call..","danger");
+                return false;
+            }
+            let n = cultists.length;
+            cultists.forEach((c) => { c.coolleft = 0; });
+            let burn = n*(card.burn_per_cultist ?? 1);
+            let damage = n*(card.damage_per_cultist ?? 5);
+            [...grid(ctx.stropp)].forEach((c) => {
+                let burning = c.effects?.burning;
+                if (burning) { // stacks onto a fire that's already there
+                    burning.attr.s = Number(burning.attr.s) + burn;
+                    burning.attr.t = Math.max(Number(burning.attr.t), card.burn_turns ?? 2);
+                } else {
+                    addEffect(c,"burning",{s:burn,t:card.burn_turns ?? 2});
+                }
+                damageCard(card,c,damage,ctx.stropp,ctx.strmain);
+            });
+            reapDeadCards();
+            showEventText(`DEATH TO CODA! ${n} cultist${n == 1 ? "" : "s"}: Burning ${burn} and ${damage} damage to every enemy card.`,"critical");
+        },
+    },
+    // ---- Bean Factory archetype (step 1: Bean Can, Bean Materializer; scrap is Game[player].scrap) ----
+    beancan: {
+        onEnter(card,side) {
+            let size = balanceRules.beanFactory.l1Size;
+            if (factoryLevel(side) >= 1 && (card.size ?? 0) < size) { // a level 1 Factory: cans start bigger
+                card.size = size;
+                card.hp = size*balanceRules.beans.hpPerSize;
+                card.maxhp = card.hp;
+            }
+        },
+        targeted: true,
+        targetsEnemies: true,
+        targetPrompt: "Bean Can: click one of your cards or yourself to eat it, or an enemy card to throw it (Esc cancels).",
+        use(card,ctx) {
+            let target = ctx.selected;
+            if (!target) {
+                if (ctx.strmain == "p1") showEventText("Click the Bean Can, then a target: your card or yourself to eat it, an enemy card to throw it.","danger");
+                return false;
+            }
+            let size = Math.round((card.size ?? 0)*beanUseMult(ctx.strmain)); // a level 3 Factory: +50%
+            let enchanted = !!card.effects?.enchanted;
+            if (ctx.selectedSide == ctx.stropp) { // throw
+                let damage = Math.round(size*balanceRules.beans.throwMult*(enchanted ? balanceRules.enchanted.throwMult : 1));
+                let splash = enchanted ? adjacentCards(ctx.stropp,target) : [];
+                let dealt = 0;
+                let hit = (c,amount) => { let before = Math.max(0,c.hp); damageCard(card,c,amount,ctx.stropp,ctx.strmain); dealt += before - Math.max(0,c.hp); };
+                hit(target,damage);
+                splash.forEach((c) => hit(c,size));
+                addFactoryXp(ctx.strmain,dealt*balanceRules.beanFactory.xpPerDamage);
+                showEventText(`Bean Can thrown for ${damage}${splash.length ? `, splashing ${size} onto ${splash.length} more` : ""}!`,"critical");
+                reapDeadCards();
+            } else if (target == "plr") { // eat it yourself
+                if (enchanted) size = Math.round(size*balanceRules.enchanted.eatMult);
+                ctx.user.health += size;
+                if (ctx.user == p1) capPlayerHealth();
+                showEventText(`Ate a Bean Can: +${size} health.`,"heal");
+            } else { // feed it to one of your cards (extra healing becomes block, like other heals)
+                if (target == card) return false;
+                if (enchanted) size = Math.round(size*balanceRules.enchanted.eatMult);
+                let healed = heal(target,size,ctx.strmain);
+                let el = byId((ctx.strmain == "p1" ? "c" : "o")+(indexOfCard(ctx.strmain,target)+1));
+                if (el) indicators(getPosition(el),`+${healed}`,"heal");
+            }
+            if (!card.dying) gainScrap(ctx.strmain,balanceRules.beans.scrapReturned); // (a can killed by thorns mid-throw already gave it back in onKilled)
+        },
+        onKilled(card,killer,ctx) {
+            gainScrap(ctx.stropp,balanceRules.beans.scrapReturned); // ctx.stropp is the can's owner
+        },
+    },
+    beanfactory: {
+        onEnter(card,side) {
+            gainScrap(side,balanceRules.beanFactory.startScrap); // level 0: brings scrap
+        },
+        use(card,ctx) { // nothing to use: clicking it shows its progress (and spends nothing)
+            if (ctx.strmain == "p1") showEventText(factoryProgressText(card),"block");
+            return false;
+        },
+    },
+    beanenchanter: {
+        use(card,ctx) {
+            let cans = grid(ctx.strmain).filter((c) => c.name == "beancan" && !c.dying && !c.effects?.enchanted)
+                .sort((a,b) => (b.size ?? 0) - (a.size ?? 0)).slice(0,card.cans ?? 2);
+            if (cans.length == 0) {
+                if (ctx.strmain == "p1") showEventText("No Bean Cans to enchant.","danger");
+                return false;
+            }
+            if (!spendScrap(ctx.strmain,1)) {
+                if (ctx.strmain == "p1") showEventText("Bean Enchanter needs 1 scrap.","danger");
+                return false;
+            }
+            cans.forEach((c) => addEffect(c,"enchanted",{s:1,t:999})); // until the can is used
+            card.coolleft = card.cool;
+            showEventText(`${cans.length} Bean Can${cans.length == 1 ? "" : "s"} enchanted!`,"block");
+        },
+    },
+    beantruck: {
+        takesCans: true, // a Bean Can clicked first, then this card, comes here instead of being eaten
+        targeted: true, // click it, then one of your Bean Cans
+        targetPrompt: "Bean Truck: click one of your Bean Cans to sell it (Esc cancels).",
+        use(card,ctx) {
+            let can = ctx.selected;
+            if (!can || can == "plr" || can.name != "beancan") {
+                if (ctx.strmain == "p1") showEventText("The Bean Truck only takes Bean Cans.","danger");
+                return false;
+            }
+            let rules = balanceRules.beanTruck;
+            if (deathModeLevel > 0) { // the cap is time, not coins: once Death Mode starts, nobody's buying
+                if (ctx.strmain == "p1") showEventText("Death Mode: the Bean Truck won't sell anymore.","danger");
+                return false;
+            }
+            let coins = Math.round((can.size ?? 0)*beanUseMult(ctx.strmain)*(can.effects?.enchanted ? rules.enchantedMult : 1));
+            ctx.user.truckCoins = (ctx.user.truckCoins ?? 0) + coins;
+            (ctx.user.beanDeliveries ??= []).push({coins, turns: rules.turns});
+            removeFromGrid(ctx.strmain,can);
+            gainScrap(ctx.strmain,balanceRules.beans.scrapReturned); // a used can gives its scrap back
+            addFactoryXp(ctx.strmain,coins); // coins from selling count as Factory XP
+            card.coolleft = card.cool;
+            showEventText(`Sold a Bean Can for ${coins} coins: they arrive in ${rules.turns} turns.`,"block");
+        },
+    },
+    beanpackager: {
+        takesCans: true, // a Bean Can clicked first, then this card, comes here instead of being eaten
+        targeted: true, // click it, then one of your Bean Cans
+        targetPrompt: "Bean Packager: click one of your Bean Cans to package it (Esc cancels).",
+        use(card,ctx) {
+            let can = ctx.selected;
+            if (!can || can == "plr" || can.name != "beancan") {
+                if (ctx.strmain == "p1") showEventText("The Bean Packager only takes Bean Cans.","danger");
+                return false;
+            }
+            if (can.packaged) {
+                if (ctx.strmain == "p1") showEventText("That Bean Can is already packaged.","danger");
+                return false;
+            }
+            let gain = Math.max(1, Math.round((can.size ?? 0)*(card.sizeboost ?? 25)/100));
+            can.size += gain; // may pass balanceRules.beans.maxSize: that's the Packager's job
+            growHp(can,gain*balanceRules.beans.hpPerSize);
+            can.packaged = true;
+            card.coolleft = card.cool;
+            showEventText(`Packaged: the Bean Can is now Size ${can.size}.`,"block");
+        },
+    },
+    cannedgoods: {
+        onEnter(card,side) { // opens straight into its can, then leaves the deck for good
+            if (!summonCapped(side,"beancan")) return; // 5 cans already: it stays a card for now
+            let can = grid(side).filter((c) => c.name == "beancan").pop();
+            can.size = card.cansize ?? can.size;
+            can.hp = can.size*balanceRules.beans.hpPerSize;
+            can.maxhp = can.hp;
+            can.packaged = !!card.canpackaged;
+            if (card.canenchanted) addEffect(can,"enchanted",{s:1,t:999});
+            removeFromGrid(side,card);
+            if (side == "p1" && card.source && p1.deck[card.source]?.name == "cannedgoods") delete p1.deck[card.source];
+            if (side == "p1") showEventText(`Canned Goods opened: a Size ${can.size} Bean Can!`,"block");
+        },
+    },
+    conveyorbelt: {
+        use(card,ctx) { // nothing to use: it works while it's on the board
+            if (ctx.strmain == "p1") showEventText("Conveyor Belt: +1 scrap every time you gain scrap.","block");
+            return false;
+        },
+    },
+    beanenhancer: {
+        use(card,ctx) {
+            let rules = balanceRules.beans;
+            let cans = grid(ctx.strmain).filter((c) => c.name == "beancan" && !c.dying && (c.size ?? 0) < rules.maxSize);
+            if (cans.length == 0) {
+                if (ctx.strmain == "p1") showEventText(grid(ctx.strmain).some((c) => c.name == "beancan") ? `Your Bean Cans are already at Size ${rules.maxSize}.` : "No Bean Cans to enhance.","danger");
+                return false;
+            }
+            if (!spendScrap(ctx.strmain,1)) {
+                if (ctx.strmain == "p1") showEventText("Bean Enhancer needs 1 scrap.","danger");
+                return false;
+            }
+            cans.forEach((c) => {
+                let gain = Math.min(card.sizegain ?? 5, rules.maxSize - c.size);
+                c.size += gain;
+                growHp(c,gain*rules.hpPerSize);
+            });
+            card.coolleft = card.cool;
+            showEventText(`${cans.length} Bean Can${cans.length == 1 ? "" : "s"} enhanced!`,"block");
+        },
+    },
+    consume: {
+        targeted: true, // click it, then a card (yours or the enemy's)
+        targetsEnemies: true,
+        targetPrompt: "Consume: click a card below half its max health to eat it (Esc cancels).",
+        canEat(card,target) {
+            return !!target && target != "plr" && target != card && target.type != "Sentinel" && target.hp > 0
+                && target.hp < maxHp(target)*card.threshold/100;
+        },
+        use(card,ctx) {
+            let ability = CARD_ABILITIES.consume;
+            let target = ctx.selected;
+            let side = ctx.selectedSide ?? ctx.stropp;
+            if (target == null) { // the enemy AI (no click): the weakest of your cards it can eat
+                target = grid(ctx.stropp).filter((c) => ability.canEat(card,c)).sort((a,b) => a.hp/maxHp(a) - b.hp/maxHp(b))[0];
+                side = ctx.stropp;
+            }
+            if (!ability.canEat(card,target)) {
+                if (ctx.strmain == "p1") showEventText(`Consume only eats a card below ${card.threshold}% of its max health.`,"danger");
+                return false;
+            }
+            let gain = Math.max(1, Math.round(maxHp(target)*card.gain/100)); // % of its MAX hp: it's always eaten below half, so current hp gave almost nothing
+            killCard(target,side,card);
+            reapDeadCards();
+            growHp(card,gain);
+            spendAmmo(card);
+            showEventText(`${card.formal} ate ${target.formal}: +${gain} max health.`,ctx.strmain == "p1" ? "healing" : "danger");
+        },
+    },
+    beanrecycler: {
+        takesCans: true, // a Bean Can clicked first, then this card, comes here instead of being eaten
+        targeted: true, // click it, then one of your Bean Cans
+        targetPrompt: "Bean Recycler: click one of your Bean Cans to crush it (Esc cancels).",
+        use(card,ctx) {
+            let can = ctx.selected;
+            if (!can || can == "plr" || can.name != "beancan") {
+                if (ctx.strmain == "p1") showEventText("Bean Recycler only takes Bean Cans.","danger");
+                return false;
+            }
+            let rules = balanceRules.beans;
+            let scrap = rules.recycleBase + Math.floor((can.size ?? 0)/rules.recycleSizePerScrap)
+                + (factoryLevel(ctx.strmain) >= 3 ? balanceRules.beanFactory.l3RecycleBonus : 0);
+            gainScrap(ctx.strmain,scrap);
+            killCard(can,ctx.strmain,card); // a destroyed can: its own onKilled gives the usual scrap back too
+            reapDeadCards();
+            card.coolleft = card.cool;
+            showEventText(`Recycled a Size ${can.size} can for ${scrap + rules.scrapReturned} scrap.`,"block");
+        },
+    },
+    beanmaterializer: {
+        onEnter(card,side) {
+            gainScrap(side,balanceRules.beans.materializerScrap); // stand-in starting scrap until the Factory exists
+        },
+        use(card,ctx) {
+            let cap = balanceRules.summonCaps.beancan;
+            if (grid(ctx.strmain).filter((c) => c.name == "beancan").length >= cap) {
+                if (ctx.strmain == "p1") showEventText(`You already have ${cap} Bean Cans.`,"danger");
+                return false;
+            }
+            if (!spendScrap(ctx.strmain,balanceRules.beans.scrapPerCan)) {
+                if (ctx.strmain == "p1") showEventText(`Bean Materializer needs ${balanceRules.beans.scrapPerCan} scrap.`,"danger");
+                return false;
+            }
+            summonCapped(ctx.strmain,"beancan");
+            let can = grid(ctx.strmain).filter((c) => c.name == "beancan").pop();
+            addFactoryXp(ctx.strmain,(can?.size ?? 0)*balanceRules.beanFactory.xpPerSize);
+            card.coolleft = card.cool;
+            showEventText("A Bean Can rolls out!","block");
+        },
+    },
+    ritual: {
+        use(card,ctx) {
+            showEventText("Cultists Summoned...","danger");
+            for (let i =0; i<card.cultist_spawns;i++) {
+                placeCard(ctx.strmain,"cultist",{freshMods:true});
+            }
+            let loss = card.health_sacrifice; // was card.sacrifice (undefined), which made health NaN
+            // (no safety net here: Ritual can kill you, on purpose) // ! safety removed to punish non-careful players
+            selfDamage(ctx.user,loss);
+        },
+    },
+    ashcore: {
+        use(card,ctx) {
+            showEventText("It's quite smoky in here..","danger");
+            let ash = card.level >= 1 ? {...structuredClone(cards.ash), level: 1} : "ash"; // L1 Burnt to a Crisp: Smoked Lungs Ash
+            addToBattleDeck(ctx.stropp,ash);
+            addToBattleDeck(ctx.stropp,ash);
+        },
+    },
+    drawback: {
+        use(card,ctx) { // planning card: your next draw goes to the bottom, and your draw pile is shown until it reshuffles
+            if (ctx.user != p1 || !p1.drawarr) return false; // the enemy draws at random: nothing to plan
+            let rest = p1.drawarr.length - p1.drawarrindex;
+            if (rest > 1) {
+                let [top] = p1.drawarr.splice(p1.drawarrindex,1);
+                p1.drawarr.push(top);
+                showEventText(`${p1.battledeck[top]?.formal ?? top} sent to the bottom of your draw pile.`,"block");
+            }
+            p1.drawRevealed = true; // cleared by reload()
+            showNextCard();
+        },
+    },
+    armageddon: {
+        use(card,ctx) { // a countdown on its user (a player effect both bars show); PLAYER_EFFECT_EXPIRES.armageddon is the blast
+            let {turns, damage} = balanceRules.armageddon;
+            addPlayerEffect(ctx.strmain,"armageddon",{time: turns, judgement: card.level >= 1}); // L1 Judgement: the blast skips the enemy's turn
+            showEventText(`ARMAGEDDON in ${turns} turns: ${damage} damage to every card!`,"critical");
+        },
+        intent() { return `ARMAGEDDON (${balanceRules.armageddon.turns} turns)`; },
+    },
+    hotpotato: {
+        use(card,ctx) {
+            let newcard = structuredClone(card);
+            if (Object.keys(ctx.opponent.inventory).length >= 10) {
+                showEventText("Their grid is full!","danger");
+                return false; // used to delete their first card to make room: a free kill
+            }
+            if (card.level >= 1) newcard.manause += balanceRules.upgradeRules.hotPotatoManaStep; // L1 Up the Ante: each pass costs more
+            placeCard(ctx.stropp,newcard);
+            removeFromGrid(ctx.strmain,card);
+        },
+    },
+    fishingrod: {
+        use(card,ctx) {
+            let {opponent, strmain, stropp, selectOpp} = ctx;
+            let chosenCard = selectOpp.length > 0
+                ? cardAt(stropp,Number(selectOpp[0].replace(/[co]/,""))-1)
+                : opponent.inventory[firstOpp(stropp)];
+            if (!chosenCard || chosenCard.type == "Sentinel" || chosenCard.unstealable) {
+                return false; // nothing to catch, and sentinels can't be stolen
+            }
+            placeCard(strmain,chosenCard,{freshMods:true});
+            removeFromGrid(stropp,chosenCard);
+            card.coolleft = card.cool;
+        },
+    },
+    deafeningscream: {
+        use(card,ctx) {
+            let {user, opponent, strmain, stropp, selectOpp} = ctx;
+            let chosens = getFirstCards(opponent.inventory,selectOpp.length > 0 ? selectOpp : [1,2,3,4,5,6],2,true);
+            chosens.forEach((chosen) => {
+                let positions = [-1,1,-4,4]; // behind, front, up, down
+                let pos = grid(stropp).indexOf(chosen);
+                positions.forEach((p) => {
+                    if (grid(stropp)[pos+p] != undefined) {
+                        let chosen = grid(stropp)[pos+p];
+                        addEffect(chosen,"fear",{s:card.stat[0],t:1},true,{s:card.stat[0]});
+                    }
+                });
+                damageCard(card,chosen,card.atk,stropp,strmain);
+            });
+            // 3.5b: repeatable. 1st Scream ×2 atk for your cheesedino cards on the grid, each later one +25% more
+            // (×2.25, ×2.5…); the self-bleed on Cheese Dino grows 20 → 30 → 40. Grid cards only.
+            user.screams = (user.screams ?? 0) + 1;
+            if (grid(strmain).some((c) => c.name == "sentinel_cheesedino")) {
+                let chosen = grid(strmain).find((c) => c.name == "sentinel_cheesedino");
+                let bleed = card.stat[1] + 10*(user.screams-1);
+                addEffect(chosen,"bleeding",{s:bleed,t:2},true,{s:bleed});
+            }
+            grid(strmain).forEach((chosen) => {
+                if (chosen.subtypes?.includes("cheesedino")) {
+                    let had = chosen.statMods?.some((m) => m.source == "deafeningscream");
+                    addStatMod(chosen,"atk",{mult: had ? 1.25 : 2, source:"deafeningscream"}); // same-source mults add
+                }
+                if (chosen.subtypes?.includes("cheesedino") && Object.hasOwn(chosen,"coolleft")) {
+                    chosen.coolleft = 0;
+                }
+            });
+        },
+    },
+    cleaverdash: {
+        use(card,ctx) {
+            let {user, opponent, strmain, stropp, selectOpp} = ctx;
+            let cleavers = grid(strmain).filter((c) => c.name == "cleaver").slice(0,2);
+            if (cleavers.length == 0) {
+                if (user == p1) showEventText("Cleaver Dash needs a Cleaver on your board.","danger");
+                return false; // nothing spent
+            }
+            let dino = grid(strmain).find((c) => c.name == DINO);
+            if (dino) {
+                let from = indexOfCard(strmain,dino);
+                moveCard(strmain,dino,from-card.stat[0]); // forward = toward the front (index 0); fewer if he reaches it
+                showEventText(`Cheese Dino lunged ${from-indexOfCard(strmain,dino)} space(s) forward!`,"critical");
+            }
+            let damage = cleavers.reduce((sum,c) => sum + (c.atk ?? 0), 0);
+            let target = selectOpp.length > 0 ? idsToCard(opponent.inventory,[selectOpp[0]])[0] : opponent.inventory[firstOpp(stropp)];
+            if (target) {
+                let neighbours = adjacentCards(stropp,target); // before the hit: a kill shifts the grid
+                damageCard(card,target,damage,stropp,strmain);
+                neighbours.forEach((c) => damageCard(card,c,card.stat[1],stropp,strmain));
+            } else {
+                opponent.health -= applyMitigation(user,opponent,damage); // empty grid: the player takes it (as Deadstep)
+            }
+            if (card.level >= 1) { // L1 Baited Path: 2 armed Bear Traps at random spots on your board
+                for (let i = 0; i < 2 && grid(strmain).length < 10; i++) {
+                    let trap = placeCard(strmain,"beartrap",{freshMods:true});
+                    if (!trap) break;
+                    trap.activated = true;
+                    trap.activating = false;
+                    moveCard(strmain,trap,randNum(0,grid(strmain).length-1));
+                }
+            }
+            card.coolleft = card.cool;
+        },
+    },
+    reflectionofradiance: {
+        use(card,ctx) {
+            let {user, strmain} = ctx;
+            if (!Object.hasOwn(user.relics ?? {},"redstarmedallion")) {
+                if (user == p1) showEventText("Reflection of Radiance needs the Red Star Medallion.","danger");
+                return false; // nothing spent
+            }
+            let [healAmount, maxHpGain, strength] = card.stat;
+            let dino = grid(strmain).find((c) => c.name == DINO);
+            if (dino) {
+                heal(dino,healAmount,strmain);
+                growHp(dino,maxHpGain);
+            }
+            // only the first Strength effect counts in applyMitigation, so add to that one
+            let key = arrFirst(Object.keys(user.effects),"strength");
+            if (key) user.effects[key].attr.multiplier += strength;
+            else addPlayerEffect(strmain,"strength",{multiplier:strength,time:1});
+            showEventText(`Radiance reflected! +${strength} Strength`,"critical");
+        },
+    },
+    dinosaurtooth: {
+        use(card,ctx) {
+            let {user, opponent, strmain, stropp, selectOpp} = ctx;
+            let dino = grid(strmain).find((c) => c.name == DINO);
+            if (!dino) {
+                if (user == p1) showEventText("Dinosaur Tooth needs Cheese Dino on your board.","danger");
+                return false; // nothing spent
+            }
+            let target = selectOpp.length > 0 ? idsToCard(opponent.inventory,[selectOpp[0]])[0] : opponent.inventory[firstOpp(stropp)];
+            if (!target) {
+                if (user == p1) showEventText("No enemy card to bite.","danger");
+                return false; // checked before Dino bleeds, so a refused use costs nothing
+            }
+            if (!(dino.effects.bleeding?.attr?.s > 0)) addEffect(dino,"bleeding",{s:5,t:1}); // not bleeding: he bleeds 5 first
+            let bleed = dino.effects.bleeding?.attr?.s ?? 0; // read after, so that new bleed is what gets shared
+            let [mainShare, sideShare] = card.stat;
+            let bite = (c,share) => {
+                let s = Math.round(bleed*share);
+                if (s > 0) addEffect(c,"bleeding",{s:s,t:2},true,{s:s});
+            };
+            bite(target,mainShare);
+            adjacentCards(stropp,target).forEach((c) => bite(c,sideShare));
+            card.coolleft = card.cool;
+        },
+    },
+    hollowcore: {
+        use(card,ctx) {
+            showEventText("Memory materialized.","void");
+            placeCard(ctx.strmain,"memory",{freshMods:true}); // single use (uses: 1; it used to make a Memory every turn)
+        },
+    },
+    memory: {
+        onAllyEnter(card,newcomer) {
+            if (newcomer.name != "memory") card.storage = structuredClone(newcomer); // stores the last card drawn
+        },
+        use(card,ctx) {
+            if (Object.keys(card.storage).length == 0) {
+                showEventText("No memories found.","void");
+                return false;
+            }
+            placeCard(ctx.strmain,card.storage,{freshMods:true});
+            showEventText(`Memory of ${card.storage.formal} restored.`,"void");
+        },
+    },
+    // player_effect cards: uses: 1, so useCardNow takes them off the grid after use
+    enrage: {
+        use(card,ctx) { addPlayerEffect(ctx.strmain,"strength",{multiplier:card.stat,time:1}); },
+    },
+    defensivestance: {
+        use(card,ctx) { addPlayerEffect(ctx.strmain,"defense",{multiplier:card.stat,time:2,defended:false,}); },
+    },
+    shield: {
+        use(card,ctx) { addPlayerEffect(ctx.strmain,"block",{block:card.stat[0],decay:card.stat[1],time:3,bash:card.level >= 1}); }, // 3.5b: block = stat[0] (60), −stat[1] per turn; L1 Shield Bash (PLAYER_EFFECT_EXPIRES.block)
+    },
+
+    // ---- Object cards ----
+    prismbeacon: {
+        preventDeath(card,owner) {
+            if (card.deactivated) { card.hp = 0; return true; }
+            card.deactivated = true;
+            card.hp = 0;
+            card.effects = {};
+            card.restoreIn = balanceRules.prismBeacon.restoreTurns;
+            let beacons = grid(owner).filter((c) => c.name == "prismbeacon");
+            if (beacons.every((c) => c.deactivated)) {
+                beacons.forEach((c) => removeFromGrid(owner,c));
+                showEventText(`Every Prism Beacon is down: ${Game[owner].formal ?? "they"} can be hurt!`,"critical");
+            } else {
+                showEventText(`Prism Beacon deactivated! Restored in ${card.restoreIn} turns`,"danger");
+            }
+            return true;
+        },
+    },
+    prismaticstar: {
+        use(card,ctx) { // moves to the other side, armed to shatter at that side's turnover
+            if (grid(ctx.stropp).length >= 10) {
+                if (ctx.user == p1) showEventText("Their grid is full!","danger");
+                return false;
+            }
+            let thrown = structuredClone(card);
+            thrown.armed = true;
+            placeCard(ctx.stropp,thrown);
+            removeFromGrid(ctx.strmain,card);
+        },
+        enemyCanUse(card) { return !card.armed; }, // the enemy throws it once; it doesn't throw back a star you returned
+        intent() { return "throw → your board"; },
+    },
+    beartrap: {
+        use(card) { card.activating = true; }, // armed at its side's turnover (the end of the turn it was used)
+        enemyCanUse(card) { return !card.activated && !card.activating; }, // the enemy arms its traps too (objects only act when allowed)
+        intent() { return "arm trap"; },
+        neighbourHit(trap,hitCard,attacker,damage,hitCtx) { // a card next to it is hit: halves that hit, counters for full atk
+            if (trap.activated != true) return damage;
+            snapTrap(trap,attacker,trap.atk,hitCtx);
+            return Math.round(damage/2);
+        },
+        beforeDamaged(trap,attacker,damage,hitCtx) { // the trap itself is hit: counters for half atk (the hit isn't reduced)
+            if (trap.activated != true || !attacker || attacker == trap) return;
+            snapTrap(trap,attacker,Math.round(trap.atk/2),hitCtx);
+        },
+    },
+
+    // ---- Sentinel cards (useCardNow spends the charge first) ----
+    sentinel_cheesedino: {
+        use(card,ctx) {
+            showEventText("CARD MARKED!","critical");
+            // marks the selected enemy card, or the first one (used to always look at p2 and index by the slot id string)
+            let chosen = ctx.selectOpp.length > 0 ? idsToCard(ctx.opponent.inventory,[ctx.selectOpp[0]])[0] : grid(ctx.stropp)[0];
+            if (chosen) addEffect(chosen,"marked",{s:1,t:1});
+        },
+    },
 };
-/** One use of ammo; at 0 the card goes on cooldown and reloads. */
+/** Bear Trap snaps the attacker: hits it for `damage`, bleeds (stat, 2 turns) and stuns it (1 turn), then disarms and cools down. */
+function snapTrap(trap,attacker,damage,hitCtx) {
+    showEventText("Bear Trap snapped!","critical");
+    trap.coolleft = trap.cool;
+    trap.activated = false; // disarmed first, so the counter-hit can't set it off again
+    trap.activating = false;
+    damageCard(trap,attacker,damage,hitCtx.strmain,hitCtx.stropp);
+    addEffect(attacker,"bleeding",{s:trap.stat,t:2},true,{s:trap.stat});
+    addEffect(attacker,"stunned",{s:1,t:1},true,{t:1});
+}
+/** The Attack card of yours a buff goes to: the first selected one, else your first Attack card. null if you have none. */
+function pickOwnAttack(ctx) {
+    let chosen = grid(ctx.strmain).find((c) => c.type == "Attack");
+    if (chosen == null) return null;
+    let picked = ctx.selectMain.length > 0 && getFirstWithValue(idsToCard(ctx.user.inventory,ctx.selectMain),"type","Attack",true);
+    return picked || chosen;
+}
+/** Energy Capsule: the card is ready now, +1 ammo, and its cooldown drops by 1 for good (once per card). */
+function energize(chosen,maxCuts = 1) {
+    chosen.coolleft = 0;
+    chosen.ammo += 1;
+    if (chosen.cool > 1 && (chosen.capsuleCooled ?? 0) < maxCuts) { // 3.5b: the permanent -1 cooldown once per card (twice from an upgraded capsule), never below 1
+        chosen.cool -= 1;
+        chosen.capsuleCooled = (chosen.capsuleCooled ?? 0) + 1;
+    }
+}
+/** Shield Destruction & Restoration */
+function resetShield(card) {
+    card.shieldLeft = 0;
+    card.shieldcoolleft = card.shieldcool;
+}
+/** One use of ammo; at 0 the card goes on cooldown and reloads. Returns true when it reloaded. */
 function spendAmmo(card) {
     card.ammo -= 1;
     if (card.ammo <= 0) {
         card.coolleft = card.cool;
         card.ammo = card.maxammo;
+        return true;
     }
+    return false;
 }
 /** Uses a card. One board redraw at the end, however many hits the card causes. */
 function useCard(...args) {
     return batchRender(() => {
         let result = useCardNow(...args);
-        ["p1","p2"].forEach((side) => grid(side).forEach((c) => clearStatMods(c,(m) => m.source == "shift" || m.source == "wardrum")));
+        ["p1","p2"].forEach((side) => grid(side).forEach((c) => clearStatMods(c,(m) => m.source == "shift")));
         return result;
     });
 }
@@ -4266,7 +7125,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
         stropp = "p2";
         strmain = "p1";
         selectMain = selectedCards.filter(x => x.includes("c"));
-        selectOpp = selectedCards.filter(x => x.includes("o"));
+        selectOpp = p1.blinded && user == p1 ? [] : selectedCards.filter(x => x.includes("o")); // Crimson Telescope: no enemy picks
         if (selectMain.length > 0) {
             // your own selected card (used as the heal target). It used to read the enemy grid, off by one.
             selected = cardAt("p1",Number(selectMain[0].replace("c",""))-1);
@@ -4274,7 +7133,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
         if (select == "plr") {
             selected = "plr"; // targeted heal on yourself (Phase 4.8)
         } else if (select != null) {
-            selected = Game.p1.inventory[select] ?? selected; // targeted heal: uid of your card
+            selected = Game[selectp ?? "p1"].inventory[select] ?? selected; // targeted use: uid of a card (an enemy one for a thrown Bean Can)
         }
         
         if (selectedCards.length > 0) {
@@ -4288,7 +7147,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
     } else {
         let card = cardAt(strmain,index);
         let ability = CARD_ABILITIES[card.name] ?? {};
-        let ctx = {user, opponent, strmain, stropp, selectMain, selectOpp, selected, index, extraatk: 0, differentAttack: false, firstTarget: null};
+        let ctx = {user, opponent, strmain, stropp, selectMain, selectOpp, selected, selectedSide: opp == true ? null : (select != null && select != "plr" ? (selectp ?? "p1") : null), index, extraatk: 0, differentAttack: false, firstTarget: null};
         if (tryAccess(card.effects,"stunned") != false || tryAccess(card.effects,"frozen") != false) {
             return false;
         }
@@ -4296,7 +7155,9 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
             if (user == p1) showEventText(`${card.formal} was moved this turn and can't act.`,"danger");
             return false;
         }
-        if (user.mana >= card.manause) {
+        let price = bloodPrice(user,manaCost(card));
+        if (!price.ok && price.reason && user == p1 && !(card.coolleft > 0)) showEventText(price.reason,"danger");
+        if (price.ok) {
             /// WHEN APPLYING EFFECTS: TO ALLY, DO TURN+1 | TO ENEMY, DO TURN
             if (Object.hasOwn(card,"coolleft") && card.coolleft > 0) {
                 if (Object.hasOwn(card,"evadecool")) {
@@ -4306,6 +7167,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                 }
             }
             if (tryAccess(card,"activated") || tryAccess(card,"activating")) {
+                if (user == p1) showEventText(`${card.formal} is already ${card.activated ? "armed" : "arming"}.`,"danger");
                 return false;
             }
             if (card.type == "Attack" && card.reach) {
@@ -4356,11 +7218,6 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
             if (card.type == "Attack") {
                 let shift = shiftBonusAtk(card,strmain); // Phase 4.13: Advance stacks + Rearguard, for every hit of this attack
                 if (shift > 0) addStatMod(card,"atk",{add: shift, until: "turn", source: "shift"});
-                if (user.warDrum) { // Phase 4.14b: War Drum doubles this whole attack
-                    addStatMod(card,"atk",{mult: 2, until: "turn", source: "wardrum"});
-                    user.warDrum = false;
-                    if (user == p1) showEventText(`War Drum: ${card.formal} hits twice as hard!`,"critical");
-                }
                 card.advanceStacks = 0;
                 let targetUids = attackTargets(card,stropp,strmain);
                 let attacked = targetUids[0];
@@ -4403,49 +7260,10 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     ability.beforeAttack(card,ctx);
                     extraatk = ctx.extraatk;
                 }
-                if (card.name == "charger") {
-                    // +0.5× atk per Energy Capsule on the grid, additive, max +1.5× (it used to multiply per capsule: ×2, ×4, ×8...)
-                    let capsules = countCards(user.inventory,"energycapsule",false);
-                    extraatk = Math.round(card.atk*Math.min(0.5*capsules,1.5));
-                    if (extraatk > 0) {
-                        showEventText("Charger Energized!","mana");
-                    }
+                // Eclipsed Toxin: a poisoned enemy card hits for less (attr% of its whole attack)
+                if (user == p2 && p1.relics?.eclipsedtoxin && card.effects?.poison) {
+                    extraatk -= Math.round((card.atk+extraatk)*p1.relics.eclipsedtoxin.attr/100);
                 }
-                if (card.name == "turret") {
-                    addStatMod(card,"atk",{add:card.stat,source:"turret"});
-                }
-                if (card.name == "celestialstriker") {
-                    placeCard(stropp,"comet");
-                }
-                if (card.name == "rottenglob") {
-                    for (let i =0; i < randNum(2,4); i++) {
-                        let chosen = randItem(grid(stropp));
-                        addEffect(chosen,"poison",{s:card.poison,t:1});
-                    }
-                }
-                if (card.name == "spiritstaff") {
-                    for (let tempCard in user.inventory) {
-                        let cardInfo = user.inventory[tempCard];
-                        if (cardInfo.name == "soulkeeper" && cardInfo.level >= 2) {
-                            summonCapped(strmain,"soul");
-                        }
-                    }
-                }
-                if (card.name == "cultist") {
-                    let add = -card.stat; // balance out for own cultist
-                    let chosen;
-                    for (let i = 0; i < Object.keys(user.inventory).length; i++) { // add 8 extra damage per cultist, undodgeable
-                        let tempchosen = cardAt(strmain,i);
-                                if (tempchosen.name == "cultist") {
-                                    add += card.stat;
-                                }
-                            }
-                            extraatk += add;
-                        }
-                        if (card.name == "corruptedclaw" && randNum(1,100) <= card.stat) {
-                            extraatk += card.atk; // stat% chance to crit for 2x
-                            showEventText("Critical!","critical");
-                        }
                 // HANDLE OPP/CARD DAMAGE
                 if (attacked == "Opp") {
                     if (card.sound != undefined) {
@@ -4453,9 +7271,9 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     } else {
                         playAudio("sounds/sword.mp3");
                     }
-                    let damage = applyMitigation(user,opponent,card.atk+extraatk);
+                    let damage = applyMitigation(user,opponent,card.atk+extraatk,{ignoreBlock: card.unblockable});
                     opponent.health -= damage; // used to subtract the raw atk, ignoring block/defense it had just used up
-                    if (card.name == "beanbarrage") removeFromGrid(strmain,card); // spent even when it hits the player
+                    ability.onHitPlayer?.(card,ctx);
                 } else {
                     // PRE DAMAGE EFFECTS
                     // get the attacked card
@@ -4467,7 +7285,7 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                         attacked = Number(selectOpp[0].replace(/[co]/,""))-1;
                     }
                     // Phased: the attack passes through the main target (no damage, no effects from this attack)
-                    let wasPhased = Object.hasOwn(zeattacked.effects,"phased");
+                    let wasPhased = Object.hasOwn(zeattacked.effects,"phased") && !card.unblockable; // Ray Gun hits phased cards
                     let phasedHp = zeattacked.hp;
                     let phasedEffects = wasPhased ? structuredClone(zeattacked.effects) : null;
                     // heal attacked if current card is confused
@@ -4489,56 +7307,6 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                         extraatk = ctx.extraatk;
                         differentAttack = ctx.differentAttack;
                     }
-                    if (card.name == "deadstep") {
-                        let steps = 0;
-                        differentAttack = true;
-                        let dino = grid(strmain).find((c) => c.name == "sentinel_cheesedino");
-                        if (dino) {
-                            // step back up to stat[0] places (fewer if it reaches the back)
-                            let i1 = indexOfCard(strmain,dino);
-                            moveCard(strmain,dino,i1+card.stat[0]);
-                            steps = indexOfCard(strmain,dino)-i1;
-                        }
-                        for (let i =0; i < steps; i++) {
-                            let firstopp = firstOpp(stropp);
-                            if (firstopp != "Opp") {
-                                firstopp = opponent.inventory[firstopp];
-                                damageCard(card,firstopp,card.atk,stropp,strmain);
-                                if (firstopp) {
-                                    addEffect(firstopp,"bleeding",{s:card.stat[1],t:1},true,{s:card.stat[1]});
-                                }
-                            } else {
-                                opponent.health -= applyMitigation(user,opponent,card.atk);
-                            }
-                        }
-                        showEventText("Cheese Dino took "+steps+" step(s) back.","critical");
-                    }
-                    if (card.name == "spiritstaff") {
-                        addEffect(zeattacked,"shock",{s:card.shock ?? 1,t:1}); // shock stacks come from `shock` (it used `stat`, the heal value)
-                        if (card.level >= 1) {
-                            // level one ability allows the card to attack 1 exstra for every soul on board
-                            differentAttack = true;
-                            getFirstCards(opponent.inventory,selectedCards,Math.min(card.range ?? 1,4),true).forEach((chosen) => {
-                                damageCard(card,chosen,card.atk,stropp,strmain);
-                            })
-                        }
-                    }
-                    if (card.name == "spearman") { 
-                        card.strikeCount = (card.strikeCount ?? 0) + 1;
-                        if (card.level >= 1 && card.strikeCount % 3 == 0) {// every 3rd attack hits twice (was a random 1 in 3)
-                            showEventText("Double Strike!","critical");
-                            damageCard(card,zeattacked,card.atk,stropp,strmain);
-                        }
-                        if (card.level >= 2) {
-                            addEffect(zeattacked,"bleeding",{s:10,t:2}); // 3.5b: bleed 10 for 2 turns (was 5)
-                        }
-                        if (card.level >= 3) {
-                            let count = countCards(user.inventory,"wrath",false);
-                            if (count > 0) {
-                                addEffect(card,"strength",{s:count*10,t:1},true,{s:count*10});
-                            }
-                        }
-                    }
                     if (user == p1 && Object.hasOwn(p1.relics,"mammothtusk") && card.name == "spearman") {
                         let count = grid("p1").filter((c) => c.name == "spearman").length;
                         if (count < 3) {
@@ -4547,106 +7315,35 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                             damageCard(card,zeattacked,Math.round(card.atk*0.65),stropp,strmain); // +65%, as the relic says (was 50%)
                         }
                     }
-                    if (card.name == "beanbarrage") {
-                        // Phase 4.14c: atk to each of the first 3 enemy cards (non-action), each hit with Overflow; then it's spent
-                        differentAttack = true;
-                        reachPool(stropp).slice(0,3).forEach((c) => damageCard(card,c,card.atk+extraatk,stropp,strmain,{overflow: true}));
-                        removeFromGrid(strmain,card);
-                        showEventText("BEAN BARRAGE!","critical");
-                    }
-                    if (card.name == "cultistswarm") {
-                        // hits the first 3 enemy cards for atk + stat per other cultist on your grid
-                        differentAttack = true;
-                        let swarmDmg = card.atk + extraatk + card.stat*countCards(user.inventory,"cultist",false);
-                        let swarmTargets = grid(stropp).filter((c) => targetable(c,"Attack")).slice(0,3);
-                        swarmTargets.forEach((c) => damageCard(card,c,swarmDmg,stropp,strmain));
-                    }
-                    if (card.name == "cannoneer") {
-                        addEffect(zeattacked,"stunned",{s:1,t:2});
-                        let attackAmount = 1;
-                        let attackMult = 0.4;
-                        let superCannon = false;
-                        if (card.level >= 1 && randNum(1,2) == 1) { // 1/2 chance of super cannon
-                            superCannon = true;
-                            attackAmount = 3;
-                            attackMult = 0.7;
-                            showEventText("Super Cannon Shot!","critical");
-                        } 
-                        // splash isn't deliberate, so it skips action cards; and it never hits the main target again (it used to: the pool started with it)
-                        let attackPool = grid(stropp).filter((c) => c.type != "Action" && c != zeattacked);
-                        if (selectOpp.length > 0) {
-                            attackPool = getFirstCards(opponent.inventory,selectOpp,attackAmount,true);
-                        }
-                        for (let i = 0; i < attackAmount; i++) {
-                            let chosencard;
-                            chosencard = attackPool.shift();
-                            damageCard(card,chosencard,Math.round(card.atk*attackMult),stropp,strmain);
-                            // 3.5b: splash hits don't stun (only the main target is stunned)
-                        }
-                    }
-                    if (card.name == "bandit") {
-                        // 3.5b: steals a fixed `stat` mana (2, +1 per level) instead of a random 20-60%
-                        let managain = Math.max(0, Math.min(card.stat, opponent.mana));
-                        user.mana += managain;
-                        opponent.mana -= managain;
-                        let starter = strmain == "p1" ? "c" : "o";
-                        let elem_id = starter+(grid(strmain).indexOf(card)+1);
-                        indicators(getPosition(byId(elem_id)),`+${Math.round(managain)}`,"mana");
-                    }
-                    if (card.name == "corruptedclaw") {
-                        addEffect(zeattacked,"poison",{s:card.poison,t:4},true,{s:Math.round(card.poison/2),t:1});
-                        // card's stat is the poison given
-                    }
-                    
-                    if (zeattacked.name == "sandstorm") {
-                        addEffect(card,"poison",{s:zeattacked.poison,t:2},true,{s:zeattacked.poison,t:2}); // full poison value (was poison/5)
-                        // worsen opponent's poison
-                    }
-                    if (card.name == "solarprism") {
-                        let beamDamage = card.atk;
-                        if (card.level >= 1 && randNum(1,3) == 1 && user.mana >= card.manause + 1.5) { // Solar Beam: 50 to the player, costs 1.5 extra mana
-                            beamDamage = 50;
-                            user.mana -= 1.5;
-                            showEventText("Solar Beam!","critical");
-                        }
-                        opponent.health -= applyMitigation(user,opponent,beamDamage);
-                    }
-                    if (card.name == "radiantfists") {
-                        addEffect(zeattacked,"predicted",{s:card.stat,t:1,parrier:card.uid,healOnParry:card.level >= 2 ? 15 : 0},true,{s:0.5,t:1});
-                        // predicts opponent's attack
-                    }
+                    CARD_ABILITIES[zeattacked.name]?.whenAttacked?.(zeattacked,card,ctx); // the target's own reaction (Sandstorm)
                     if (card.cardmods.includes("infernalfoil")) {
                         if (randNum(1,5) == 5) {
                             extraatk += 25;
                             addEffect(zeattacked,"burning",{s:3,t:1});
                         }
                     }
-                    if (card.name == "stopsign") {
-
-                        for (let i =0; i < grid(stropp).length; i++) {
-                            let chosen = cardAt(stropp,i);
-                            damageCard(card,chosen,card.atk+randNum(0,20),stropp,strmain);
-                            Object.hasOwn(chosen, "coolleft") && (chosen.coolleft += randNum(0,1));
-                            addEffect(chosen,"stunned",{s:1,t:1},true,{s:1,t:1}); // 3.5b: 1 turn (was 2), plus G1 immunity
-                            if (card.level >= 1) {
-                                addEffect(chosen,"brittle",{s:2,t:2});
-                            }
-                        }
-                        Object.hasOwn(zeattacked, "coolleft") && (zeattacked.coolleft += card.stat);
-                    }
                     
                     /* MAIN DAMAGE (deals damage to opponent themselves) */
 
                     let line = reachPool(stropp); // non-action cards, before the hit shifts anything
                     let at = line.indexOf(zeattacked);
-                    if (!differentAttack) damageCard(card,zeattacked,card.atk+extraatk,stropp,strmain,{overflow: true});
+                    // Longsper L1 Skewer: the cards it runs through take +skewerbonus if they were already burning, then get Burning I
+                    let skewered = (!differentAttack && card.reach == "pierce" && card.skewerbonus && card.level >= 1) ? [zeattacked, at >= 0 ? line[at+1] : null].filter(Boolean) : [];
+                    let wasBurning = new Set(skewered.filter((c) => c.effects?.burning));
+                    let skewerBonus = (c) => wasBurning.has(c) ? card.skewerbonus : 0;
+                    if (!differentAttack) damageCard(card,zeattacked,card.atk+extraatk+skewerBonus(zeattacked),stropp,strmain,{overflow: true});
                     if (!differentAttack && card.reach == "pierce" && at >= 0 && line[at+1]) {
-                        damageCard(card,line[at+1],card.atk+extraatk,stropp,strmain); // Lancer: the card behind takes a full hit
+                        damageCard(card,line[at+1],card.atk+extraatk+skewerBonus(line[at+1]),stropp,strmain); // Lancer: the card behind takes a full hit
                     }
+                    skewered.filter((c) => c.hp > 0).forEach((c) => addEffect(c,"burning",{s:1,t:2},true,{s:1})); // stacks: +1 on a card already burning
                     if (!differentAttack && card.centersplash && at >= 0) {
                         // Mortar: both neighbours take 25%..60% atk, more the closer the target is to the middle of the line
+                        // L1 LAUNCH THE NUKES!: the neighbours' neighbours take the same splash, and everything hit gets Poison (card.poison)
                         let pct = centerSplashPct(at,line.length);
-                        [line[at-1],line[at+1]].filter(Boolean).forEach((c) => damageCard(card,c,Math.round((card.atk+extraatk)*pct),stropp,strmain));
+                        let nukes = card.level >= 1;
+                        let splashed = (nukes ? [line[at-2],line[at-1],line[at+1],line[at+2]] : [line[at-1],line[at+1]]).filter(Boolean);
+                        splashed.forEach((c) => damageCard(card,c,Math.round((card.atk+extraatk)*pct),stropp,strmain));
+                        if (nukes && card.poison) [zeattacked,...splashed].filter((c) => c.hp > 0).forEach((c) => addEffect(c,"poison",{s:card.poison,t:4},true,{s:card.poison}));
                     }
                     // Brute targeting: the second card in line takes a full hit too
                     if (!differentAttack && targetUids.length > 1 && selectOpp.length == 0) {
@@ -4663,324 +7360,13 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                         ctx.extraatk = extraatk;
                         ability.afterHit(card,zeattacked,ctx);
                     }
-                    if (card.name == "turret" && card.level >= 1 && randNum(1,4) == 1) { // 25% chance to triple shot
-                        // 3.5b: the two extra shots deal 50% atk (were full)
-                        window.setTimeout(damageCard,200,card,zeattacked,Math.round(card.atk*0.5),stropp,strmain);
-                        window.setTimeout(damageCard,400,card,zeattacked,Math.round(card.atk*0.5),stropp,strmain);
-                        showEventText("Triple Shot!","critical");
-                    }
-                    if (card.name == "charger") {
-                        let chargeAmount = 4;
-                        let superCharge = false;
-                        let manaSteal = 0;
-                        if (card.level >= 1 && randNum(1,5) == 1) { // enable supercharge, dealing extra damage (was level == 1 only)
-                            superCharge = true;
-                            chargeAmount = 10;
-                            showEventText("Super Charge!","mana");
-                        }
-                        // discharge: atk goes back to base (it used to reset to 40, below its base of 50)
-                        clearStatMods(card,(m) => m.source == "charger" || m.source == "charger-reset");
-                        for (let i = 0; i < chargeAmount; i++) {
-                            // shocks and (50%) stuns 4 opponent cards
-                            let chosen = cardAt(stropp,i);
-                            if (chosen != undefined) {
-                                if (i < 2 || superCharge) addEffect(chosen,"shock",{s:1,t:1}); // shocks the first 2 (all 10 on a Super Charge)
-                                if (i == 0 && randNum(1,2) == 1) {
-                                    addEffect(chosen,"stunned",{s:1,t:1}); // 50% stun, first target only (the old check was always true)
-                                }
-                                if (superCharge) { // add manasteal
-                                    manaSteal += 1;
-                                    damageCard(card,chosen,8,stropp,strmain);
-                                }
-                            } else {
-                                // if no card to shock, deal 20 damage
-                                opponent.health -= applyMitigation(user,opponent,Math.round(card.atk/5));
-                            }
-                        }
-                        if (superCharge) { // drain mana from opponent (used to always go p2 -> p1)
-                            user.mana += stepRound(manaSteal/4,0.5);
-                            opponent.mana = Math.max(0, opponent.mana - stepRound(manaSteal/4,0.5));
-                        }
-                    }
-                    if (card.name == "wizard" && card.level >= 3) {
-                        // Soul Power: +1 extra target per Soul on your grid (max +2), 50% atk each
-                        let souls = Math.min(countCards(user.inventory,"soul",false),2);
-                        grid(stropp).filter((c) => c != zeattacked).slice(0,souls).forEach((c) => {
-                            damageCard(card,c,Math.round(card.atk*0.5),stropp,strmain);
-                        });
-                    }
-                    if (card.name == "wizard" && card.level >= 1 && randNum(1,4) == 1) { // daze 3 enemies (3.5b: 1/4, was 1/3)
-                        for (let i = 0; i < 3; i++) {
-                            let chosencard = randKey(opponent.inventory);
-                            if (chosencard) {
-                                damageCard(card,chosencard,Math.round(card.atk/2),stropp,strmain); // deal half of attack
-                                // harness 
-                                addEffect(chosencard,"harness",{s:card.stat,t:3},true,{t:2});
-                            }
-                            
-                        }
-                    }
-                    if (card.name == "weakener") {
-                        // steals attack, if not takes 30 hp
-                        let chosen;
-                        let weakenAmount = 1;
-                        if (card.level >= 1 && randNum(1,5) == 5) {
-                            showEventText("Weakening Wave!","critical");
-                            weakenAmount = 5;
-                        }
-                        let sampleInventory = structuredClone(opponent.inventory);
-                        for (let i = 0; i< weakenAmount; i++) {
-                            for (let j = 0; j < Object.keys(sampleInventory).length; j++) {
-                                let tempchosen = opponent.inventory[Object.keys(sampleInventory)[j]];
-                                if (tempchosen.type == "Attack" || tempchosen.type == "Healing") {
-                                    chosen = tempchosen;
-                                    delete sampleInventory[Object.keys(sampleInventory)[j]];
-                                    break;
-                                }
-                                
-                            }
-                            if (chosen == null) {
-                                opponent.health -= applyMitigation(user,opponent,30);
-                            } else {
-                                if (chosen.type == "Attack") {
-                                    addStatMod(chosen,"atk",{add:-Math.round(card.stat*2),source:"weakener"});
-                                    addStatMod(card,"atk",{add:card.stat,source:"weakener"});
-                                }
-                                if (chosen.type == "Healing") { // was "Heal", which no card has, so heal cards were never weakened
-                                    addStatMod(chosen,"heal",{add:-Math.round(card.stat*2),source:"weakener"});
-                                    addStatMod(card,"atk",{add:card.stat,source:"weakener"});
-                                }
-                            }
-                        }
-
-                    }
-                    if (card.name == "teslacoil") {
-                        // every enemy card takes 1/7 of the coil's atk; 3.5b: only the main target and its neighbours get shocked
-                        let line = grid(stropp).slice();
-                        let mainAt = line.indexOf(zeattacked);
-                        line.forEach((c,i) => {
-                            damageCard(card,c,Math.ceil(card.atk/7),stropp,strmain);
-                            if (mainAt >= 0 && Math.abs(i - mainAt) <= 1 && indexOfCard(stropp,c) >= 0) addEffect(c,"shock",{s:1,t:1},true);
-                        });
-                        let zapped = getFirstCards(opponent.inventory,selectOpp,card.level >= 1 ? 4 : 2,true); // L1 Arc Surge: zaps 4
-                        for (let chosen of zapped) {
-                            damageCard(card,chosen,5,stropp,strmain);
-                        }
-                        
-                    }
-                    // (removed: Oblivion in slot 1 refunded its mana and +1 ammo, giving unlimited free hits)
-                    if (card.name == "oblivion" && index != 0 && zeattacked.hp - card.atk <= 0) {
-                        // if oblivion is not at the front it will use less mana and cooldown
-                        card.cool -= 1;
-                        card.manause -= 0.5
-                        if (card.cool < 2) {
-                            card.cool = 2; // floor was 1
-                        }
-                        if (card.manause < 1) {
-                            card.manause = 1; // floor was 0.5
-                        }
-                    }
-                    if (card.name == "flamethrower") {
-                        let substr = "Burning";
-                        // deals extra damage if player has flametouch
-                        if (hasMod(user,"FlameTouch")) {
-                            damageCard(card,zeattacked,7,stropp,strmain);
-                        }
-                        // add burning effect to enemy
-                        if (card.level < 2) {
-                            zeattacked = addEffect(zeattacked,"burning",{s:1,t:1},false);
-                        } else {
-                            zeattacked = addEffect(zeattacked,"burning",{s:1,t:1},true,{s:1,t:1});
-                        }
-                        
-                        if (card.level >= 1 && randNum(1,6) == 6) {
-                            // Firebomb: 4 different enemy cards take 10 and catch fire (was 1/16, with attacker and victim swapped)
-                            sample(grid(stropp),4).forEach((chosen) => {
-                                damageCard(card,chosen,10,stropp,strmain);
-                                addEffect(chosen,"burning",{s:1,t:1},true,{s:1,t:1});
-                            });
-                            showEventText("Firebomb!","critical");
-                        }
-                        
-                    }
-                    if (card.name == "juggernaut") {
-                        let juggernaut = card;
-                        let stunAmount = 1;
-                        let bashDamage = 10;
-                        if (card.level >= 1 && randNum(1,5) == 1) { // 20% chance of super bash at level 1
-                            showEventText("Ultra Slam!","critical");
-                            stunAmount = 2; // G1: was 4
-                            bashDamage = 30;
-                        }
-                        let bashLine = grid(stropp).filter((c) => c.type != "Action"); // the bash skips action cards
-                        for (let i = 0; i < 4; i++) {
-                            let card = bashLine[i];
-                            if (card != undefined) {
-                                if (i < stunAmount) {
-                                    addEffect(card,"stunned",{s:1,t:1});
-                                }
-                                    damageCard(juggernaut,card,bashDamage,stropp,strmain); // deal bash damage
-                                } else {
-                                    opponent.health -= applyMitigation(user,opponent,20);
-                                }
-                        }
-                        for (let i = 0; i < Object.keys(opponent.inventory).length; i++) { // delete opponent card if dead
-                            let card = cardAt(stropp,i);
-                            if (card.hp <= 0 && card != zeattacked) {
-                                killCard(card,stropp);
-                            }
-                        }
-                    }
-                    if (card.name == "soulkeeper") {
-                        if (Object.hasOwn(card.effects,"camouflaged")) {
-                            growHp(card,Math.round(card.atk/10));
-                            addStatMod(card,"atk",{add:Math.round(card.atk/20),source:"soulkeeper"});
-                        }
-                        
-                    }
-                    if (card.name == "sniper") {
-                        // pierce: the shot carries through the grid. Without Phaser Shot: 2 cards at 20% atk (used to be 0 damage).
-                        let hasPhaser = Object.hasOwn(user.relics,"phasershot");
-                        let pierce = hasPhaser ? 10 : 2;
-                        let damage = hasPhaser ? card.atk : Math.round(card.atk*0.2);
-                        if (hasPhaser) showEventText("Pierce Shot!","phaser");
-                        let pierceTargets = grid(stropp).filter((c) => c != zeattacked && c.type != "Action"); // pierce skips action cards
-                        for (let i = 0; i < pierce; i++) {
-                            if (hasPhaser) {
-                                damage -= user.relics.phasershot.attr; // decrease slower with relic
-                            }
-                            if (damage <= 0) break;
-                            let chosen = pierceTargets[i];
-                            if (chosen != undefined) {
-                                if (i < 2) addEffect(chosen,"stunned",{s:1,t:1}); // G1: stuns at most 2
-                                damageCard(card,chosen,damage,stropp,strmain);
-                                if (Object.hasOwn(user.relics,"feebolumbullets")) {
-                                    addEffect(chosen,"brittle",{s:1,t:2},true,{s:1});
-                                }
-                            } else {
-                                opponent.health -= applyMitigation(user,opponent,Math.min(Math.round(damage/5),50));
-                                break;
-                            }
-                        }
-                        // shrapnel
-                        if (card.level >= 2) {
-                            for (let i = 0; i < 3; i++) {
-                                let chosen = randKey(opponent.inventory);
-                                if (chosen) {
-                                    damageCard(card,chosen,Math.round(card.atk/5),stropp,strmain);
-                                }
-                            }
-                        }
-                        for (let i = 0; i < Object.keys(opponent.inventory).length; i++) {
-                            let card = cardAt(stropp,i);
-                            if (card.hp <= 0 && card != zeattacked) {
-                                killCard(card,stropp);
-                            }
-                        }
-                    }
-                    if (card.name == "reaper") {
-                        let substr = "Death";
-                        let mosthp = 0;
-                        let chosen;
-                        let keyname;
-                        let tries = 0;
-                        // rare error found here, reason stil unknown
-                        do {
-                            mosthp = 0;
-                            chosen = null;
-                            for (let i = 0; i < Object.keys(opponent.inventory).length; i++) {
-                                let tempchosen = cardAt(stropp,i);
-                                if (tempchosen.hp > mosthp && tryAccess(tempchosen.effects,"death") == false) {
-                                    keyname = Object.keys(opponent.inventory)[i];
-                                    chosen = tempchosen;
-                                    mosthp = chosen.hp;
-                                }
-                            }
-                            tries++;
-                        } while (tries < 50)
-                        // 3.5b: one active death mark per Reaper (no new mark while its last one is still alive)
-                        if (grid(stropp).some((c) => c.deathBy == card.uid && tryAccess(c.effects,"death") != false)) chosen = null;
-                        if (chosen == null) {
-                           
-                        } else {
-                            chosen.deathBy = card.uid;
-                            addEffect(chosen,"death",{s:1,t:2});
-                            if (card.level >= 1 && randNum(1,10) == 1) { // 1/10 chance of insta killing enemy
-                                chosen.hp = 0;
-                                killCard(chosen,stropp); // through the death path, so guarded still saves it
-                            }
-                        }
-                    }
-                    if (card.name == "froster") {
-                        let substr = "Frozen";
-                        let mostatk = 0;
-                        let chosen;
-                        let tries = 0;
-                        do {
-                            mostatk = 0;
-                            chosen = null;
-                            for (let i = 0; i < Object.keys(opponent.inventory).length; i++) {
-                                let tempchosen = cardAt(stropp,i);
-                                if (Object.hasOwn(tempchosen,"atk")) {
-                                    if (tempchosen.atk > mostatk && tempchosen.coolleft < 2 && tryAccess(tempchosen.effects,"frozen") == false) {
-                                        chosen = tempchosen;
-                                        mostatk = chosen.atk;
-                                    }
-                                }
-                                
-                            }
-                            tries++;
-                            
-                        } while (tries < 50)
-                        if (chosen == null) {
-                           
-                        } else {
-                            addEffect(chosen,"frozen",{s:1,t:2});
-                        }
-                    }
-                    if (card.name == "jester") {
-                        // confuses the first enemy Attack card that isn't confused; L1 Double Trouble confuses two
-                        let confuses = card.level >= 1 ? 2 : 1;
-                        grid(stropp).filter((c) => c.type == "Attack" && tryAccess(c.effects,"confused") == false).slice(0,confuses).forEach((c) => {
-                            addEffect(c,"confused",{s:1,t:1},true,{t:1}); // 3.5b: 1 turn (was 2)
-                        });
-                        
-                    }
-                    if (card.name == "cultist") {
-                        if (hasMod(user,"RedStarMedallion")) {
-                            user.mana += 0.5;
-                            if (extraatk > 0) {
-                                user.health += extraatk/8;
-                                user.health = Math.round(user.health);
-                            }
-                        }
-                    }
-                    if (card.name == "robot" && turns < 5) {
-                        let add = 0;
-                        for (let i = 0; i < Object.keys(user.inventory).length; i++) {
-                            let tempchosen = cardAt(strmain,i);
-                            if (tempchosen.name == "robot") {
-                                add += 1;
-                            }
-                        }
-                        user.maxhealth += add;
-                        user.health += add/1;
-                        user.health = Math.round(user.health);
-                    }
                     if (wasPhased) {
                         zeattacked.hp = phasedHp;
                         zeattacked.effects = phasedEffects; // a real copy (it used to "restore" the same object)
                         clearStatMods(zeattacked,(m) => typeof m.until == "string" && m.until.startsWith("effect:") && !phasedEffects[m.until.slice(7)]);
                     }
                 }
-                card.ammo -= 1;
-                if (card.ammo <= 0) {
-                    card.coolleft = card.cool;
-                    card.ammo = card.maxammo;
-                    if (card.name == "turret") {
-                        addStatMod(card,"atk",{add:-card.stat*2,source:"turret"});
-                    }
-                }
+                if (spendAmmo(card)) ability.onReload?.(card,ctx);
             }
             if (card.type == "Healing") {
                 
@@ -5025,47 +7411,21 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                 if (hasItem("p1","pinklily",7)) {
                     healmult += 0.4;
                 }
+                ctx.healmult = healmult;
                 if (zechosen == "plr") {
                     user.health += Math.round(card.heal*healmult);
-                    if (card.name == "bubblemancer") {
-                        user.health += Math.round(card.heal*2*healmult);
-                    }
+                    ability.onHealPlayer?.(card,ctx);
                     if (user == p1) capPlayerHealth(); // overflow goes into a Life Capsule
                 } else if (zechosen != "feast") {
-                    if (!tryAccess(zechosen.effects,"poison") || card.name == "bubblemancer") { // you cannot heal poison, only bubblemancer can fix
-                        if (card.name != "bubblemancer") {
+                    if (!tryAccess(zechosen.effects,"poison") || ability.healsPoisoned) { // you cannot heal poison (except cards marked healsPoisoned)
+                        if (ability.healCard) {
+                            ability.healCard(card,zechosen,ctx);
+                        } else {
                             heal(zechosen,card.heal*healmult,strmain);
                             let starter = strmain == "p1" ? "c" : "o";
                             let elem_id = starter+(grid(strmain).indexOf(zechosen)+1);
                             indicators(getPosition(byId(elem_id)),`+${Math.round(card.heal*healmult)}`,"heal");
-                            if (card.level >= 1 && card.name == "healorb") {
-                                let goodeffects = ["bubbly","phased","strength","regeneration"];
-                                addEffect(zechosen,randItem(goodeffects),{s:15,t:2});
-                            }
-                            if (card.level >= 1 && card.name == "healbubble") {
-                                addEffect(zechosen,"bubbly",{s:5,t:2},true,{s:5,t:2});
-                            }
-                        }
-                        if (card.name == "bubblemancer") {
-                            // selected (or targeted) card + 2 random others (+1 at L1): cleanse bad effects, heal, bubbly 15
-                            let targets = (zechosen && zechosen != "plr") ? [zechosen] : [];
-                            let extra = (card.level >= 1 ? 3 : 2) + (targets.length ? 0 : 1);
-                            targets.push(...sample(grid(strmain).filter((c) => !targets.includes(c) && c != card),extra));
-                            const badEffects = ["burning","bleeding","poison","shock","frozen","fear","stunned","confused","brittle","harness","death","predicted"];
-                            targets.forEach((chosencard) => {
-                                // cleanse first, so poisoned cards can be healed (it checked .type on the effect name, so it never cleansed)
-                                for (let effect in chosencard.effects) {
-                                    if (badEffects.includes(effect)) {
-                                        delete chosencard.effects[effect];
-                                        clearStatMods(chosencard,(m) => m.until == "effect:"+effect);
-                                    }
-                                }
-                                heal(chosencard,card.heal*healmult,strmain);
-                                let starter = strmain == "p1" ? "c" : "o";
-                                let elem_id = starter+(grid(strmain).indexOf(chosencard)+1);
-                                indicators(getPosition(byId(elem_id)),`+${Math.round(card.heal*healmult)}`,"heal");
-                                addEffect(chosencard,"bubbly",{s:15,t:2,d:5},true,{s:15});
-                            });
+                            ability.afterHeal?.(card,zechosen,ctx);
                         }
                         if (hasItem("p1","pinklily",3)) {
                             addEffect(zechosen,"bubbly",{s:10,t:2,d:5},true,{s:10});
@@ -5099,356 +7459,32 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
                     }
                 }
             }
-            if (ability.use) {
-                if (card.type == "Support") playAudio("sounds/item.mp3");
-                if (ability.use(card,ctx) === false) return false;
-            } else if (card.type == "Support") {
-                playAudio("sounds/item.mp3");
-                if (card.name == "supplycrate") {
-                    let chosen;
-                    for (let i = 0; i < Object.keys(user.inventory).length; i++) {
-                        let tempchosen = cardAt(strmain,i);
-                        if (tempchosen.type == "Attack") {
-                            chosen = tempchosen;
-                            break;
-                        }
-                    }
-                    if (chosen == null || chosen.type != "Attack") {
-                        return false;
-                    }
-                    if (selectMain.length > 0 && getFirstWithValue(idsToCard(user.inventory,selectMain),"type","Attack",true)) {
-                        chosen = getFirstWithValue(idsToCard(user.inventory,selectMain),"type","Attack",true);
-                    }
-                    let gain = Math.round((100-chosen.atk)/150*card.stat); // get 100-atk, so if atk is 80 it would be 20/150*card.stat (default 10), so 20/150*10 = 1.3 ammo. with upgrade would be 2
-                    // minimum 3 ammo gained
-                    if (gain < 3) {
-                        gain = 3;
-                    }
-                    chosen.ammo += gain;
-                    removeFromGrid(strmain,card);
-                }
-                if (card.name == "wardrum") {
-                    user.warDrum = true; // the next attack this turn deals ×2 (doesn't stack)
-                    if (user == p1) showEventText("War Drum: your next attack this turn deals double!","critical");
-                }
-                if (card.name == "beanmartyr") {
-                    // sacrifice: it leaves the board (the cards behind step forward, so Advance triggers), the rest heal and hit harder this turn
-                    removeFromGrid(strmain,card);
-                    grid(strmain).forEach((c) => {
-                        heal(c,card.stat,strmain);
-                        if (Object.hasOwn(c,"atk")) addStatMod(c,"atk",{mult: 1 + card.atkboost/100, until: "turn", source: "beanmartyr"});
-                    });
-                    showEventText(`Bean Martyr: +${card.stat} hp and +${card.atkboost}% atk this turn!`,"critical");
-                }
-                if (card.name == "atkpotion") {
-                    let chosen;
-                    for (let i = 0; i < Object.keys(user.inventory).length; i++) {
-                        let tempchosen = cardAt(strmain,i);
-                        if (tempchosen.type == "Attack") {
-                            chosen = tempchosen;
-                            break;
-                        }
-                    }
-                    if (chosen == null || chosen.type != "Attack") {
-                        return false;
-                    }
-                    if (selectMain.length > 0 && getFirstWithValue(idsToCard(user.inventory,selectMain),"type","Attack",true)) {
-                        chosen = getFirstWithValue(idsToCard(user.inventory,selectMain),"type","Attack",true);
-                    }
-                    let atkMult = 1+(card.stat/100);
-                    if (card.level >= 1) {
-                        let wrathCount = countCards(user.inventory,"wrath");
-                        atkMult += wrathCount*0.1;
-                    }
-                    addStatMod(chosen,"atk",{mult:atkMult,source:card.name});
-                    if (tryAccess(chosen.effects,"guarded") == false) {
-                        addEffect(chosen,"guarded",{s:1,t:3});
-                    }
-                    chosen.ammo += 1;
-                    removeFromGrid(strmain,card);
-                }
-                if (card.name == "managenerator") {
-                    user.mana += card.stat;
-                    let starter = strmain == "p1" ? "c" : "o";
-                    let elem_id = starter+(grid(strmain).indexOf(card)+1);
-                    indicators(getPosition(byId(elem_id)),`+${Math.round(card.stat)}`,"mana");
-                    card.ammo -= 1;
-                    if (card.ammo <= 0) {
-                        card.coolleft = card.cool;
-                        card.ammo = card.maxammo;
-                    }
-                }
-                if (card.name == "energycapsule" || (user == p1 && Object.hasOwn(p1.relics,"thundercrate") && card.name == "supplycrate")) {
-                    let chosen;
-                    for (let i = 0; i < Object.keys(user.inventory).length; i++) {
-                        let tempchosen = cardAt(strmain,i);
-                        if (tempchosen.type == "Attack") {
-                            chosen = tempchosen;
-                            break;
-                        }
-                    }
-                    if (chosen == null || chosen.type != "Attack") {
-                        return false;
-                    }
-                    if (selectMain.length > 0 && getFirstWithValue(idsToCard(user.inventory,selectMain),"type","Attack",true)) {
-                        chosen = getFirstWithValue(idsToCard(user.inventory,selectMain),"type","Attack",true);
-                    }
-                    chosen.coolleft = 0;
-                    chosen.ammo += 1;
-                    if (chosen.cool > 1 && !chosen.capsuleCooled) { // 3.5b: the permanent -1 cooldown only once per card
-                        chosen.cool -= 1;
-                        chosen.capsuleCooled = true;
-                    }
-                    card.ammo -= 1;
-                    if (card.ammo <= 0) {
-                        card.coolleft = card.cool;
-                        card.ammo = card.maxammo;
-                    }
-                }
-                if (card.name == "dysonsphere") {
-                    summonCapped(strmain,"solarprism"); // 3.5b: max 3 Prisms
-                    card.ammo -= 1;
-                    let chosen = firstOpp(stropp);
-                    let substr = "Fear";
-                    if (chosen != "Opp") {
-                        chosen = opponent.inventory[chosen];
-                        if (tryAccess(chosen.effects,"fear") == false) {
-                            addEffect(chosen,"fear",{s:1,t:1});
-                            changeAttribute(chosen,"coolleft",(x) => x + 1);
-                        }
-                    }
-                    if (card.ammo <= 0) {
-                        card.coolleft = card.cool;
-                        card.ammo = card.maxammo;
-                    }
-                }
-                if (card.name == "clonebox") {
-                    // clones the selected card (slot ids are 1-based; it used to clone the card after it), or the first other card.
-                    // With no selection there's a 10% chance of an Oblivion instead.
-                    let toClone = null;
-                    if (selectMain.length > 0) {
-                        toClone = cardAt(strmain,Number(selectMain[0].replace(/[co]/,""))-1);
-                    } else if (randNum(1,10) != 1) {
-                        toClone = grid(strmain).find((c) => c != card && c.type != "Sentinel");
-                    }
-                    if (toClone && toClone.type != "Sentinel") {
-                        placeCard(strmain,toClone,{freshMods:true});
-                    } else {
-                        placeCard(strmain,"oblivion",{freshMods:true});
-                    }
-                    
-                    card.ammo -= 1;
-                    if (card.ammo <= 0) {
-                        card.coolleft = card.cool;
-                        card.ammo = card.maxammo;
-                    }
-                }
-                
-                if (card.name == "bank") {
-                    if (card.storedmana > 0) {
-                        user.mana += card.storedmana;
-                        let starter = strmain == "p1" ? "c" : "o";
-                        let elem_id = starter+(grid(strmain).indexOf(card)+1);
-                        indicators(getPosition(byId(elem_id)),`+${Math.round(card.storedmana)}`,"mana");
-                        removeFromGrid(strmain,card);
-                    }
-                    
-                }
-                
-                if (user == p1 && card.name == "dysonsphere" && Object.hasOwn(p1.relics,"hammerhammer")) {
-                    if (card.name == "dysonsphere") {
-                        summonCapped(strmain,"solarprism");
-                        card.ammo -= 1;
-                        let chosen = firstOpp(stropp);
-                        let substr = "Fear";
-                        if (chosen != "Opp") {
-                            chosen = opponent.inventory[chosen];
-                            if (tryAccess(chosen.effects,"fear") == false) {
-                                addEffect(chosen,"fear",{s:1,t:1});
-                                Object.hasOwn(chosen, "coolleft") && chosen.coolleft++;
-                            }
-                        }
-                    }
-                }
-            }
-            if (card.type == "Action") {
-                if (card.name == "ritual") {
-                    showEventText("Cultists Summoned...","danger");
-                    for (let i =0; i<card.cultist_spawns;i++) {
-                        placeCard(strmain,"cultist",{freshMods:true});
-                    }
-                    removeFromGrid(strmain,card);
-                    let loss = card.health_sacrifice; // was card.sacrifice (undefined), which made health NaN
-                    // (no safety net here: Ritual can kill you, on purpose) // ! safety removed to punish non-careful players
-                    user.health -= loss;
-                }
-                if (card.name == "ashcore") {
-                    showEventText("It's quite smoky in here..","danger");
-                    addToBattleDeck(stropp,"ash");
-                    addToBattleDeck(stropp,"ash");
-                    removeFromGrid(strmain,card);
-                }
-                if (card.name == "drawback") {
-                    let tempmana = 0;
-                    let temphp = 0;
-                    for (let i = 0; i < Object.keys(user.inventory).length; i++) {
-                        let tempcard = cardAt(strmain,i);
-                        if (tempcard.hp/9 > 5) {
-                            tempmana += 5;
-                        } else {
-                            tempmana += tempcard.hp/9;
-                        }
-                        if (tempcard.hp/4.5 > 10) {
-                            temphp += tempcard.hp/20;
-                        } else {
-                            temphp += tempcard.hp/4.5;
-                        }
-                        
-                    }
-                    temphp = Math.round(temphp);
-                    if (temphp > 75) {
-                        temphp = 75;
-                    }
-                    tempmana = Math.round(tempmana);
-                    if (tempmana > 30) {
-                        tempmana = 30;
-                    }
-                    user.mana += tempmana;
-                    user.health += temphp;
-                    user.maxhealth += Math.round(temphp/3);
-                    if (user == p1) capPlayerHealth();
-                    else if (user.health > user.maxhealth) user.health = user.maxhealth;
-                    clearGrid(strmain);
-                    reload();
-                    reloading = false;
-                    battletext.innerHTML = "Next Card: "+user.drawarr[user.drawarrindex];
-                }
-                if (card.name == "armageddon") {
-                    user.mana += 16;
-                    opponent.mana += 6;
-                    user.health -= 30;
-                    opponent.health -= 30;
-                    if (user.health <= 1) {
-                        user.health = 1;
-                    }
-                    if (opponent.health <= 1) {
-                        opponent.health = 1;
-                    }
-                    removeFromGrid(strmain,card);                    
-                }
-                if (card.name == "hotpotato") {
-                    let newcard = structuredClone(card);
-                    if (Object.keys(opponent.inventory).length >= 10) {
-                        showEventText("Their grid is full!","danger");
-                        return false; // used to delete their first card to make room: a free kill
-                    }
-                    placeCard(stropp,newcard);
-                    removeFromGrid(strmain,card);                    
-                }
-                if (card.name == "fishingrod") {
-                    let chosenCard = selectOpp.length > 0
-                        ? cardAt(stropp,Number(selectOpp[0].replace(/[co]/,""))-1)
-                        : opponent.inventory[firstOpp(stropp)];
-                    if (!chosenCard || chosenCard.type == "Sentinel") {
-                        return false; // nothing to catch, and sentinels can't be stolen
-                    }
-                    placeCard(strmain,chosenCard,{freshMods:true});
-                    removeFromGrid(stropp,chosenCard);
-                    card.coolleft = card.cool;
-                }
-                if (card.name == "deafeningscream") {
-                    let chosens = getFirstCards(opponent.inventory,selectOpp.length > 0 ? selectOpp : [1,2,3,4,5,6],2,true);
-                    chosens.forEach((chosen) => {
-                        let positions = [-1,1,-4,4]; // behind, front, up, down
-                        let pos = grid(stropp).indexOf(chosen);
-                        positions.forEach((p) => {
-                            if (grid(stropp)[pos+p] != undefined) {
-                                let chosen = grid(stropp)[pos+p];
-                                addEffect(chosen,"fear",{s:card.stat[0],t:1},true,{s:card.stat[0]});
-                            }
-                        });
-                        damageCard(card,chosen,card.atk,stropp,strmain);
-                    });
-                    // 3.5b: repeatable. 1st Scream ×2 atk for your cheesedino cards on the grid, each later one +25% more
-                    // (×2.25, ×2.5…); the self-bleed on Cheese Dino grows 20 → 30 → 40. Grid cards only.
-                    user.screams = (user.screams ?? 0) + 1;
-                    if (grid(strmain).some((c) => c.name == "sentinel_cheesedino")) {
-                        let chosen = grid(strmain).find((c) => c.name == "sentinel_cheesedino");
-                        let bleed = card.stat[1] + 10*(user.screams-1);
-                        addEffect(chosen,"bleeding",{s:bleed,t:2},true,{s:bleed});
-                    }
-                    grid(strmain).forEach((chosen) => {
-                        if (chosen.subtypes?.includes("cheesedino")) {
-                            let had = chosen.statMods?.some((m) => m.source == "deafeningscream");
-                            addStatMod(chosen,"atk",{mult: had ? 1.25 : 2, source:"deafeningscream"}); // same-source mults add
-                        }
-                        if (chosen.subtypes?.includes("cheesedino") && Object.hasOwn(chosen,"coolleft")) {
-                            chosen.coolleft = 0;
-                        }
-                    });
-                }
-                if (card.name == "hollowcore") {
-                    showEventText("Memory materialized.","void");
-                    placeCard(strmain,"memory",{freshMods:true});
-                    removeFromGrid(strmain,card); // single use (it used to make a Memory every turn)
-                }
-                if (card.name == "memory") {
-                    let chosen = card.storage;
-                    if (Object.keys(chosen).length == 0) {
-                        showEventText("No memories found.","void");
-                        return false;
-                    }
-                    placeCard(strmain,card.storage,{freshMods:true});
-                    showEventText(`Memory of ${card.storage.formal} restored.`,"void");
-                    removeFromGrid(strmain,card);
-                }
-                if (card.subtypes?.includes("player_effect")) {
-                    if (card.name == "enrage") {
-                        addPlayerEffect(strmain,"strength",{multiplier:card.stat,time:1});
-                    }
-                    if (card.name == "defensivestance") {
-                        addPlayerEffect(strmain,"defense",{multiplier:card.stat,time:2,defended:false,});
-                    }
-                    if (card.name == "shield") {
-                        addPlayerEffect(strmain,"block",{block:card.stat[0],decay:card.stat[1],time:3}); // 3.5b: block = stat[0] (60), −stat[1] per turn
-                    }
-                    removeFromGrid(strmain,card);
-                }
-            }
-            if (card.type == "Object") {
-                if (card.name == "beartrap") {
-                    card.activating = true;
-                }
-            }
             if (card.type == "Sentinel") {
                 if (card.charge < card.ability.chargeuse) {
                     return;
-                } else {
-                    card.charge -= card.ability.chargeuse;
-                    if (card.name == DINO && user.deck[DINO]) user.deck[DINO].charge = card.charge;
                 }
-                if (card.name == "sentinel_cheesedino") {
-                    showEventText("CARD MARKED!","critical");
-                    // marks the selected enemy card, or the first one (used to always look at p2 and index by the slot id string)
-                    let chosen = selectOpp.length > 0 ? idsToCard(opponent.inventory,[selectOpp[0]])[0] : grid(stropp)[0];
-                    if (chosen) addEffect(chosen,"marked",{s:1,t:1});
-                }
+                card.charge -= card.ability.chargeuse;
+                if (card.name == DINO && user.deck[DINO]) user.deck[DINO].charge = card.charge;
             }
-                user.mana -= card.manause;
+            if (card.type == "Support") playAudio("sounds/item.mp3");
+            if (ability.use && ability.use(card,ctx) === false) return false;
+            if (card.type != "Healing" && Object.hasOwn(card,"uses")) { // single-use cards (uses: 1, player_effect cards too); Healing counts its own above
+                card.uses -= 1;
+                if (card.uses <= 0) removeFromGrid(strmain,card);
+            }
+                payCardMana(user,manaCost(card)); // Red Star Staff: missing mana costs health
                 card.exposed = true; // Exposure (Phase 4.2): it acted, so it's the enemy's target until our next turn
-                // Spirit Staff on the other side: heals a random ally of theirs by stat whenever you use a card
-                grid(stropp).filter((c) => c.name == "spiritstaff").forEach((staff) => {
-                    heal(randKey(opponent.inventory),staff.stat,stropp);
-                });
-                // Soul: after attacking, heals a Soul Keeper on your grid by stat
-                if (card.name == "soul") {
-                    let keeper = grid(strmain).find((c) => c.name == "soulkeeper");
-                    if (keeper) heal(keeper,card.stat,strmain);
-                }
+                if (user == p1) p1.cardsUsedThisTurn = (p1.cardsUsedThisTurn ?? 0) + 1; // Sleep Mask
+                card.actedThisTurn = true; // Rock Charm: acting this turn means no armor at the end of it; reset when your turn starts
+                card.stoneArmor = 0; // acting drops the card's Rock Charm armor
+                // cards on the other side that react to this use (Spirit Staff)
+                grid(stropp).forEach((c) => CARD_ABILITIES[c.name]?.onEnemyUse?.(c,card,ctx));
+                ability.afterUse?.(card,ctx);
             }
         if (tryAccess(card,"exhaust")) {
             exhaustCard(user,tryAccess(card,"source",""));
         }
+        if (card.fx) card.fx.cool = card.coolleft ?? null; // going on cooldown after use isn't shown as a change
     }
     update();
 }
@@ -5457,11 +7493,22 @@ function useCardNow(element = null,opp = null,index = null,select = null,selectp
 // one of your cards or your player bar. Clicking the heal card again, an enemy card, or pressing Escape cancels.
 var pendingHeal = null;
 /** Whether p1 could use this card right now (mirrors useCardNow's early checks, without side effects). */
+/** What using this card costs right now (Phaser's The Art of Static: nothing while phased). */
+function manaCost(card) {
+    let cost = CARD_ABILITIES[card?.name]?.manaCost?.(card) ?? card?.manause ?? 0;
+    // A boss's fight rule (data.js enemy fightRule.cheapTax, DJ Neon's Packed Dance Floor): your cheap cards on the board cost more
+    let tax = p2?.fightRule?.cheapTax;
+    if (tax && cost > 0 && cost <= tax.maxCost && p1?.inventory?.[card?.uid] == card) cost += tax.add;
+    // Dripping Veil: your cultist cards cost less (never below 0)
+    let veil = p1?.relics?.drippingveil;
+    if (veil && card?.subtypes?.includes("cultist") && (p1.inventory?.[card.uid] == card || Object.values(p1.deck ?? {}).includes(card))) cost = Math.max(0, cost - veil.attr);
+    return cost;
+}
 function canUseNow(card) {
     if (!card) return false;
     if (tryAccess(card.effects,"stunned") != false || tryAccess(card.effects,"frozen") != false) return false;
     if (card.moved) return false;
-    if (p1.mana < card.manause) return false;
+    if (!bloodPrice(p1,manaCost(card)).ok) return false;
     if (Object.hasOwn(card,"coolleft") && card.coolleft > 0 && !Object.hasOwn(card,"evadecool")) return false;
     if (tryAccess(card,"activated") || tryAccess(card,"activating")) return false;
     return true;
@@ -5472,17 +7519,21 @@ function cancelHeal(silent = false) {
     if (!silent) showEventText("Heal cancelled.","danger");
     update();
 }
-/** Uses the armed heal card on target: a card uid of yours, or "plr". */
-function fireHeal(target) {
+/** Uses the armed card on target: a card uid (yours, or the enemy's with side "p2"), or "plr". */
+function fireHeal(target,side = "p1") {
     let healer = Game.p1.inventory[pendingHeal];
     pendingHeal = null;
     if (!healer) { update(); return; }
     let index = indexOfCard("p1",healer);
-    useCard(byId("c"+(index+1)),null,null,target,"p1");
+    useCard(byId("c"+(index+1)),null,null,target,side);
 }
 function useModeClick(element) {
     let id = element.id;
     if (!id.startsWith("c")) { // enemy card
+        if (p1.blinded) { showEventText("Your eyes are burning: you can't pick enemy cards this turn.","danger"); if (pendingHeal != null) cancelHeal(); return; }
+        let armed = pendingHeal != null ? Game.p1.inventory[pendingHeal] : null;
+        let enemy = cardAt("p2",Number(id.replace("o",""))-1);
+        if (armed && enemy && CARD_ABILITIES[armed.name]?.targetsEnemies) { fireHeal(enemy.uid,"p2"); return; } // a thrown Bean Can
         if (pendingHeal != null) cancelHeal();
         return;
     }
@@ -5490,12 +7541,21 @@ function useModeClick(element) {
     if (!card) return;
     if (pendingHeal != null) {
         if (card.uid == pendingHeal) { cancelHeal(); return; }
+        let armed = Game.p1.inventory[pendingHeal];
+        if (armed?.name == "beancan" && CARD_ABILITIES[card.name]?.takesCans) {
+            // can first, then the machine (Truck, Recycler, Packager): the machine takes the can (it used to be eaten by the machine)
+            if (!canUseNow(card)) { cancelHeal(true); showEventText(`${card.formal} can't be used right now.`,"danger"); return; }
+            pendingHeal = card.uid;
+            fireHeal(armed.uid);
+            return;
+        }
         fireHeal(card.uid);
         return;
     }
-    if (card.type == "Healing" && !card.healAll && canUseNow(card)) {
+    let targeted = CARD_ABILITIES[card.name]?.targeted;
+    if (((card.type == "Healing" && !card.healAll) || targeted) && canUseNow(card)) {
         pendingHeal = card.uid;
-        showEventText(`${card.formal}: choose one of your cards or yourself to heal (Esc cancels).`,"block");
+        showEventText(CARD_ABILITIES[card.name]?.targetPrompt ?? `${card.formal}: choose one of your cards or yourself to heal (Esc cancels).`,"block");
         update();
         return;
     }
@@ -5511,6 +7571,7 @@ function selectCard(element) {
     // -- NEW MULTI-SELECT
     let uid = uidOfSlot(element.id);
     if (!uid) return;
+    if (p1.blinded && element.id.startsWith("o")) { showEventText("Your eyes are burning: you can't pick enemy cards this turn.","danger"); return; } // Crimson Telescope
     if (!selectedUids.includes(uid)) {
         selectedUids.push(uid);
         byId(element.id+"-cardwrapper").classList.add("selected");
@@ -5562,7 +7623,7 @@ function discard(player, index = null) {
         }
         if (strmain == "p1") runRelicHooks("onDiscard",card,{opponent, stropp, strmain}); // R-14: e.g. Trash Can
         if (strmain == "p1" && Object.hasOwn(p1.relics,"goldenshovel") && p1.mana >= 3 && card.name != "gold" && (p1.shovelGold ?? 0) < 3) {
-            // spawn gold when empty cell is dug (max 3 per battle, so stalling can't farm coins)
+            // spawn gold when card is discarded (max 3 per battle, so stalling can't farm coins)
             p1.mana -= 3;
             p1.shovelGold = (p1.shovelGold ?? 0) + 1;
             dealCard("p1","gold");
@@ -5572,19 +7633,7 @@ function discard(player, index = null) {
             user.coins += user.relics.gregsbox.attr[1];
         }
         if (tryAccess(user.relics,"engineerswrench")) {
-            grid(strmain).forEach((mech) => { // (used `for (card in ...)`, which overwrote the discarded card variable)
-                if (mech.subtypes?.includes("mechanical")) {
-                    // add scrap
-                    if (tryAccess(mech,"scraps")) {
-                        mech.scraps += 1;
-                    } else {
-                        mech.scraps = 1;
-                    }
-                    // boost stats
-                            growHp(mech,Math.round(mech.hp*0.05));
-                            addStatMod(mech,"atk",{mult:1.05,source:"engineerswrench"});
-                        }
-                    });
+            gainScrap(strmain,balanceRules.scrap.wrenchPerDiscard); // into the player's scrap; mechanical cards read their bonus from it
         }
         removeFromGrid(strmain,card);
         user.mana += 1;
@@ -5658,7 +7707,8 @@ function useUltimate() {
         grid("p2").forEach((chosen) => exhaustCard(p2,chosen.source));
     }
     if (def.name == "defaulted_debts") {
-        let damageDeal = Math.min(-p1.coins,150); // capped: debt used to mean unlimited damage
+        let damageDeal = Math.round(-p1.coins/2) // capped: used to be capped at 150, now unlimited but swallows up your debt
+        let coinsToGain = -p1.coins;
         if (damageDeal <= 0) {
             showEventText("Defaulted Debts: you aren't in debt.","danger");
             return false;
@@ -5669,6 +7719,7 @@ function useUltimate() {
         for (let i = 0; i < targets.length && damageDeal > 0; i++) {
             damageDeal -= damageCard(greg,targets[i],damageDeal,"p2","p1");
         }
+        p1.coins += coinsToGain-damageDeal; //regain money based on how much damage was dealt
     }
     if (def.name == "beanaddiction") {
         let pool = IMPLEMENTED_BEANS.filter((b) => !Object.hasOwn(p1.relics,b));
@@ -5695,16 +7746,15 @@ const DINO_RESPAWN_TURNS = 4;
 const DINO_DEATH_CHARGE = 2;
 function dinoLeavesPool() {
     if (p1.battledeck?.[DINO]) exhaustCard(p1,DINO);
-    if (p1.drawarr) {
-        let i = p1.drawarr.indexOf(DINO, p1.drawarrindex);
-        if (i >= 0) p1.drawarr.splice(i,1);
-    }
+    // every copy still to come: the rest of the draw order and the queue that feeds it (queueNextDraw)
+    if (p1.drawarr) p1.drawarr = [...p1.drawarr.slice(0,p1.drawarrindex), ...p1.drawarr.slice(p1.drawarrindex).filter((k) => k != DINO)];
+    if (p1.queuearr) p1.queuearr = p1.queuearr.filter((k) => k != DINO);
 }
 function dinoBattleStart() {
     p1.dinoRespawn = 0;
     if (!p1.deck[DINO]) return;
     placeCard("p1",DINO,{freshMods:true}); // insertIntoGrid takes him out of the pool
-    battletext.innerHTML = "Next Card: "+p1.drawarr[p1.drawarrindex];
+    showNextCard();
 }
 function dinoDied() {
     let deckDino = p1.deck[DINO];
@@ -5712,6 +7762,16 @@ function dinoDied() {
     deckDino.charge = Math.max(0, (deckDino.charge ?? 0) - DINO_DEATH_CHARGE);
     p1.dinoRespawn = DINO_RESPAWN_TURNS;
     showEventText(`Cheese Dino is down! −${DINO_DEATH_CHARGE} charge, back in ${DINO_RESPAWN_TURNS} turns.`,"danger");
+}
+/** Rock Charm's cough: a Pebble goes into what's left of your draw order (once: it never comes back in a reshuffle). */
+function coughPebble() {
+    let key = addToBattleDeck("p1","pebble");
+    if (!key) return;
+    exhaustCard(p1,key); // out of reshuffles and the queue; the one spot below is its only draw
+    let at = randNum(p1.drawarrindex, p1.drawarr.length);
+    p1.drawarr.splice(at,0,key);
+    showNextCard();
+    showEventText("*cough* You coughed up a Pebble into your draw pile.","danger");
 }
 function dinoTurnTick() {
     if (!(p1.dinoRespawn > 0)) return;
@@ -5722,7 +7782,7 @@ function dinoTurnTick() {
     // shuffle him into what's left of the current draw order
     let at = randNum(p1.drawarrindex, p1.drawarr.length);
     p1.drawarr.splice(at,0,DINO);
-    battletext.innerHTML = "Next Card: "+p1.drawarr[p1.drawarrindex];
+    showNextCard();
     showEventText("Cheese Dino is back in your draw pile!","mana");
 }
 // -- UNLOCKS (localStorage) -- the copy-paste unlock code stays as export/backup
@@ -5730,7 +7790,19 @@ const UNLOCK_STORAGE_KEY = "questforbean.unlocks";
 function storedUnlocks() {
     try { return localStorage.getItem(UNLOCK_STORAGE_KEY) ?? ""; } catch (e) { return ""; }
 }
+/**
+ * Unlocks are only ever added: every write keeps what's already stored (another tab, or one opened before an
+ * unlock was earned, can't overwrite it with an older list), and loading a code adds to what you have.
+ */
+function mergeUnlocks(...lists) {
+    let ids = new Set();
+    lists.forEach((list) => String(list ?? "").split(";").map((id) => id.trim()).filter((id) => unlocks[id]).forEach((id) => ids.add(id)));
+    return [...ids].map((id) => id+";").join("");
+}
 function saveUnlocks() {
+    loadedUnlocks = mergeUnlocks(storedUnlocks(), loadedUnlocks);
+    currentUnlocks = loadedUnlocks;
+    if (byId("unlocks-txt")) byId("unlocks-txt").value = loadedUnlocks;
     try { localStorage.setItem(UNLOCK_STORAGE_KEY, loadedUnlocks); } catch (e) {}
 }
 /** The unlock that gates this card / character (data.js unlocks[*].gates), or null. */
@@ -5750,6 +7822,10 @@ function applyCharacterLocks() {
         el.querySelector(".lock-note")?.remove();
         if (locked) el.insertAdjacentHTML("afterbegin",`<p class="lock-note">🔒 Locked</p>`);
     });
+    document.querySelectorAll(".character-option[data-character]").forEach((el) => {
+        el.classList.toggle("locked",isLocked("characters",el.getAttribute("data-character")));
+    });
+    if (selectedCharacter) showCharacterDetails(selectedCharacter);
 }
 /** Unlocks earned in earlier runs (localStorage). */
 function loadStoredUnlocks() {
@@ -5773,7 +7849,7 @@ function serializeRun() {
         p1: structuredClone(Game.p1),
         state: {
             ...structuredClone(Run),
-            curlocation: curlocation?.name,
+            curlocation: curlocation?.token ?? curlocation?.name, // a crossroads saves its token (keeps its options)
             nextUid, unlockCounters: structuredClone(unlockCounters),
         },
     };
@@ -5782,7 +7858,7 @@ function serializeRun() {
 function validSave(save) {
     let st = save?.state;
     return save?.game == "questforbean" && save.version == SAVE_VERSION && save.p1?.deck && Array.isArray(st?.locationsarr)
-        && st.locationsarr.every((n) => locations[n]) && locations[st.curlocation] != undefined;
+        && st.locationsarr.every(locationExists) && locationExists(st.curlocation);
 }
 function saveRun() {
     try { localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(serializeRun())); } catch (e) {}
@@ -5832,9 +7908,9 @@ function continueSavedRun() {
 }
 /** One line describing a save, for the menu. */
 function describeSave(save) {
-    let who = document.querySelector(`.startmods[data-character="${save.state.startmod}"] h2`)?.textContent ?? save.state.startmod;
+    let who = characters[save.state.startmod]?.formal ?? save.state.startmod;
     let when = new Date(save.savedAt).toLocaleString();
-    return `${who} at ${locations[save.state.curlocation].formal}: ${save.p1.health}/${save.p1.maxhealth} health, ${save.p1.coins} Coda Coins, ${Object.keys(save.p1.deck).length} cards (saved ${when})`;
+    return `${who} at ${locationData(save.state.curlocation).formal}: ${save.p1.health}/${save.p1.maxhealth} health, ${save.p1.coins} Coda Coins, ${Object.keys(save.p1.deck).length} cards (saved ${when})`;
 }
 function refreshSaveUI() {
     let save = storedSave();
@@ -5952,9 +8028,116 @@ function describeCharacters() {
         }
     });
 }
+/** Health, mana gain, coins and discards from data.js characters[mod].stats (stats left out keep the newPlayer() defaults). */
+function applyCharacterStats(mod) {
+    let stats = characters[mod]?.stats ?? {};
+    if (stats.health != null) { p1.maxhealth = stats.health; p1.health = stats.health; }
+    if (stats.discards != null) { p1.maxdiscards = stats.discards; p1.discards = stats.discards; }
+    if (stats.managain != null) p1.managain = stats.managain;
+    if (stats.coins != null) p1.coins = stats.coins;
+}
+// -- CHARACTER SELECT (#character-select), built from data.js `characters` --
+function characterPortraitHTML(def) {
+    if (def.img) return `<img class="character-portrait-img" src="${def.img}" alt="">`;
+    return `<span class="character-portrait-letter">${def.formal[0]}</span>`;
+}
+/** One tile per character in the bottom bar; hover previews it, click selects it, double-click / Enter starts the run. */
+function buildCharacterSelect() {
+    let list = byId("character-options-list");
+    if (!list) return;
+    list.innerHTML = "";
+    for (let key in characters) {
+        let def = characters[key];
+        let tile = document.createElement("div");
+        tile.className = "character-option";
+        tile.dataset.character = key;
+        tile.tabIndex = 0;
+        tile.style.setProperty("--char-color",def.color);
+        tile.innerHTML = `
+            <div class="character-card">
+                <div class="character-card-art">${characterPortraitHTML(def)}</div>
+                <h2 class="character-option-title">${def.formal}</h2>
+                <span class="character-lock">🔒</span>
+            </div>`;
+        tile.addEventListener("mouseenter",() => showCharacterDetails(key));
+        tile.addEventListener("focus",() => showCharacterDetails(key));
+        tile.addEventListener("mouseleave",() => { if (selectedCharacter) showCharacterDetails(selectedCharacter); });
+        tile.addEventListener("click",() => selectCharacter(key));
+        tile.addEventListener("dblclick",() => chooseCharacter(key,characterselectscreen));
+        tile.addEventListener("keydown",(e) => { if (e.key == "Enter") chooseCharacter(key,characterselectscreen); });
+        list.appendChild(tile);
+        if (window.VanillaTilt) VanillaTilt.init(tile.querySelector(".character-card"),{max: 18, speed: 400, glare: true, "max-glare": 0.35, scale: 1.04});
+    }
+    // Centre portrait: tilt the persistent wrapper once (data-tilt only auto-inits at page load); follows the mouse over the whole stage
+    if (window.VanillaTilt) VanillaTilt.init(byId("character-portrait-tilt"),{max: 15, speed: 600, perspective: 900, scale: 1.03, "mouse-event-element": "#character-stage"});
+    initPortraitShine();
+    byId("character-choose")?.addEventListener("click",() => { if (selectedCharacter) chooseCharacter(selectedCharacter,characterselectscreen); });
+    selectCharacter(Object.keys(characters)[0]);
+}
+/** Mode select -> character select. Refreshes the details so health / mana use the difficulty just picked. */
+function openCharacterSelect() {
+    applyCharacterLocks();
+    selectCharacter(selectedCharacter ?? Object.keys(characters)[0]);
+    fullSD(modescreen,characterselectscreen,"none","block");
+}
+/** Moves the portrait's shine band (style.css #character-portrait-art::after) with the tilt; fades it in over the stage. */
+function initPortraitShine() {
+    let tilt = byId("character-portrait-tilt"), stage = byId("character-stage");
+    if (!tilt || !stage) return;
+    tilt.addEventListener("tiltChange",(e) => {
+        tilt.style.setProperty("--shine-x",`${100 - e.detail.percentageX}%`); // band moves against the cursor, like light on a card
+        tilt.style.setProperty("--shine-y",`${100 - e.detail.percentageY}%`);
+    });
+    stage.addEventListener("mouseenter",() => tilt.style.setProperty("--shine-opacity","1"));
+    stage.addEventListener("mouseleave",() => tilt.style.setProperty("--shine-opacity","0"));
+}
+function selectCharacter(key) {
+    selectedCharacter = key;
+    document.querySelectorAll(".character-option").forEach((el) => el.classList.toggle("selected",el.dataset.character == key));
+    showCharacterDetails(key);
+}
+/** Fills the name, stat chips, description and starting kit for `key` (health scaled by the chosen difficulty). */
+function showCharacterDetails(key) {
+    let def = characters[key];
+    if (!def) return;
+    let base = newPlayer();
+    let st = {...{health: base.maxhealth, managain: base.managain, coins: base.coins, discards: base.maxdiscards}, ...def.stats};
+    let health = Math.round(st.health * difficultyScale("playerHealth"));
+    let mana = +stepRound(st.managain * difficultyScale("playerManaGain"),0.1).toFixed(1);
+    let locked = isLocked("characters",key);
+    let screen = byId("character-select");
+    screen.style.setProperty("--char-color",def.color);
+    byId("character-portrait-art").innerHTML = characterPortraitHTML(def); // inner element only, so the tilt wrapper survives
+    // The glare is clipped to the portrait's shape (style.css): the image itself, or the letter circle when there's no image
+    byId("character-portrait-tilt").style.setProperty("--portrait-mask",def.img ? `url("${def.img}")` : "radial-gradient(circle closest-side, black 70%, transparent 70%)");
+    byId("character-portrait").classList.toggle("locked",locked);
+    byId("character-name").textContent = def.formal;
+    byId("character-stat-details").innerHTML = `
+        <div class="character-stat"><span class="character-stat-value">${health}</span><span class="character-stat-label">Health</span></div>
+        <div class="character-stat"><span class="character-stat-value">${mana}</span><span class="character-stat-label">Mana / turn</span></div>
+        <div class="character-stat"><span class="character-stat-value">${st.coins}</span><span class="character-stat-label">Coda Coins</span></div>
+        <div class="character-stat"><span class="character-stat-value">${st.discards}</span><span class="character-stat-label">Discards</span></div>`;
+    let deck = def.deckNote ?? def.deck.map((c) => cards[c]?.formal ?? c).join(", ");
+    let relicsText = def.relicNote ?? def.relics.map((r) => relics[r]?.formal ?? r).join(", ");
+    let ult = ultimates[key];
+    let desc = byId("character-description");
+    desc.innerHTML = `
+        <p>${def.desc}</p>
+        ${deck ? `<p class="character-kit"><b>Cards:</b> ${deck}</p>` : ""}
+        ${relicsText ? `<p class="character-kit"><b>Relics:</b> ${relicsText}</p>` : ""}
+        ${ult ? `<p class="character-kit"><b>Ultimate: ${ult.formal}</b> — ${ult.desc} <i>(${ultimateRuleText(ult)})</i></p>` : ""}`;
+    annotateText(desc);
+    let choose = byId("character-choose");
+    if (choose) {
+        let unlock = locked ? unlocks[gatingUnlock("characters",key)] : null;
+        choose.disabled = locked || key != selectedCharacter;
+        choose.textContent = locked ? `🔒 Unlock: ${unlock?.formal ?? "?"}` : (key == selectedCharacter ? `PLAY AS ${def.formal.toUpperCase()}` : "CLICK TO SELECT");
+    }
+}
 function setStartMod(mod) {
     p1.ultimate = {key: mod, charge: 0, cooldownUntil: 0}; // Phase 4.12: innate character ultimate
     shopRerollAt = null; // Phase 5: a new run's shops each get their reroll back
+    shopFreeRerollAt = null;
     relicChosenAt = null;
     p1.removals = 0;
     p1.battlesFought = 0;
@@ -5962,45 +8145,38 @@ function setStartMod(mod) {
     if (mod == "nephew") {
         addToDeck("p1","spearman");
         addToDeck("p1","spearman");
+        addToDeck("p1","spearman");
     }
     if (mod == "janjo") {
-        let chosen = lootPick("standard");
+        let chosen;
         let tries = 0;
-        do {
+        do { // one Attack card (it used to be ||, so it always drew 100 times and kept the last pick, Attack or not)
             chosen = lootPick("standard");
             tries++;
-        } while (cards[chosen].type != "Attack" || tries < 100);
+        } while (cards[chosen]?.type != "Attack" && tries < 100);
         addToDeck("p1",chosen);
-        for (let i = 0; i < 1; i++) {
+        for (let i = 0; i < 5; i++) {
             let chosen = lootPick("standard");
             addToDeck("p1",chosen);
         }
         let chosenRelic = relicPick("standard",6);
         addRelic("p1",chosenRelic);
-        p1.maxhealth = 100;
-        p1.health = 100;
-        p1.maxdiscards = 1;
-        p1.coins = 100;
-        p1.discards = 1;
-        p1.managain = 4.5;
     }
     if (mod == "cheesedino") {
         addToDeck("p1",DINO);
         addToDeck("p1","cleaver");
         addToDeck("p1","deadstep");
     }
+    if (mod == "janjo") addRelic("p1","charredpan"); // on top of his random relic
     if (mod == "greg") {
-        addRelic("p1","goldenshovel");
-        addToDeck("p1",changePropertiesByQuery(structuredClone(cards.spearman),"?hp=15"),["setcard"]);
-        addToDeck("p1",changePropertiesByQuery(structuredClone(cards.spearman),"?hp=15"),["setcard"]);
-        p1.maxhealth = 120;
-        p1.health = 120;
-        p1.maxdiscards = 1;
-        p1.coins = 0;
-        p1.discards = 1;
-        p1.managain = 5;
-
+        addRelic("p1","gregsbox");
+        addToDeck("p1",changePropertiesByQuery(structuredClone(cards.spearman),"?hp=10"),["setcard"]);
+        addToDeck("p1",changePropertiesByQuery(structuredClone(cards.spearman),"?hp=10"),["setcard"]);
+        addToDeck("p1","iou");
+        addToDeck("p1","bandit");
+        addToDeck("p1","shield");
     }
+    applyCharacterStats(mod);
     p1.health *= difficultyScale("playerHealth");
     p1.maxhealth *= difficultyScale("playerHealth");
     p1.managain *= difficultyScale("playerManaGain");
@@ -6035,13 +8211,13 @@ const SPECIAL_EVENTS = {
                 for (let i = 0; i < 2; i++) {
                     let card = randKey(p1.deck);
                     card.hp *= randNum(7,9)/10;
-                    if (Object.hasOwn(card,"atk")) card.atk = Math.round(card.atk*randNum(8,9.5)/10);
-                    if (Object.hasOwn(card,"heal")) card.heal = Math.round(card.heal*randNum(8,9.5)/10);
+                    if (Object.hasOwn(card,"atk")) card.atk = Math.round(card.atk*randNum(9,9.5)/10);
+                    if (Object.hasOwn(card,"heal")) card.heal = Math.round(card.heal*randNum(9,9.5)/10);
                     if (Object.hasOwn(card,"cool") && randNum(1,2) == 1) card.cool += randNum(0,1);
                     if (Object.hasOwn(card,"coolleft")) card.coolleft += randNum(0,1);
                 }
             } else {
-                p1.health -= 80; // hit by the car
+                p1.health -= 60; // hit by the car
             }
             updateAdventureScreen();
         },
@@ -6056,6 +8232,7 @@ const SPECIAL_EVENTS = {
                 let blurb = liveText(deal.kind == "relic" ? def.advdesc : (def.advdesc ?? def.desc));
                 let opt = specialEvent.addOption(`<h2>${def.formal}</h2><p>${blurb}</p><p class="deal-cost">−${DEAL_MAX_HEALTH_COST} max health</p>`,i,special,wrap);
                 opt.classList.add("deal");
+                setRarityGlow(opt,deal.kind == "relic" ? def.rarity : cardRarityOf(deal.name));
             });
         },
         choose(choice,data,element) { takeDeal(element,dealPools.redstar[choice]); },
@@ -6097,6 +8274,41 @@ const SPECIAL_EVENTS = {
         },
         choose() {},
     },
+    loanshark: { // Greg pays something to cut his debt; deeper debt = worse tier (data.js locations.loanshark)
+        show(data,special) {
+            let tier = loanSharkTier(data);
+            if (!tier) return;
+            let debt = gregDebt();
+            let cut = Math.round(debt*tier.debtCut);
+            let wrap = specialEvent.createWrapper(special);
+            specialEvent.setTitle(`You owe ${debt} CC. Pay up:`,wrap);
+            let pool = Object.fromEntries(Object.entries(tier.choicepool).filter(([k]) => data.choices[k] && loanChoiceAllowed(data.choices[k])));
+            for (let i = 0; i < data.choicecount && Object.keys(pool).length; i++) {
+                let key = lib.weight(pool);
+                delete pool[key];
+                let c = data.choices[key];
+                let opt = specialEvent.addOption(`<h2>${c.h2}</h2><p>${c.p}</p><p class="deal-cost">Clears ${Math.round(tier.debtCut*100)}% of your debt (${cut} CC)</p>`,key,special,wrap);
+                opt.classList.add("deal");
+            }
+            Object.entries(data.alwaysChoice ?? {}).forEach(([key,c]) => {
+                let opt = specialEvent.addOption(`<h2>${c.h2}</h2><p>${c.p}</p>`,key,special,wrap);
+                if (c.startfight) opt.setAttribute("data-fight",c.startfight); // handleSpecialCard starts the battle
+            });
+        },
+        choose(choice,data) {
+            if (speciallock != false) return;
+            let c = data.choices[choice];
+            if (!c) return; // Refuse to Pay: the fight already started
+            focusedSpecial = null;
+            if (c.losecard == "choose") { // paid when a backpack card is clicked (backpackActions.loansharkcard)
+                pendingLoanChoice = choice;
+                focusedSpecial = "loansharkcard";
+                invspecial.innerHTML = "Click a card in your backpack to hand it over.";
+                return false; // Travel stays hidden until a card is given
+            }
+            payLoanShark(data,c);
+        },
+    },
     gainpower: { // max health 1, every deck card's stats doubled
         options: [{choice: 1, h2: "GAIN POWER", p: "BECOME THE ALMIGHTY"}],
         choose() {
@@ -6132,14 +8344,14 @@ const SPECIAL_EVENTS = {
             updateAdventureScreen();
         },
     },
-    unclemanstatue: { // a random card and some coins for 100 health
+    unclemanstatue: { // a random card and some coins for 50 health
         options: [{choice: 1, h2: "Climb the statue.", p: "Seems a little dangerous.. Surely isn't that bad.. right?"}],
         choose() {
             if (speciallock != false) return; // once per visit
             speciallock = true;
             addToDeck("p1",lootPick("standard"));
-            p1.health -= 100;
-            p1.coins += randNum(20,100);
+            p1.health -= 50;
+            p1.coins += randNum(30,130);
             if (p1.health < 1) p1.health = 1;
             updateAdventureScreen();
         },
@@ -6167,7 +8379,7 @@ const SPECIAL_EVENTS = {
     crowattack: { // lose two random cards or 80 health
         options: [
             {choice: 1, h2: "Throw cards at them!", p: "Lose 2 random cards."},
-            {choice: 2, h2: "Run through the crows.", p: "Rahh!! They can't attack me!! -80 health."},
+            {choice: 2, h2: "Run through the crows.", p: "Rahh!! They can't attack me!! -40 health."},
         ],
         choose(choice) {
             if (speciallock != false) return;
@@ -6175,7 +8387,7 @@ const SPECIAL_EVENTS = {
             if (choice == 1 && Object.keys(p1.deck).length > 2) {
                 sample(Object.keys(p1.deck),2).forEach((key) => delete p1.deck[key]);
             } else {
-                p1.health -= 80;
+                p1.health -= 40;
             }
             updateAdventureScreen();
         },
@@ -6210,7 +8422,7 @@ const SPECIAL_EVENTS = {
     cardtornado: { // two random cards or 80 health
         options: [
             {choice: 1, h2: "Block the Tornado With Your Backpack", p: "+2 random cards."},
-            {choice: 2, h2: "Run Through the Tornado", p: "-80 health."},
+            {choice: 2, h2: "Run Through the Tornado", p: "-60 health."},
         ],
         choose(choice) {
             if (speciallock != false) return;
@@ -6219,7 +8431,7 @@ const SPECIAL_EVENTS = {
                 addToDeck("p1",lootPick("standard"));
                 addToDeck("p1",lootPick("standard"));
             } else {
-                p1.health -= 80;
+                p1.health -= 60;
             }
         },
     },
@@ -6367,6 +8579,44 @@ const SPECIAL_EVENTS = {
             }
         },
     },
+    // Marco Labs: Experiment 1 (data.js lasermanipulation). Clicking the option arms backpackActions.laserharnesser.
+    laserharnesser: {
+        options: [{choice: 1, h2: "Insert a Card", p: "Put one of your attack cards into the harnesser. Who knows what comes out."}],
+        choose() {
+            if (speciallock != false) return;
+            focusedSpecial = "laserharnesser";
+            invspecial.innerHTML = "Click an attack card in your backpack to put it into the harnesser.";
+        },
+    },
+    // Marco Labs: Experiment 3 (data.js cloningbay). One flawed Quincy clone per visit, paid in health.
+    cloningbay: {
+        show(data,special) {
+            let wrap = specialEvent.createWrapper(special);
+            specialEvent.setTitle("Press a button:",wrap);
+            Object.entries(data.choices).forEach(([key,c]) => {
+                if (!meetsCondition(c.when)) return;
+                let opt = specialEvent.addOption(`<h2>${c.h2}</h2><p>${c.p}</p><p class="deal-cost">−${c.healthPrice ?? data.healthPrice} health</p>`,key,special,wrap);
+                setRarityGlow(opt,c.kind == "relic" ? relics[c.clone]?.rarity : cardRarityOf(c.clone));
+            });
+        },
+        choose(choice,data) {
+            let c = data.choices[choice];
+            if (speciallock != false || !c || !meetsCondition(c.when)) return;
+            let price = c.healthPrice ?? data.healthPrice;
+            if (p1.health <= price) {
+                invspecial.innerHTML = "You're too weak to give a sample.";
+                return;
+            }
+            speciallock = true;
+            p1.health -= price;
+            if (c.consumeRelic) delete p1.relics[c.consumeRelic];
+            if (c.kind == "relic") addRelic("p1",c.clone);
+            else addToDeck("p1",c.clone);
+            if (data.cloneFlag) setFlag(data.cloneFlag);
+            invspecial.innerHTML = `The pod drains, and out steps ${(c.kind == "relic" ? relics : cards)[c.clone]?.formal}.`;
+            updateAdventureScreen();
+        },
+    },
 };
 /** Builds an event's options from its entry (title + options, or its own show). */
 function showSpecialEvent(special,data) {
@@ -6375,15 +8625,47 @@ function showSpecialEvent(special,data) {
     let wrap = specialEvent.createWrapper(special);
     if (event.title) specialEvent.setTitle(event.title,wrap);
     let options = typeof event.options == "function" ? event.options(data) : event.options;
-    options.forEach((o) => {
-        let opt = specialEvent.addOption(`<h2${o.className ? ` class='${o.className}'` : ""}>${o.h2}</h2><p>${o.p}</p>`,o.choice,special,wrap);
+    options.filter((o) => meetsCondition(o.when)).forEach((o) => {
+        let opt = specialEvent.addOption(`<h2${o.className ? ` class='${o.className}'` : ""}>${resolveStoryText(o.h2)}</h2><p>${resolveStoryText(o.p)}</p>`,o.choice,special,wrap);
         Object.entries(o.attrs ?? {}).forEach(([k,v]) => opt.setAttribute(k,v));
     });
+}
+/** A custom choice's button: title, text, and an optional `needs` label (what its `when` asks for). Text can hold .IF{}. */
+function choiceOptionHtml(choice) {
+    return `<h2>${resolveStoryText(choice.h2)}</h2><p>${resolveStoryText(choice.p)}</p>${choiceExtrasHtml(choice)}`;
+}
+/** The small print under a choice: what it needs (`needs`) and its odds (`chance`). */
+function choiceExtrasHtml(choice) {
+    let needs = choice.needs ? `<p class="choice-needs">${resolveStoryText(choice.needs)}</p>` : "";
+    let odds = choice.chance != null ? `<p class="choice-odds" title="Chance it works">🎲 ${Math.round(choiceChance(choice)*100)}%</p>` : "";
+    return odds + needs; // the odds first, then what changes them
+}
+/**
+ * Phase 7.10: a choice's odds. `chance` (0-1) plus every `chanceBonus` entry whose `when` holds ({when, add}), e.g. better
+ * odds with a strong card: chanceBonus: [{when: {cardStat: ["atk", 40]}, add: 0.25}]. Kept between 0 and 1.
+ */
+function choiceChance(choice) {
+    let c = Number(choice.chance ?? 1) + Number(choice.chanceStep ?? 0)*Number(choice.uses ?? 0); // chanceStep: better odds each try (Wishing Well)
+    if (p1?.relics?.hustlerssleeve) c += p1.relics.hustlerssleeve.attr/100; // Hustler's Sleeve: things just go your way
+    (choice.chanceBonus ?? []).forEach((b) => { if (meetsCondition(b.when)) c += Number(b.add ?? 0); });
+    return Math.max(0,Math.min(1,c));
+}
+/** Rolls a `chance` choice: the choice itself on a success, its `fail` ({result, goto, ...effects}) on a failure. */
+function rollChoice(choice) {
+    if (choice.chance == null || Math.random() < choiceChance(choice)) return choice;
+    return {...(choice.fail ?? {}), failed: true};
+}
+/** The reward reroll button (card/relic rewards, card choices): free ones from Quincy's Orb first, then 15 coins each. */
+function showEventReroll() {
+    let btn = byId("reroll");
+    btn.innerHTML = freeRerolls > 0 ? "Reroll (free: Quincy's Orb)" : (p1.couponRerolls > 0 ? "Reroll (free: Reroll Coupon)" : "Reroll (15 coda coins)");
+    setShown(btn,rerolls > 0 || freeRerolls > 0);
 }
 function handleSpecial(special) {
     let data = curspecials[special];
     if (!rerolled && !["chooserelic","buycard","buyrelic"].includes(special)) { // those have their own rules (Phase 5)
         rerolls = tryAccess(data,"rerolls",5);
+        freeRerolls = rerolls > 0 ? quincyFreeRerolls() : 0; // a reward you can't reroll gets no free one either
         rerolled = true;
     }
     if (SPECIAL_EVENTS[special]) showSpecialEvent(special,data); // one-off events (Phase 6 registry)
@@ -6417,6 +8699,8 @@ function handleSpecial(special) {
         let possiblechoices = structuredClone(data.choices);
         for (let possible of Object.keys(possiblechoices)) {
             let choice = possiblechoices[possible];
+            if (!meetsCondition(choice.when)) { delete possiblechoices[possible]; continue; } // Phase 7: options that need something
+            if ((choice.once || choice.untilSuccess) && curlocation.usedChoices?.includes(possible)) { delete possiblechoices[possible]; continue; } // Phase 7.12: look-around options go once picked (untilSuccess: once it worked)
             if (Object.hasOwn(choice,"con")) {
                 if (typeof choice.con == "string") {
                     choice.con = [choice.con]
@@ -6445,12 +8729,12 @@ function handleSpecial(special) {
             }
             for (let j =0; j < choices.length; j++) {
                 let choice = data.choices[choices[j]];
-                let opt = specialEvent.addOption(`<h2>${choice.h2}</h2><p>${choice.p}</p>`,choices[j],special,specialdiv);
+                let opt = specialEvent.addOption(choiceOptionHtml(choice),choices[j],special,specialdiv);
             }
         } else {
             for (let j =0; j < Object.keys(possiblechoices).length; j++) {
                 let choice = data.choices[Object.keys(possiblechoices)[j]];
-                let opt = specialEvent.addOption(`<h2>${choice.h2}</h2><p>${choice.p}</p>`,Object.keys(possiblechoices)[j],special,specialdiv);
+                let opt = specialEvent.addOption(choiceOptionHtml(choice),Object.keys(possiblechoices)[j],special,specialdiv);
             }
         }
     }
@@ -6461,6 +8745,7 @@ function handleSpecial(special) {
         }
         for (let j =0; j < Object.keys(data.choices).length; j++) {
             let choice = data.choices[Object.keys(data.choices)[j]];
+            if (!meetsCondition(choice.when)) continue; // e.g. Construct's Hole: no jumping once you've filled it
             let opt = specialEvent.addOption(`<h2>${choice.specialheader}</h2><p>${choice.specialdesc}</p>`,Object.keys(data.choices)[j],special,specialdiv);
         }
     }
@@ -6471,6 +8756,7 @@ function handleSpecial(special) {
         }
         for (let j =0; j < Object.keys(data.choices).length; j++) {
             let choice = data.choices[Object.keys(data.choices)[j]];
+            if (!meetsCondition(choice.when)) continue; // e.g. Construct's Hole: no jumping once you've filled it
             let opt = specialEvent.addOption(`<h2>${choice.specialheader}</h2><p>${choice.specialdesc}</p>`,Object.keys(data.choices)[j],special,specialdiv);
         }
     }
@@ -6485,7 +8771,6 @@ function handleSpecial(special) {
         }
     }
     if (special == "gaincard" && textfinished == true) {
-        byId("reroll").innerHTML = "Reroll (15 coda coins)";
         // New Way
         setShown(offerwrapper,true);
         cardoffer.classList.remove("hide");
@@ -6502,14 +8787,14 @@ function handleSpecial(special) {
 
         offeredCard = changePropertiesByQuery(structuredClone(cards[cardName]),cardQuery);
         displayCard(cardoffer,offeredCard);
-        setShown(byId("reroll"),rerolls > 0);
+        showEventReroll();
     }
     if (special == "gainrelic" && textfinished == true) {
         setShown(offerwrapper,true);
         relicoffer.classList.remove("hide");
         offeredRelic = data.relicgain;
         displayRelic(relicoffer,relics[offeredRelic]);
-        setShown(byId("reroll"),rerolls > 0);
+        showEventReroll();
         // (it used to also addRelic here, on top of the click, so every offered relic was given twice)
     }
     if (special == "choosecard") {
@@ -6521,10 +8806,7 @@ function handleSpecial(special) {
         setShopCardSlots(tryAccess(data,"slots",SHOP_CARD_SLOTS)); // the event decides (default 5)
         shopCardSlots().forEach(function(element) {
             {
-                let tempLootTable = "standard";
-                if (tryAccess(data,"cardloottable") && Object.hasOwn(cardLootTables,tryAccess(data,"cardloottable"))) {
-                    tempLootTable = data.cardloottable;
-                }
+                let tempLootTable = cardTable(data?.cardloottable) ? data.cardloottable : "standard";
                 let card = structuredClone(shopcards[lootPick(tempLootTable,shopUniques)]); // its own copy (rolls used to change the shared template)
                 shopUniques.push(card.name);
                 shopOffers[element.id] = card;
@@ -6568,11 +8850,18 @@ function handleSpecial(special) {
                     }
                 }
                 displayCard(element,card);
+                setRarityGlow(element,cardRarityOf(card.name));
                 element.setAttribute("data-card",card.name);
                 byId(element.getAttribute("id").replace("-main","-tag")).innerHTML = "";
             }
         });
-        setShown(byId("reroll"),rerolls > 0);
+        showEventReroll();
+    }
+    if (special == "cardpacks") {
+        setShown(embtnWrap,true);
+        embtn.innerHTML = "Open Shop";
+        emtitle.innerHTML = "Card Packs";
+        renderCardPackShop(data);
     }
     if (special == "buycard") {
         setShown(embtnWrap,true);
@@ -6590,15 +8879,14 @@ function handleSpecial(special) {
         buildShopSlots("relic",tryAccess(data,"slots",SHOP_RELIC_SLOTS)).forEach((element) => fillShopRelicSlot(element,data,shopRelics));
         if (!Object.hasOwn(curspecials,"buycard")) addShopServices();
         shopData = data;
-        showShopReroll();
-        setShown(byId("reroll"),rerolls > 0);
+        showShopReroll(); // (a leftover choose-card line here hid it again: rerolls is 0 in shops)
     }
     if (Object.hasOwn(data,"showopt")) {
         let specialdiv = specialEvent.createWrapper(special);
         let info = specials[special];
         let opt1 = specialEvent.addOption(`<h2>${info.formal}</h2><p>${info.desc}</p>`,special,"focus-special",specialdiv);
     } else {
-        if (["upgcard","sacrificecard","infernalfoil","energizer","destroycard","duplicatecard","diamondfoil","gamble"].includes(special)) {
+        if (["upgcard","sacrificecard","infernalfoil","energizer","destroycard","duplicatecard","diamondfoil","gamble","showcard"].includes(special)) {
             focusedSpecial = special;
         }
     }
@@ -6612,13 +8900,15 @@ function enterAdventureScreen() {
     showLocationText();
     resetLocationUI();
     if (applySkipOutcome()) return; // the skip swapped in another location and already drew it
+    renderBattleRewards();
     claimArrivalRewards();
     if (claimOncePerVisit("autosave")) saveRun(); // once per stop, before anything there is used
     setProceedPrompt();
-    runLocationSpecials();
+    if (runLocationSpecials()) return; // a special swapped the location's specials and already redrew the screen
     setTravelButtons();
     showInventoryHint();
     annotateText(loretxt);
+    revealNewStoryText();
     updateAdventureScreen();
 }
 /** Title, description and story text. Text without "||" pages is finished at once. */
@@ -6628,6 +8918,11 @@ function showLocationText() {
     if (!curlocation.loretext.includes("||")) {
         currenttext = curlocation.loretext;
         textfinished = true;
+        if (claimOncePerVisit("storyreveal")) storyRevealFrom = 0; // a one-page story types out too, once
+    } else if (!textfinished && currenttext == "" && currenttextnum == 0) { // arriving: the first page shows (and types) without a Next click
+        storyRevealFrom = 0;
+        currenttext = curlocation.loretext.split("||")[0];
+        currenttextnum = 1;
     }
     loretxt.innerHTML = curlocation.loretext;
 }
@@ -6650,7 +8945,7 @@ function resetLocationUI() {
 function applySkipOutcome() {
     if (skippedAlt) { skippedAlt = false; return false; }
     if (!skipped) return false;
-    let prevLocation = locations[locationsarr[curlocationindex-1]];
+    let prevLocation = locationData(locationsarr[curlocationindex-1]);
     let skipalt = tryAccess(prevLocation,"skipalt");
     if (skipalt && curlocation.name != skipalt) {
         if (skipalt == "none") locationsarr.splice(curlocationindex,1);
@@ -6682,7 +8977,17 @@ function claimArrivalRewards() {
     if (curlocation.arrivalcoins && claimOncePerVisit("arrivalcoins")) {
         p1.coins += curlocation.arrivalcoins;
     }
+    // an item the stop hands you (Quincy's House: Quincy's Orb); waits for the story text, and a skipped stop gives none
+    if (curlocation.arrivalitem && textfinished && !skipped && claimOncePerVisit("arrivalitem")) {
+        addItem("p1",curlocation.arrivalitem); // owning it already changes nothing
+        byId("aftertext").innerHTML += `<p>You got ${items[curlocation.arrivalitem]?.formal ?? curlocation.arrivalitem}!</p>`;
+    }
     // ultimate charge waits for the story text, and a skipped stop gives none
+    // relics that act once per stop (Clerk Quincy); waits for the story text, and a skipped stop doesn't count
+    if (textfinished && !skipped && claimOncePerVisit("relicarrive")) runRelicHooks("onArrive");
+    if (curlocation.journal && textfinished && !skipped && claimOncePerVisit("journal")) addJournal(curlocation.journal); // Phase 7.12
+    // Phase 7.8: a flag only for really getting here: a declined fight still visits its victory stop, but skipped
+    if (curlocation.arrivalflag && !skipped && claimOncePerVisit("arrivalflag")) setFlag(curlocation.arrivalflag);
     if (curlocation.ultimatecharge && textfinished && !skipped && p1.ultimate && claimOncePerVisit("ultimatecharge")) {
         addUltimateCharge(curlocation.ultimatecharge);
         byId("aftertext").innerHTML += `<p>Your ultimate (${ultimateDef()?.formal}) gained ${curlocation.ultimatecharge} charge.</p>`;
@@ -6697,29 +9002,283 @@ function setProceedPrompt() {
             setTravelAction("fight");
         }
     } else {
-        let nextIndex = Math.min(curlocationindex+1, locationsarr.length-1);
-        proceedtxt.innerHTML = "Travel To Next Location: "+locations[locationsarr[nextIndex]].formal;
+        let nextIndex = nextStopIndex(curlocationindex);
+        let nextStop = locationData(locationsarr[nextIndex]) ?? locationData(locationsarr[locationsarr.length-1]); // past the end: the last stop, as before
+        proceedtxt.innerHTML = "Travel To Next Location: "+nextStop.formal;
         setTravelAction("travel");
     }
     proceeddesc.innerHTML = curlocation.proceedtext;
 }
-/** Builds the location's specials once its story text is finished. Skipped locations get none. */
+/**
+ * Builds the location's specials once its story text is finished. Skipped locations get none.
+ * Returns true when a special (conchange) swapped in new specials and redrew the screen itself: the caller stops,
+ * and so does this loop (it used to carry on over the old list and build the new specials' options a second time).
+ */
 function runLocationSpecials() {
-    if (!Object.hasOwn(curlocation,"special") || skipped) {
+    if (!skipped && sceneActive()) { // Phase 7.5: the conversation's replies come before the location's specials
+        curspecials = {};
+        if (textfinished) showSceneReplies();
+        return false;
+    }
+    if (!Object.hasOwn(curlocation,"special") || (skipped && !curlocation.token)) { // a crossroads always shows its options (it hides Travel)
         curspecials = {};
         return;
     }
     curspecials = structuredClone(curlocation.special);
     if (typeof curspecials != "object" || !textfinished) return;
     for (let special in curspecials) {
-        if (["buycard","choosecard"].includes(special)) setShown(byId("shop-cards-container"),true);
+        if (["buycard","choosecard","cardpacks"].includes(special)) setShown(byId("shop-cards-container"),true);
         if (["buyrelic","chooserelic"].includes(special)) setShown(byId("shop-relics-container"),true);
-        handleSpecial(special);
+        if (handleSpecial(special) === false) return true;
     }
+    return false;
+}
+/**
+ * Styles the speaker at the start of each story page: "You: hi" -> <span class="speaker">You:</span> hi (style.css .speaker).
+ * A speaker is 1-3 capitalised words (letters, digits, ' . -) or "???", then a colon, at the very start of a page
+ * (text start or after <br>). "It read:" (lowercase word) and markup like ".bold{You}:" are left alone.
+ */
+const SPEAKER_AT_PAGE_START = /(^|<br>)(\s*)((?:[A-Z0-9][\w'.-]*|\?{2,})(?: (?:[A-Z0-9][\w'.-]*|\?{2,})){0,2}):/g;
+function markSpeakers(html) {
+    return String(html ?? "").replace(SPEAKER_AT_PAGE_START,(m,start,space,name) => start+space+speakerHtml(name));
+}
+/**
+ * A round portrait. focus = [x, y, zoom] (data.js speakers): the point of the image (0-1 from its top left) that sits
+ * in the middle of the circle, and how many times the circle's width the image is drawn. No focus: centred, cropped to fill.
+ */
+function speakerPortraitHtml(src,focus) {
+    let style = focus ? ` style="--fx: ${focus[0]}; --fy: ${focus[1]}; --zoom: ${focus[2] ?? 1}"` : "";
+    return `<span class="speaker-portrait${focus ? " focused" : ""}"${style}><img src="${src}" alt=""></span>`;
+}
+/** Phase 7.6: a speaker's name, coloured (and with a portrait) from data.js `speakers`; "You" is the current character. */
+function speakerHtml(name) {
+    let look = name == "You" ? characters[startmod] : speakers[name.toLowerCase().replaceAll(" ","")];
+    let style = look?.color ? ` style="--speaker-color: ${look.color}"` : "";
+    let img = look?.img ? speakerPortraitHtml(look.img,look.focus ?? (name == "You" ? speakers[startmod]?.focus : null)) : "";
+    return `<span class="speaker${look?.color ? " has-color" : ""}"${style}>${img}${name}:</span>`;
+}
+/**
+ * Story text a choice adds after you pick it (Phase 7: a choice's `result`; "||" = new paragraph). Kept for this stop only:
+ * redraws show it again, travelling clears it.
+ */
+var choiceResults = {at: -1, pages: []};
+function showChoiceResult(text) {
+    if (!text) return;
+    if (choiceResults.at !== curlocationindex) choiceResults = {at: curlocationindex, pages: []};
+    let freshFrom = choiceResults.pages.length;
+    choiceResults.pages.push(...resolveStoryText(text).split("||"));
+    loretxt.innerHTML = markSpeakers(currenttext) + choiceResultsHtml(freshFrom);
+    annotateText(loretxt);
+}
+/** The results as story paragraphs; pages from index `freshFrom` on fade in. */
+function choiceResultsHtml(freshFrom = Infinity) {
+    if (choiceResults.at !== curlocationindex) return "";
+    return choiceResults.pages.map((page,i) => {
+        let isNew = i >= freshFrom;
+        return `<br><span class="story-result${isNew ? " story-new" : ""}">${markSpeakers(page.trim())}</span>`;
+    }).join("");
+}
+// -- SCENES (Phase 7.5): conversations with replies --
+/**
+ * A location's `scene`: {start: "start", nodes: {id: {text, next, choices: [{say, p, needs, when, goto, cost, ...effects}]}}}.
+ * The story box shows the conversation so far: a node's text ("||" pages, read with Next), then "You: <reply>", then the
+ * next node. While the current node has replies they replace the location's specials and Travel; a reply with no `goto`
+ * (or a node with no replies) ends the scene, and the location's specials appear as usual.
+ * `next` chains a node straight into another. Text can hold .IF{}. A reply takes the same effects as a custom choice
+ * (setflag, coins, heal, gainrelic, gaincard, gainitem...) plus `cost` (coins; hidden by `when: {minCoins}` if you like).
+ */
+function sceneNodeText(scene, id) {
+    let pages = [], last = id, guard = 0;
+    while (id && scene.nodes[id] && guard++ < 50) {
+        last = id;
+        pages.push(resolveStoryText(scene.nodes[id].text ?? ""));
+        id = scene.nodes[id].choices ? null : scene.nodes[id].next;
+    }
+    return {text: pages.filter((p) => p.trim() != "").join("||"), last};
+}
+/** On arrival: the scene's first node becomes the story text. */
+var sceneStarting = null; // the location whose scene is starting (resolveStoryText reads its sceneVars)
+function startScene(loc) {
+    loc.sceneVars = structuredClone(loc.scene.vars ?? {}); // numbers the replies change (vars: {price: -40}), shown with .VAR{price}
+    sceneStarting = loc;
+    let {text, last} = sceneNodeText(loc.scene, loc.scene.start ?? "start");
+    sceneStarting = null;
+    loc.loretext = text;
+    loc.sceneNode = last;
+}
+/** The current node's replies you can pick ({reply, i}); none = the scene is over. */
+function sceneReplies() {
+    let node = curlocation?.scene?.nodes?.[curlocation.sceneNode];
+    return (node?.choices ?? []).map((reply,i) => ({reply, i})).filter(({reply}) => meetsCondition(reply.when));
+}
+function sceneActive() { return sceneReplies().length > 0; }
+function showSceneReplies() {
+    let wrap = specialEvent.createWrapper("scene");
+    wrap.classList.add("scene-replies");
+    sceneReplies().forEach(({reply, i}) => {
+        let p = reply.p ? `<p>${resolveStoryText(reply.p)}</p>` : "";
+        specialEvent.addOption(`<h2>“${resolveStoryText(reply.say)}”</h2>${p}${choiceExtrasHtml(reply)}`,i,"scene",wrap).classList.add("scene-reply");
+    });
+}
+// -- SHOW A CARD (Phase 7.11): your deck as something to talk about --
+/**
+ * Location special `showcard`: click one of your cards to show (or give) it to someone; they react to that card.
+ *   showcard: {prompt: "Click a card to show the Collector.", give: false, reactions: [
+ *       {card: "spearman", result: "...", coins: 10},            // this exact card
+ *       {match: {minAtk: 40}, result: "..."},                     // or a card like this: minAtk, minHp, minRarity, maxRarity, minLevel
+ *       {result: "Collector: A {card}? Hm."},                     // no card / match = anything else
+ *   ]}
+ * First reaction that fits wins; "{card}" in its text is the card's name. Reactions take choice effects (coins, heal, gainrelic,
+ * setflag, journal...) and `when`. `give: true` (or a reaction's own `give`) takes the card. Once per visit.
+ */
+function cardMatches(card,match) {
+    if (!match) return true;
+    let rarity = cardRarityOf(card.name);
+    const tests = {
+        minAtk: (v) => Number(card.atk ?? 0) >= v, minHp: (v) => Number(card.hp ?? 0) >= v,
+        minRarity: (v) => rarity >= v, maxRarity: (v) => rarity <= v, minLevel: (v) => Number(card.level ?? 0) >= v,
+    };
+    return Object.entries(match).every(([k,v]) => tests[k] ? tests[k](v) : (console.warn("showcard: unknown match key",k), false));
+}
+function showCardToSomeone(key,card) {
+    let data = curspecials.showcard;
+    if (!data || !card || curlocation.cardShown) return;
+    let reaction = (data.reactions ?? []).find((r) => (!r.card || r.card == card.name) && cardMatches(card,r.match) && meetsCondition(r.when));
+    if (!reaction) return;
+    let give = reaction.give ?? data.give;
+    if (give && Object.keys(p1.deck).length < 2) { invspecial.innerHTML = "Can't give away your last card!"; return; }
+    curlocation.cardShown = true;
+    let name = card.formal ?? card.name;
+    if (give) delete p1.deck[key];
+    let r = rollChoice(reaction); // a reaction can have chance / fail too (the Card Magician)
+    let after = r.cardaction && p1.deck[key] ? applyCardAction(key,r.cardaction) : name; // cardaction: "upgrade" / "transform" the shown card
+    applyChoiceEffects(r);
+    showChoiceResult(String(r.result ?? "").replaceAll("{card}",name).replaceAll("{newcard}",after));
+    focusedSpecial = null;
+    invspecial.innerHTML = give ? `You gave away ${card.formal ?? card.name}.` : "";
+    if (curlocation.forceaction) setShown(travelbtn,true);
+    updateAdventureScreen();
+}
+// -- FIGHT FRAMING (Phase 7.14): what you said before a fight changes it --
+/** A choice's `framing: "name"` applies balanceRules.fightFraming[name] to the fight at the same stop (then it's used up). */
+function applyFightFraming() {
+    let f = Run.fightFraming;
+    Run.fightFraming = null;
+    let here = [];
+    if (f && f.at == curStopKey()) here.push(f);
+    // framing: {name, at: "stop"}: set earlier, used at the first fight at that stop
+    let later = Run.laterFramings ?? [];
+    here.push(...later.filter((l) => l.at == "loc:"+curlocation?.name));
+    Run.laterFramings = later.filter((l) => l.at != "loc:"+curlocation?.name);
+    here.forEach((h) => {
+        let rule = balanceRules.fightFraming?.[h.name];
+        if (!rule) return console.warn("fightFraming: no balanceRules.fightFraming entry",h.name);
+        if (rule.enemyHealth) p2.health = Math.round(p2.health*rule.enemyHealth);
+    });
+}
+// -- JOURNAL (Phase 7.12): this run's story so far and what you found out --
+/** Writes a discovery down ({title, text}); the same title is written once. Text can hold .IF{}. */
+function addJournal(entry) {
+    if (!entry?.title || Run.journal.some((e) => e.title == entry.title)) return;
+    Run.journal.push({title: resolveStoryText(entry.title), text: resolveStoryText(entry.text ?? ""), at: curlocation?.formal ?? ""});
+    let btn = byId("journal-btn");
+    if (btn) { btn.classList.remove("journal-new"); void btn.offsetWidth; btn.classList.add("journal-new"); }
+}
+/** Keeps the story of the stop you're leaving, as far as you read it. */
+function logStoryOfStop() {
+    let text = (textfinished ? curlocation.loretext.replaceAll("||","<br>") : currenttext) + choiceResultsHtml();
+    if (!String(text).trim() || skipped) return;
+    let last = Run.storyLog.at(-1);
+    if (last && last.title == curlocation.formal && last.text == text) return;
+    Run.storyLog.push({title: curlocation.formal, text});
+}
+function renderJournal() {
+    let found = byId("journal-discoveries"), log = byId("journal-story");
+    if (!found || !log) return;
+    found.innerHTML = Run.journal.length ? Run.journal.map((e) =>
+        `<div class="journal-entry"><h3>${e.title}</h3><p class="journal-at">${e.at}</p><p>${e.text}</p></div>`).join("")
+        : `<p class="journal-empty">Nothing written down yet.</p>`;
+    log.innerHTML = Run.storyLog.length ? Run.storyLog.map((e) =>
+        `<div class="journal-entry"><h3>${e.title}</h3><p>${markSpeakers(e.text)}</p></div>`).join("")
+        : `<p class="journal-empty">The journey has only just begun.</p>`;
+    annotateText(found);
+    annotateText(log);
+}
+byId("journal-btn")?.addEventListener("click",() => { renderJournal(); openTab("journal-story-tablink","journalstorytab"); });
+// -- TYPEWRITER (Phase 7.6): a new story page types itself out; a click on the text or Next shows it all at once --
+var storyRevealFrom = null; // where in currenttext the page still to type starts (null = nothing to type)
+var typewriter = null;      // the page being typed: {finish()}
+const TYPEWRITER = {charsPerSecond: 90, maxSeconds: 2.5}; // long pages speed up to finish within maxSeconds
+function storyHtmlWithReveal() {
+    if (storyRevealFrom == null || storyRevealFrom > currenttext.length) return markSpeakers(currenttext);
+    return markSpeakers(currenttext.slice(0,storyRevealFrom)) + `<span class="story-reveal">${markSpeakers(currenttext.slice(storyRevealFrom))}</span>`;
+}
+/** Starts typing the page marked by storyHtmlWithReveal (after annotateText has turned its markup into HTML). */
+function revealNewStoryText() {
+    typewriter?.finish();
+    let el = loretxt.querySelector(".story-reveal");
+    storyRevealFrom = null;
+    if (!el) return;
+    let walker = document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+    let nodes = [];
+    while (walker.nextNode()) nodes.push({node: walker.currentNode, text: walker.currentNode.nodeValue});
+    let total = nodes.reduce((n,t) => n+t.text.length,0);
+    if (total == 0) return;
+    nodes.forEach((t) => { t.node.nodeValue = ""; });
+    el.querySelectorAll("img").forEach((img) => img.classList.add("typing-hidden"));
+    let wrapper = byId("special-wrapper");
+    wrapper.classList.add("story-typing"); // choices wait until the page is typed
+    let perTick = Math.max(1,Math.ceil(total / (TYPEWRITER.maxSeconds*60)), Math.round(TYPEWRITER.charsPerSecond/60));
+    let shown = 0, timer;
+    const draw = () => {
+        let left = shown;
+        nodes.forEach((t) => { let n = Math.min(t.text.length,Math.max(0,left)); t.node.nodeValue = t.text.slice(0,n); left -= t.text.length; });
+    };
+    const finish = () => {
+        clearInterval(timer);
+        shown = total; draw();
+        el.querySelectorAll("img").forEach((img) => img.classList.remove("typing-hidden"));
+        wrapper.classList.remove("story-typing");
+        if (typewriter?.finish === finish) typewriter = null;
+    };
+    timer = setInterval(() => { shown += perTick; if (shown >= total) finish(); else draw(); },1000/60);
+    typewriter = {finish};
+}
+/** True if a page was still typing (it's now shown whole): the click that did it shouldn't also advance. */
+function finishTypewriter() {
+    if (!typewriter) return false;
+    typewriter.finish();
+    return true;
+}
+loretxt.addEventListener("click",() => finishTypewriter());
+/** Picks reply `i`: its effects, then "You: ..." and the next node are added to the story and shown. */
+function chooseSceneReply(i) {
+    let node = curlocation.scene?.nodes?.[curlocation.sceneNode];
+    let reply = node?.choices?.[i];
+    if (!reply || !textfinished || !meetsCondition(reply.when)) return;
+    let cost = typeof reply.cost == "string" ? Number(curlocation.sceneVars?.[reply.cost] ?? 0) : reply.cost; // a var name: that scene number
+    if (cost) {
+        if (p1.coins < cost && startmod != "greg") return; // Greg can go into debt, as in shops
+        p1.coins -= cost;
+    }
+    let said = reply.line ?? `You: ${reply.say}`;
+    reply = rollChoice(reply); // a failed `chance` reply goes to its fail.goto
+    applyChoiceEffects(reply);
+    playAudio("sounds/pop.mp3");
+    let shownPages = curlocation.loretext.split("||").length;
+    let next = reply.goto ? sceneNodeText(curlocation.scene,reply.goto) : {text: "", last: null};
+    let line = resolveStoryText(said); // `line`: what you actually say, if not the button text
+    let result = reply.result ? "<br>" + resolveStoryText(reply.result) : ""; // a reply's `result`: narration right after you speak
+    curlocation.loretext += "||" + line + result + (next.text ? "<br>" + next.text : "");
+    curlocation.sceneNode = next.last;
+    currenttextnum = shownPages;
+    textfinished = false;
+    showNextStoryPage();
+    updateAdventureScreen();
 }
 /** While "||" story pages remain: Next / Skip Dialogue. Afterwards: Travel (hidden by forceaction) / Skip. */
 function setTravelButtons() {
-    loretxt.innerHTML = currenttext;
+    loretxt.innerHTML = storyHtmlWithReveal() + choiceResultsHtml();
     if (curlocation.loretext.includes("||") && !textfinished) {
         setTravelAction("next");
         setAltTravelAction("skipdialogue");
@@ -6729,9 +9288,12 @@ function setTravelButtons() {
     }
     setAltTravelAction("skip");
     setShown(alttravelbtn,Object.hasOwn(curlocation,"skipallowed"));
-    setShown(travelbtn,!(Object.hasOwn(curlocation,"forceaction") && speciallock == false));
-    setShown(proceedtxt,true);
-    setShown(proceeddesc,true);
+    let forced = (Object.hasOwn(curlocation,"forceaction") && speciallock == false) // a choice must be made first
+        || (!skipped && sceneActive()) // or a reply, mid-conversation
+        || pendingPick != null; // or a card to pick (a choice's pickcard)
+    setShown(travelbtn,!forced);
+    setShown(proceedtxt,!forced); // no "Travel To Next Location" heading or its proceedtext while there's no Travel button
+    setShown(proceeddesc,!forced);
 }
 /** Backpack hint for specials that work by clicking a deck card. Colours: style.css [data-hint]. */
 const INVENTORY_HINTS = {
@@ -6741,11 +9303,12 @@ const INVENTORY_HINTS = {
     energizer: "Click a card to add an energizer foil to it.",
     diamondfoil: "Click a card to apply a diamond foil.",
     duplicatecard: "Click a card to duplicate.",
+    showcard: "Click a card to show it.",
 };
 function showInventoryHint() {
     if (Object.keys(curspecials).length == 0) return; // keep whatever the last action said
     let key = Object.keys(curspecials).find((s) => INVENTORY_HINTS[s]);
-    invspecial.innerHTML = key ? INVENTORY_HINTS[key] : "";
+    invspecial.innerHTML = key ? (curspecials[key]?.prompt ?? INVENTORY_HINTS[key]) : ""; // a special's own `prompt` wins
     if (key) invspecial.dataset.hint = key;
     else delete invspecial.dataset.hint;
 }
@@ -6769,6 +9332,11 @@ function updateAdventureScreen() {
     });
     renderTileTable(itemdiv,"itemstable",Object.keys(p1.items),rowlen,(td,key) => {
         displayItem(td,p1.items[key]);
+        if (items[key]?.coupon) { // coupons: click to use / ready
+            td.classList.add("coupon-tile");
+            td.classList.toggle("coupon-ready",p1.readyCoupon == key);
+            td.addEventListener("click",() => useCoupon(key));
+        }
     });
     playerpower = deckPower(p1.deck);
     powertxt.innerHTML = "POWER: "+playerpower;
@@ -6781,6 +9349,8 @@ function renderAdventureStats() {
     <p>
         ${p1.managain} Mana Gain | ${Math.floor(p1.maxdiscards)} Discards
     </p>
+    ${p1.couponRerolls > 0 ? `<p>${p1.couponRerolls} free reroll${p1.couponRerolls == 1 ? "" : "s"} (Reroll Coupon)</p>` : ""}
+    ${p1.readyCoupon && p1.items[p1.readyCoupon] ? `<p>Ready: ${items[p1.readyCoupon]?.formal}</p>` : ""}
     `;
     statsdiv.insertAdjacentHTML("beforeend",ultimateSummaryHTML());
 }
@@ -6835,7 +9405,60 @@ function scaleCardStats(card,mult,{hp = mult, atk = mult, heal = mult} = {}) {
     if (Object.hasOwn(card,"atk")) card.atk = Math.round(card.atk*atk);
     if (Object.hasOwn(card,"heal")) card.heal = Math.round(card.heal*heal);
 }
+// -- LOAN SHARK (Greg) --
+var pendingLoanChoice = null;
+function gregDebt() {
+    return Math.max(0, -p1.coins);
+}
+/** The Loan Shark's tier for Greg's current debt (the highest one reached), or null below the first. */
+function loanSharkTier(data = locations.loanshark?.special?.loanshark) {
+    let debt = gregDebt();
+    let reached = Object.values(data?.tiers ?? {}).filter((t) => debt >= t.minDebt);
+    return reached.sort((a,b) => b.minDebt - a.minDebt)[0] ?? null;
+}
+function loanChoiceAllowed(c) {
+    let cons = [].concat(c.con ?? []);
+    if (cons.includes("haverelic") && Object.keys(p1.relics).length < 1) return false;
+    if (cons.includes("havecommonrelic") && !Object.keys(p1.relics).some((k) => relics[k]?.rarity == 1)) return false;
+    if (cons.includes("disposablecard") && Object.keys(p1.deck).length < 2) return false;
+    return true;
+}
+/** Takes the payment, then cuts the debt by the tier's debtCut. cardKey: the card picked for losecard "choose". */
+function payLoanShark(data,c,cardKey = null) {
+    let tier = loanSharkTier(data);
+    if (!tier) return;
+    if (c.startingmana) p1.startingmana = Math.max(0, p1.startingmana + c.startingmana);
+    if (c.managain) p1.managain = Math.max(1, p1.managain + c.managain);
+    if (c.maxhealth) {
+        p1.maxhealth = Math.max(1, p1.maxhealth + c.maxhealth);
+        capPlayerHealth();
+    }
+    if (c.gainitem) addItem("p1",c.gainitem[0],c.gainitem[1]);
+    for (let i = 0; i < (c.loserelics ?? 0); i++) {
+        let owned = Object.keys(p1.relics).filter((k) => c.rarity == null || relics[k]?.rarity == c.rarity);
+        if (owned.length) delete p1.relics[randItem(owned)];
+    }
+    if (c.losecard == "toplevel" && Object.keys(p1.deck).length > 1) {
+        let top = Math.max(...Object.values(p1.deck).map((d) => d.level ?? 0));
+        delete p1.deck[randItem(Object.keys(p1.deck).filter((k) => (p1.deck[k].level ?? 0) == top))];
+    }
+    if (cardKey) delete p1.deck[cardKey];
+    document.querySelectorAll("#special-wrapper [data-fight]").forEach((el) => el.removeAttribute("data-fight")); // paid: no fight anymore
+    let cut = Math.round(gregDebt()*tier.debtCut);
+    p1.coins += cut;
+    speciallock = true;
+    invspecial.innerHTML = `The Loan Shark takes it. ${cut} CC of debt cleared.`;
+    updateAdventureScreen();
+}
 const backpackActions = {
+    loansharkcard(key) {
+        if (Object.keys(p1.deck).length < 2 || pendingLoanChoice == null) return;
+        let data = curlocation.special?.loanshark;
+        payLoanShark(data,data.choices[pendingLoanChoice],key);
+        pendingLoanChoice = null;
+        focusedSpecial = null;
+        setShown(travelbtn,true);
+    },
     shopupgrade(key) { upgradeForCoins(key); },
     shopremove(key) { removeFromDeckForCoins(key); },
     destroycard(key,card) {
@@ -6959,6 +9582,26 @@ const backpackActions = {
         invspecial.innerHTML = "Card Duplicated!";
         updateAdventureScreen();
     },
+    laserharnesser(key,card) { // Marco Labs Experiment 1: one card per visit, outcome rolled from the location's data
+        let data = curlocation.special?.laserharnesser;
+        if (!data || speciallock != false) return;
+        if (data.needs && !(card[data.needs] > 0)) {
+            invspecial.innerHTML = "That card doesn't fit. It needs an attack stat.";
+            return;
+        }
+        speciallock = true;
+        focusedSpecial = null;
+        // a cooldown cut can't help a card already at 1 (or 0): that roll is left out instead of wasted
+        let possible = Object.entries(data.outcomes).filter(([k,o]) => !(o.coolChange < 0 && !(card.cool > 1)));
+        let outcome = data.outcomes[lib.weight(Object.fromEntries(possible.map(([k,o]) => [k,o.weight])))];
+        if (outcome.atkMult && Object.hasOwn(card,"atk")) card.atk = Math.round(card.atk*outcome.atkMult);
+        if (outcome.hpMult) card.hp = Math.max(1, Math.round(card.hp*outcome.hpMult));
+        if (outcome.coolChange) changeCardCool(card,outcome.coolChange);
+        invspecial.innerHTML = `${outcome.h2}! ${card.formal}: ${outcome.p}`;
+        updateAdventureScreen();
+    },
+    showcard(key,card) { showCardToSomeone(key,card ?? p1.deck[key]); }, // Phase 7.11
+    pickcard(key) { finishCardPick(key); }, // a choice's pickcard
     givecard(key) { // e.g. Filo River's toll when you can't pay
         if (speciallock != false) return;
         if (Object.keys(p1.deck).length < 2) {
@@ -6991,11 +9634,8 @@ togglecardmode.addEventListener('click',function() {
     }
 })
 drawbtn.addEventListener('click',function(){
-    if (p1.mana >= 3 && turn == 1 && reloading == false && drawableKeys(p1).length > 0) {
-        p1.mana -= 3;
-        if (Object.keys(p1.relics).includes("lightningbean")) {
-            p1.mana += 1;
-        }
+    if (p1.mana >= drawCost("p1") && turn == 1 && reloading == false && drawableKeys(p1).length > 0) {
+        payDraw("p1");
         if (currentmode == "Custom" && customtype == "industrial") {
             dealCard("p1","factory");
         } else {
@@ -7053,6 +9693,7 @@ function startNewRun() {
     resetStoryText();
     rerolled = false;
     rerolls = 0;
+    freeRerolls = 0;
     selectedUids = [];
     gametitle.innerHTML = "QUEST FOR BEAN";
     setShown(byId("changelog-btn"),true);
@@ -7083,7 +9724,7 @@ Array.from(document.getElementsByClassName("modes")).forEach(function(element) {
         let cleaned = id.replace("mode","");
         cleaned = cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
         currentmode = cleaned;
-        fullSD(modescreen,startmodsscreen,"none","flex");
+        openCharacterSelect(); // was fullSD(modescreen,startmodsscreen,"none","flex"): the old #startingmods screen, kept for now
     });
 });
 Array.from(document.getElementsByClassName("startmods")).forEach(function(element) {
@@ -7093,38 +9734,188 @@ Array.from(document.getElementsByClassName("startmods")).forEach(function(elemen
             return false;
         }
         if (element.classList.contains("locked")) return false; // Phase 4.12c: locked character
-        startmod = element.getAttribute("data-character");
-        setStartMod(startmod);
-        fullSD(startmodsscreen,adventurescreen,"none","block");
-        window.setTimeout(enterAdventureScreen,200);
-        document.body.style.overflowY = "scroll";
-        document.body.style.height = null;
-        document.body.style.width = null;
+        chooseCharacter(element.getAttribute("data-character"),startmodsscreen);
     });
 });
+/** Starts the run as this character, leaving the character screen `from` (old #startingmods or new #character-select). */
+function chooseCharacter(key,from) {
+    if (debouncetimer < 30) return false; // ignore the click that opened the screen
+    if (isLocked("characters",key)) return false;
+    startmod = key;
+    setStartMod(startmod);
+    curlocation = visitLocation(locationsarr[curlocationindex]); // again: the first stop was visited before the character was known (Phase 7.3 variants)
+    fullSD(from,adventurescreen,"none","block");
+    window.setTimeout(enterAdventureScreen,200);
+    document.body.style.overflowY = "scroll";
+    document.body.style.height = null;
+    document.body.style.width = null;
+}
 Array.from(document.getElementsByClassName("reroll")).forEach(function(element) {
     element.addEventListener('click', function() {
         if (curspecials && (Object.hasOwn(curspecials,"buycard") || Object.hasOwn(curspecials,"buyrelic"))) {
             rerollShop(); // Phase 5: shops have their own single reroll
             return;
         }
-        if (rerolls > 0 && (p1.coins >= 15 || startmod == "greg")) {
-            p1.coins -= 15;
-            rerolls -= 1;
+        if (freeRerolls > 0 || (rerolls > 0 && (p1.couponRerolls > 0 || p1.coins >= 15 || startmod == "greg"))) {
+            if (freeRerolls > 0) freeRerolls -= 1; // Quincy's Orb
+            else {
+                if (!spendCouponReroll()) p1.coins -= 15; // a Reroll Coupon makes it free
+                rerolls -= 1;
+            }
             rerolled = true;
             unlockCounters.total_rerolls += 1;
             if (unlockCounters.total_rerolls >= INSATIABLE_REROLLS) {
                 addUnlock("a2");
             }
             
-            if (rerolls <= 0) {
+            if (rerolls <= 0 && freeRerolls <= 0) {
                 setShown(byId("reroll"),false);
             }
             enterAdventureScreen();
         }
     });
 });
+/** What a choice does to the player: health, max health, coins, stats, items, cards, relics, flags (custom choices and scene replies). */
+function applyChoiceEffects(data) {
+    if (Object.hasOwn(data,"maxheal")) p1.maxhealth += data.maxheal; // max health first, so a heal in the same choice can use it
+    if (Object.hasOwn(data,"heal")) {
+        p1.health += data.heal;
+        if (data.heal < 0) checkDead(); // a choice that costs health can end the run (Storage Racks)
+    }
+    if (data.healfull) p1.health = Math.max(p1.health,p1.maxhealth); // to full, without counting as overheal (Life Capsule)
+    if (Object.hasOwn(data,"heal") || Object.hasOwn(data,"maxheal")) capPlayerHealth(); // never above max (it used to skip this with maxheal: Rictor's Garden went to 1049/315)
+    if (Object.hasOwn(data,"coins")) {
+        p1.coins += Array.isArray(data.coins) ? randNum(data.coins[0],data.coins[1]) : data.coins; // [min, max]: a random amount
+    }
+    if (Object.hasOwn(data,"managain")) {
+        p1.managain += data.managain;
+    }
+    if (Object.hasOwn(data,"startingmana")) {
+        p1.startingmana += data.startingmana;
+    }
+    if (Object.hasOwn(data,"maxdiscards")) {
+        p1.maxdiscards += data.maxdiscards;
+    }
+    if (Object.hasOwn(data,"gainitem")) {
+        addItem("p1",data.gainitem[0],data.gainitem[1]);
+    }
+    if (Object.hasOwn(data,"gaincard")) {
+        addToDeck("p1",data.gaincard);
+    }
+    if (Object.hasOwn(data,"gainrelic")) {
+        addRelic("p1",data.gainrelic);
+        // relicattr: the new relic's attr (a number, or a scene var's name: the Prize Catch's freshness after the haggle)
+        if (data.relicattr != null && p1.relics[data.gainrelic]) {
+            p1.relics[data.gainrelic].attr = typeof data.relicattr == "string" ? Number(curlocation?.sceneVars?.[data.relicattr] ?? 0) : data.relicattr;
+        }
+    }
+    if (data.vars && curlocation?.sceneVars) { // scene numbers: each value is added, then kept within scene.varsMin / varsMax
+        let lo = curlocation.scene?.varsMin ?? {}, hi = curlocation.scene?.varsMax ?? {};
+        for (let [k,v] of Object.entries(data.vars)) {
+            let n = Number(curlocation.sceneVars[k] ?? 0) + v;
+            if (lo[k] != null) n = Math.max(lo[k],n);
+            if (hi[k] != null) n = Math.min(hi[k],n);
+            curlocation.sceneVars[k] = n;
+        }
+    }
+    if (Object.hasOwn(data,"setflag")) setFlag(data.setflag); // run memory: later stops can check it (meetsCondition)
+    if (Object.hasOwn(data,"clearflag")) clearFlag(data.clearflag);
+    if (Object.hasOwn(data,"loseitem")) {
+        removeItem("p1",data.loseitem[0],data.loseitem[1]);
+    }
+    if (data.journal) addJournal(data.journal);
+    if (typeof data.framing == "string") Run.fightFraming = {at: curStopKey(), name: data.framing}; // Phase 7.14: changes this stop's fight
+    else if (data.framing?.at) (Run.laterFramings ??= []).push({at: "loc:"+data.framing.at, name: data.framing.name}); // or a fight further on
+    applyRandomRewards(data);
+    if (data.losecard) { // a card of that name leaves the deck (Ghost Warrior: bury the shield)
+        let key = Object.keys(p1.deck).find((k) => p1.deck[k].name == data.losecard);
+        if (key && Object.keys(p1.deck).length > 1) delete p1.deck[key];
+    }
+    if (data.skipnext) skipNextStop();
+    if (data.gotoloc) setLoc("setloc",[curlocationindex,data.gotoloc]); // the next stop becomes this one (a fight, a hidden place)
+    if (data.pickcard) startCardPick(data.pickcard);
+}
+/** randomcard: "table" (or true), randomrelic: "table" (or true), randomitem: n (from itemDropPool). Says what you got. */
+function applyRandomRewards(data) {
+    let got = [];
+    if (data.randomcard) {
+        let name = lootPick(data.randomcard === true ? "standard" : data.randomcard);
+        if (name && addToDeck("p1",name) !== false) got.push(cards[name]?.formal ?? name);
+    }
+    if (data.randomrelic) {
+        let name = relicPick(data.randomrelic === true ? "standard" : data.randomrelic);
+        if (name) { addRelic("p1",name); got.push(relics[name]?.formal ?? name); }
+    }
+    for (let i = 0; i < Number(data.randomitem ?? 0); i++) {
+        let pool = Object.fromEntries(Object.entries(itemDropPool).filter(([name]) => items[name]).map(([name,d]) => [name,d.weight]));
+        let name = lib.weight(pool);
+        if (name) { addItem("p1",name,1); got.push(items[name]?.formal ?? name); }
+    }
+    got.forEach((name) => { byId("aftertext").innerHTML += `<p>You got ${name}!</p>`; });
+}
+/** skipnext: the next stop is passed over (a fight's victory stop goes with it). */
+function skipNextStop() {
+    let i = nextStopIndex(curlocationindex);
+    if (i >= locationsarr.length) return;
+    let then = locationData(locationsarr[i])?.then;
+    locationsarr.splice(i,1);
+    if (then && locationsarr[i] == then) locationsarr.splice(i,1);
+}
+// -- PICK A CARD: a choice's `pickcard` asks you to click a backpack card --
+/**
+ * pickcard: {action: "remove" | "upgrade" | "transform", prompt, result, chance, fail: "transform", failResult}
+ *   upgrade = the card's next upgrade (or +15% stats with none left), transform = a random other card. "{card}" = its name.
+ * Travel waits until a card is picked.
+ */
+var pendingPick = null;
+function startCardPick(pick) {
+    pendingPick = pick;
+    focusedSpecial = "pickcard";
+    invspecial.innerHTML = pick.prompt ?? "Click a card in your backpack.";
+    setTravelButtons();
+}
+/** Does `action` to the deck card at `key`; returns the name of the card you end up with. */
+function applyCardAction(key,action) {
+    let card = p1.deck[key];
+    let name = card.formal ?? card.name;
+    if (action == "remove") { delete p1.deck[key]; return name; }
+    if (action == "upgrade") {
+        let before = card.level ?? 0;
+        if (card.upgrades) levelUpDefault(card,1);
+        if ((card.level ?? 0) == before) scaleCardStats(card,1.15); // no upgrade left: a plain stat boost
+        return name;
+    }
+    if (action == "coat") { // Feebolum Coating: more attack, but the card starts every battle Brittle (onCardEntersBoard)
+        card.feebolum = true;
+        scaleCardStats(card,1,{atk: balanceRules.feebolumCoat.atkMult});
+        return name;
+    }
+    if (action == "transform") {
+        let into = lootPick("standard",[card.name]);
+        delete p1.deck[key];
+        addToDeck("p1",into);
+        return cards[into]?.formal ?? into;
+    }
+    return name;
+}
+function finishCardPick(key) {
+    let pick = pendingPick;
+    if (!pick || !p1.deck[key]) return;
+    if (["remove","transform"].includes(pick.action) && Object.keys(p1.deck).length < 2) { invspecial.innerHTML = "Can't do that to your last card!"; return; }
+    if (pick.action == "coat" && p1.deck[key].feebolum) { invspecial.innerHTML = "That card is already coated."; return; }
+    let before = p1.deck[key].formal ?? p1.deck[key].name;
+    let ok = pick.chance == null || Math.random() < pick.chance;
+    let action = ok ? pick.action : pick.fail;
+    let after = action ? applyCardAction(key,action) : before;
+    pendingPick = null;
+    focusedSpecial = null;
+    invspecial.innerHTML = "";
+    setTravelButtons(); // first: it redraws the story raw; showChoiceResult then adds the result and turns the markup into HTML
+    showChoiceResult(String((ok ? pick.result : pick.failResult) ?? "").replaceAll("{card}",before).replaceAll("{newcard}",after));
+    updateAdventureScreen();
+}
 function handleSpecialCard(element) {
+    if (element.getAttribute("data-special") == "scene") return chooseSceneReply(Number(element.getAttribute("data-choice")));
     if (element.hasAttribute("data-fight")) {
         if (element.hasAttribute("data-cost")) {
             p1.coins -= Number(element.getAttribute("data-cost"));
@@ -7161,6 +9952,11 @@ function handleSpecialCard(element) {
     if (special == "custom") {
         // using data.id, you can add special stuff for custom events
         data = tryAccess(curlocation.special.custom.choices,choice,{});
+        if (data.once) {
+            if (curlocation.usedChoices?.includes(String(choice))) return;
+            (curlocation.usedChoices ??= []).push(String(choice));
+            element.classList.add("used");
+        }
     }
     if (special == "setstage") {
         data = tryAccess(curlocation.special.setstage.choices,choice,{});
@@ -7184,39 +9980,15 @@ function handleSpecialCard(element) {
             return;
         }
     }
-    if (Object.hasOwn(data,"heal")) {
-        p1.health += data.heal;
-        if (!tryAccess(data,"maxheal")) {
-            capPlayerHealth();
-        }
+    let picked = data;
+    if (special == "custom") data = rollChoice(data); // Phase 7.10: a `chance` choice can fail (its `fail` happens instead)
+    if (special == "custom") {
+        picked.uses = (picked.uses ?? 0) + 1; // chanceStep counts tries
+        if (picked.untilSuccess && !data.failed) (curlocation.usedChoices ??= []).push(String(choice)); // tried until it worked, then gone
     }
-    if (Object.hasOwn(data,"maxheal")) {
-        p1.maxhealth += data.maxheal;
-    }
-    if (Object.hasOwn(data,"coins")) {
-        p1.coins += data.coins;
-    }
-    if (Object.hasOwn(data,"managain")) {
-        p1.managain += data.managain;
-    }
-    if (Object.hasOwn(data,"startingmana")) {
-        p1.startingmana += data.startingmana;
-    }
-    if (Object.hasOwn(data,"maxdiscards")) {
-        p1.maxdiscards += data.maxdiscards;
-    }
-    if (Object.hasOwn(data,"gainitem")) {
-        addItem("p1",data.gainitem[0],data.gainitem[1]);
-    }
-    if (Object.hasOwn(data,"gaincard")) {
-        addToDeck("p1",data.gaincard);
-    }
-    if (Object.hasOwn(data,"gainrelic")) {
-        addRelic("p1",data.gainrelic);
-    }
-    if (Object.hasOwn(data,"loseitem")) {
-        removeItem("p1",data.loseitem[0],data.loseitem[1]);
-    }
+    applyChoiceEffects(data);
+    if (special == "custom") showChoiceResult(data.result); // Phase 7: what happened, as story text
+    if (special == "custom") refreshCustomChoices(); // flags, odds and once-only options may have changed
     if (special == "focus-special") {
         focusedSpecial = choice;
         if (choice == "shopupgrade") invspecial.innerHTML = "Click a card in your backpack to upgrade it.";
@@ -7261,7 +10033,7 @@ function handleSpecialCard(element) {
     if (SPECIAL_EVENTS[special]?.choose(choice,data,element) === false) con2 = false; // one-off events (Phase 6 registry); false = not finished
     element.classList.add("chosen");
     
-    if (Object.hasOwn(data,"choices") && Object.hasOwn(data.choices[choice],"actiontext")) {
+    if (Object.hasOwn(data,"choices") && Object.hasOwn(data.choices[choice] ?? {},"actiontext")) { // ?? {}: Loan Shark's Refuse isn't in choices
         byId("aftertext").innerHTML += data.choices[choice].actiontext;
         annotateText(byId("aftertext"));
     }
@@ -7273,13 +10045,36 @@ function handleSpecialCard(element) {
         byId("aftertext").innerHTML += curlocation.actiontext;
         annotateText(byId("aftertext"));
     }
-    if (con2) {
+    if (con2 && !pendingPick) {
         setShown(travelbtn,true);
     }
     updateAdventureScreen();
 }
+/**
+ * Redraws a stop's choices in place (custom, setstage, setloc) after a pick: odds, `when` and `once` can have changed
+ * (a custom choice can hide a setstage one: Construct's Hole). Picked ones stay marked.
+ */
+function refreshCustomChoices() {
+    for (let kind of ["custom","setstage","setloc"]) {
+        let old = document.querySelector(`#special-wrapper .special[data-special="${kind}"]`);
+        if (!old || !curspecials[kind]) continue;
+        let chosen = [...old.querySelectorAll(".specialcard.chosen")].map((el) => el.getAttribute("data-choice"));
+        curspecials[kind] = curlocation.special[kind];
+        handleSpecial(kind);
+        let fresh = [...document.querySelectorAll(`#special-wrapper .special[data-special="${kind}"]`)].pop();
+        if (!fresh || fresh == old) continue;
+        old.replaceWith(fresh);
+        fresh.querySelectorAll(".specialcard").forEach((el) => { if (chosen.includes(el.getAttribute("data-choice"))) el.classList.add("chosen"); });
+        annotateText(fresh);
+    }
+}
 /** Click on a shop / choose-card slot (Phase 5: slots are built per event by buildShopSlots). */
 function onShopSlotClick(element) {
+        if (curspecials && Object.hasOwn(curspecials,"cardpacks")) {
+            if (element.hasAttribute("data-pack")) buyCardPack(element);
+            else if (element.hasAttribute("data-card")) pickPackCard(element);
+            return;
+        }
         if (curspecials && Object.hasOwn(curspecials,"chooserelic") && element.hasAttribute("data-relic")) {
             takeChoiceRelic(element);
             return;
@@ -7290,6 +10085,7 @@ function onShopSlotClick(element) {
                 return false;
             }
             let num = Object.keys(curspecials).includes("choosecard");
+            if (speciallock === true) return; // one pick per visit (every slot used to give a card: Cosmetic Shop, DO NOT OPEN)
             let offer = shopOffers[element.id];
             if (offer) addToDeck("p1",structuredClone(offer),["setcard"]); // exactly the version shown
             else addToDeck("p1",element.getAttribute("data-card"));
@@ -7328,6 +10124,7 @@ function setAltTravelAction(action) {
 }
 /** Story text starts over at the next location / battle. */
 function resetStoryText() {
+    choiceResults = {at: -1, pages: []};
     currenttext = "";
     textfinished = false;
     currenttextnum = 0;
@@ -7340,6 +10137,7 @@ function clearSpecialBorders() {
  * @param {string} action defaults to the button's current action
  */
 function travel(action = travelAction) {
+    if (pendingPick) return; // a card has to be picked first
     skipped = false;
     speciallock = false;
     speciallock2 = false;
@@ -7349,9 +10147,10 @@ function travel(action = travelAction) {
     if (curlocation.special?.custom?.choicesmade) curlocation.special.custom.choicesmade = 0;
     if (action == "travel") travelToNextLocation();
     if (action == "fight") beginLocationFight();
-    if (action == "next") showNextStoryPage();
+    if (action == "next" && !finishTypewriter()) showNextStoryPage(); // a click mid-typing just finishes the page
 }
 function travelToNextLocation() {
+    logStoryOfStop();
     if (curlocation.name == "danceclubsign") skipped = true;
     if (curlocation.name == "trafficlordvictory") return reachCoda();
     nextLoc();
@@ -7371,7 +10170,7 @@ function travelToNextLocation() {
 }
 /** End of part 1: pay the Traffic Lord's 600 CC toll and return to the menu to continue. */
 function reachCoda() {
-    p1.coins -= 600;
+    p1.coins -= 300;
     fullSD(adventurescreen,menuscreen,"none","block");
     sob = 2;
     gametitle.innerHTML = "Coda At Last!";
@@ -7383,6 +10182,7 @@ function reachCoda() {
     saveRun();
 }
 function beginLocationFight() {
+    logStoryOfStop();
     startBattle(curlocation.proceedspecial.split("|")[1]);
     fullSD(adventurescreen,gamescreen,"none","block");
     resetStoryText();
@@ -7392,6 +10192,7 @@ function beginLocationFight() {
 function showNextStoryPage() {
     if (!curlocation.loretext.includes("||") || textfinished) return;
     let pages = curlocation.loretext.split("||");
+    storyRevealFrom = currenttext.length; // Phase 7.6: this page types itself out
     currenttext += (currenttextnum > 0 ? "<br>" : "") + pages[currenttextnum];
     if (currenttextnum >= pages.length-1) {
         textfinished = true;
@@ -7412,6 +10213,7 @@ function altTravel(action = altTravelAction) {
         adventurescreen.style.opacity = 0;
         resetStoryText();
         rerolls = 0;
+        freeRerolls = 0;
         window.setTimeout(enterAdventureScreen,200);
     } else {
         currenttext = curlocation.loretext.replaceAll("||","<br>");
@@ -7463,12 +10265,19 @@ function annotateText(element) {
     } while (tri < 20 && zehtml.includes("${"));
     for (let i =0; i < annot_in.length; i++) {
         let annot = annot_in[i];
-        if (element.innerText.includes(annot.replace("~~{","")) == false) {
+        // textContent, not innerText: innerText leaves out text in visibility:hidden elements (card tooltips until hovered)
+        if (element.textContent.includes(annot.replace("~~{","")) == false) {
             continue;
         }
-        let tries = 0;
+        // no fixed cap (it was 20 per marker, so long text like the changelog showed the rest raw): keep going while
+        // each pass converts one; stop if a pass makes no progress (a marker without its closing brace)
+        // works on a string and writes the element once per marker (writing it after every conversion took ~1.7 s for the info window)
+        let marker = annot.replace("~~{","");
+        let html = element.innerHTML;
+        let left = html.split(marker).length - 1;
+        let progressed;
         do {
-            let zetext = element.innerHTML;
+            let zetext = html;
             let annot1 = annot_out[i].split("|||")[0];
             let annot2 = annot_out[i].split("|||")[1];
             let zespecial;
@@ -7494,11 +10303,12 @@ function annotateText(element) {
             if (zespecial) {
                 zetext = textslice1.replace(annot.replace("~~{",""),"")+textslice2.replace(zespecial,annot1.replace("zespecial",zespecial)).replace("~~","").replace("{","")+textslice3.replace("}",annot2);
             }
-            element.innerHTML = zetext;
-            
-            tries++;
-            
-        } while (element.innerHTML.includes(annot.replace("~~{","")) && tries < 20);
+            html = zetext;
+            let nowLeft = html.split(marker).length - 1;
+            progressed = nowLeft < left;
+            left = nowLeft;
+        } while (left > 0 && progressed);
+        element.innerHTML = html;
     }
 }
 /** Turns the .bold{...} style markup in the info windows (changelog, data tabs, saves) into formatting. */
@@ -7654,7 +10464,9 @@ document.addEventListener('keydown', function(event) {
 });
 // (2^3)-(1*3)
 function addUnlock(unlock) {
-    if (currentUnlocks.includes(unlock) == false && loadedUnlocks.includes(unlock) == false && Object.keys(unlocks).includes(unlock)) {
+    loadedUnlocks = mergeUnlocks(storedUnlocks(), loadedUnlocks); // earned in another tab: no second notification
+    currentUnlocks = loadedUnlocks;
+    if (!hasUnlock(unlock) && Object.keys(unlocks).includes(unlock)) {
         currentUnlocks += unlock+";";
         byId("unlocks-txt").value = currentUnlocks;
         
@@ -7671,10 +10483,10 @@ function hasUnlock(unlock) {
     let text = loadedUnlocks.split(";");
     return text.includes(unlock);
 }
+/** Adds the unlock code in the text box (and anything stored) to your unlocks. It never removes any. */
 function loadUnlocks() {
     unlocksLoaded = true;
-    loadedUnlocks = byId("unlocks-txt").value;
-    currentUnlocks = loadedUnlocks;
+    loadedUnlocks = mergeUnlocks(storedUnlocks(), loadedUnlocks, byId("unlocks-txt").value);
     saveUnlocks();
     applyCharacterLocks();
 }
@@ -7711,10 +10523,12 @@ function init() {
     loadStoredUnlocks();
     refreshSaveUI();
     describeCharacters();
+    buildCharacterSelect();
     applyCharacterLocks();
     annotateModals(); // after the data tabs exist, as before
     dragElement(document.getElementById("cheat-menu"));
     responsive();
     watchCardTileSizes();
+    setupConsumableScroll();
 }
 init();
