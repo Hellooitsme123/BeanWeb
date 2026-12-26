@@ -1163,6 +1163,17 @@ function growHp(card,amount) {
     card.maxhp = maxHp(card) + amount;
 }
 /** Adds to the player's overheal block, or starts one that lasts until their next turn ends. */
+/** IOU: 1 mana per debtPerMana debt; after fullRateMana mana, each next one needs extraStep more debt than the last (200 ×5, then 250, 300...). */
+function iouMana(debt) {
+    let {debtPerMana, fullRateMana, extraStep} = balanceRules.iou;
+    let mana = 0, need = debtPerMana;
+    while (debt >= need) {
+        debt -= need;
+        mana++;
+        if (mana >= fullRateMana) need += extraStep;
+    }
+    return mana;
+}
 /** Charred Pan: adds to the block you already have (only the first block effect stops damage), else starts one. */
 function gainPanBlock(amount) {
     let time = balanceRules.charredPan.time;
@@ -1566,6 +1577,11 @@ function setCardTileSize(elem) {
 function watchCardTileSizes() {
     window.matchMedia(NARROW_SCREEN).addEventListener("change",() => document.querySelectorAll(".card-tile").forEach(setCardTileSize));
 }
+/** The small stat icons on card tiles (also used on the character select screen). */
+const STAT_ICONS = {
+    heart: "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f1/Heart_coraz%C3%B3n.svg/250px-Heart_coraz%C3%B3n.svg.png",
+    sword: "https://cdn-icons-png.flaticon.com/512/9774/9774388.png",
+};
 function displayCard(elem,card) {
     // size: CARD_TILE_SIZES above; position, border and art layout: .card-tile in style.css
     elem.classList.remove("relic-tile","consumable-tile");
@@ -1630,10 +1646,10 @@ function displayCard(elem,card) {
             cardText.innerHTML += `<span class='mana-display stat-mana'></span> ${manaCost(card)} &ensp;`;
         }
         if (Object.hasOwn(card,"hp")) {
-            cardText.innerHTML += `<img class='stat-icon' src='https://upload.wikimedia.org/wikipedia/commons/thumb/f/f1/Heart_coraz%C3%B3n.svg/250px-Heart_coraz%C3%B3n.svg.png'> ${card.hp} &ensp;`;
+            cardText.innerHTML += `<img class='stat-icon' src='${STAT_ICONS.heart}'> ${card.hp} &ensp;`;
         }
         if (Object.hasOwn(card,"atk")) {
-            cardText.innerHTML += `<img class='stat-icon' src='https://cdn-icons-png.flaticon.com/512/9774/9774388.png'> ${card.atk ?? 0} &ensp;`;
+            cardText.innerHTML += `<img class='stat-icon' src='${STAT_ICONS.sword}'> ${card.atk ?? 0} &ensp;`;
         }
         if (card.name == "beanfactory") {
             cardText.innerHTML += `<span class="card-size" title="Bean Factory level">Lv ${levelForXp(factoryXp(card))}</span> &ensp;`;
@@ -4529,7 +4545,7 @@ function renderBattleRewards() {
         if (entry.kind == "relic") renderRelicReward(row,entry,i);
         if (entry.kind == "item" || entry.kind == "coupon") renderItemReward(row,entry,i);
     });
-    if (r.list.length == 0) panel.insertAdjacentHTML("beforeend",`<p class="rw-none">No other drops this time.</p>`);
+    if (r.list.length == 0) panel.insertAdjacentHTML("beforeend",`<p class="rw-none">No other drops.</p>`);
 }
 /** One reward slot like a shop slot: asp-1 > asp-main (+ asp-tag). Returns the asp-main. */
 function rewardSlot(row,id,kind,tag) {
@@ -6970,6 +6986,15 @@ const CARD_ABILITIES = {
     enrage: {
         use(card,ctx) { addPlayerEffect(ctx.strmain,"strength",{multiplier:card.stat,time:1}); },
     },
+    iou: { // Greg's: mana from your debt (balanceRules.iou), then 1 shield (a defense effect that blocks the next hit)
+        use(card,ctx) {
+            let debt = Math.max(0,-(ctx.user.coins ?? 0)); // only Greg can be in debt
+            let mana = iouMana(debt);
+            ctx.user.mana += mana;
+            addPlayerEffect(ctx.strmain,"defense",{multiplier:0,time:2,defended:false});
+            if (ctx.user == p1) showEventText(mana > 0 ? `IOU: +${mana} mana from ${debt} debt, and a shield!` : "IOU: no debt to cash in, but you get a shield.","mana");
+        },
+    },
     defensivestance: {
         use(card,ctx) { addPlayerEffect(ctx.strmain,"defense",{multiplier:card.stat,time:2,defended:false,}); },
     },
@@ -7659,7 +7684,7 @@ function playerRounds() {
 function ultimateStatus() {
     let def = ultimateDef(), u = p1.ultimate;
     if (!def) return {ready: false, reason: "No ultimate"};
-    if (def.chargeuse && u.charge < def.chargeuse) return {ready: false, reason: `Charge ${u.charge}/${def.chargeuse}`};
+    if (def.chargeuse && u.charge < def.chargeuse) return {ready: false, reason: ``}; // Charge ${u.charge}/${def.chargeuse}
     if (def.battlecool && (p1.battlesFought ?? 0) < u.cooldownUntil) {
         let left = u.cooldownUntil - (p1.battlesFought ?? 0);
         return {ready: false, reason: `Recharging: ${left} more battle${left > 1 ? "s" : ""}`};
@@ -8112,11 +8137,12 @@ function showCharacterDetails(key) {
     byId("character-portrait-tilt").style.setProperty("--portrait-mask",def.img ? `url("${def.img}")` : "radial-gradient(circle closest-side, black 70%, transparent 70%)");
     byId("character-portrait").classList.toggle("locked",locked);
     byId("character-name").textContent = def.formal;
+    // One line of stats with the card tiles' own icons (heart, mana orb), plus a coin and a discard card in the same style
     byId("character-stat-details").innerHTML = `
-        <div class="character-stat"><span class="character-stat-value">${health}</span><span class="character-stat-label">Health</span></div>
-        <div class="character-stat"><span class="character-stat-value">${mana}</span><span class="character-stat-label">Mana / turn</span></div>
-        <div class="character-stat"><span class="character-stat-value">${st.coins}</span><span class="character-stat-label">Coda Coins</span></div>
-        <div class="character-stat"><span class="character-stat-value">${st.discards}</span><span class="character-stat-label">Discards</span></div>`;
+        <span class="character-stat" title="Health"><img class="stat-icon" src="${STAT_ICONS.heart}" alt="">${health}</span>
+        <span class="character-stat" title="Mana: ${base.startingmana} to start each battle, +${mana} every turn"><span class="mana-display stat-mana"></span>${base.startingmana}<small>+</small>${mana}</span>
+        <span class="character-stat${st.coins < 0 ? " in-debt" : ""}" title="Coda Coins"><span class="stat-coin"></span>${st.coins}</span>
+        <span class="character-stat" title="Discards each turn"><span class="stat-discard"></span>${st.discards}</span>`;
     let deck = def.deckNote ?? def.deck.map((c) => cards[c]?.formal ?? c).join(", ");
     let relicsText = def.relicNote ?? def.relics.map((r) => relics[r]?.formal ?? r).join(", ");
     let ult = ultimates[key];

@@ -91,6 +91,7 @@ Mechanics in this update (not already listed further down):
   - Message in a Bottle: the note inside depends on what you did earlier in the run.
   - The Quarry is back at the end of Feebole: pick the Feebole Mines or the Mystic Forest. Each path has its first stop now, before the end of this update.
 - Story dialogue portraits are centred on the character's face.
+- IOU (Greg's starting card) works now; it had no code, so it did nothing. It gives 1 mana per 200 debt (the 6th mana needs 250 more, the 7th 300 more...), then a shield that blocks the next hit on you.
 - Text markup (.bold{}, .plus{}...) no longer stops after 20 of one kind per block, so long text like the changelog and the info window's card, relic and location lists now formats fully. The formatter is also about 5× faster on big blocks.
 - Cheese Dino's run: he sets out out of loyalty to UncleMan, who doesn't trust the Nephew to find the Bean Duplicator. His factory gate is empty when he passes it (no fight with himself), and he picks up his Red Star Medallion from his booth. Uncleman's House and Uncle Rictor have new lines for him.
 - Bosses:

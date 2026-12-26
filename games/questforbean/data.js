@@ -4195,8 +4195,8 @@ var characters = {
         formal: "Greg",
         color: "rgb(208, 113, 113)",
         img: "img/characters/greg.png",
-        desc: "Greg's credit is bad, so he stopped checking. He can go into .bold{debt} in shops, at the cost of certain sharks chasing after him...",
-        stats: {health: 120, managain: 5, coins: -100, discards: 1},
+        desc: "Homeless man. Greg's can go into .bold{debt} in shops, at the cost of certain sharks chasing after him...",
+        stats: {health: 120, managain: 5, coins: -300, discards: 1},
         deck: ["spearman","spearman","iou","bandit","shield"],
         deckNote: "2 Spearmen (10hp), IOU, Bandit, Shield",
         relics: ["gregsbox"],
@@ -5333,7 +5333,7 @@ var cards = {
         name: "iou",
         formal: "IOU",
         hp: 20,
-        manause: 3,
+        manause: 0,
         uses: 1,
         coolleft: 0,
         cool: 1,
@@ -6981,6 +6981,7 @@ var RELIC_PRICES = {1: 75, 2: 100, 3: 150, 4: 225, 5: 350}; // relics use their 
 var balanceRules = {
     // Phase 7.14: fight framing (a choice's `framing` before a fight at the same stop). enemyHealth multiplies the enemy's health. NEW, veto?
     trafficLord: {manaDrainEvery: 8, manaDrainAmount: 3}, // Traffic Lord's Mana Drain: every N turns (both sides count, so 8 = every 4th of his), -amount mana and no discards
+    iou: {debtPerMana: 200, fullRateMana: 5, extraStep: 50}, // Greg's IOU card: mana from debt (200 each for the first 5, then 250, 300...)
     emberMelon: {damageDealtPct: 100, damageTakenMult: 3}, // Horned Ember Melon (2 battles): your cards +100% atk (Strength mod); hits on you ×3
     charredPan: {time: 2}, // Charred Pan: turns its block lasts (refreshed by each new burn)
     feebolumCoat: {atkMult: 1.25, brittle: 1}, // Feebolum Coating (Feebole event): coated card's attack ×atkMult, Brittle (level) every battle

@@ -46,7 +46,7 @@ All are in data.js. The relics and fight framings were approved on 2026-12-26.
 - [ ] **Story lint** (`node docs/gen-story-md.js`): currently 0 errors, 0 warnings. Keep it that way.
 
 ### Shipping
-- [ ] **Commit** in readable chunks: engine, events, relics, docs. Nothing from this work is committed yet. Leave out files that shouldn't ship (`.mcp.json`, `.vscode/mcp.json`, scratch pages like `redstarroom.html` unless they're meant to).
+- [x] **Commit** (2026-12-26, on `dev`: assets, game, simulator, docs, then a final commit with the character-select stats and IOU). In readable chunks: engine, events, relics, docs. Nothing from this work is committed yet. Leave out files that shouldn't ship (`.mcp.json`, `.vscode/mcp.json`, scratch pages like `redstarroom.html` unless they're meant to).
 - [x] **Release notes:** the in-game changelog (`#changelogtab` in index.html) is replaced, in the v0.4/v0.5pre format. The title is still "Update v0.5 - Nightmarishly [12/6/2026]"; change the date if needed. The README isn't updated yet.
 
 - [x] **Marco's look:** brown hood (decided); both variants fixed.

@@ -125,7 +125,7 @@ Set in `data.js` (`subtypes: [...]` on each card); a card can have several. Most
   - L3: gains strength (+10 atk per wrath card on your grid, 1 turn) when used.
   - With **Mammoth Tusk**: 3+ spearmen on the grid → an extra hit of 65% atk; fewer than 3 → the hit deals 25% less.
   - When a spearman dies and its owner has a **Bloodstained Spear**, every spearman gains +stat hp/atk.
-- Code hooks: idsToCard (5765, 6413); useCardNow (7310, 7311); payLoanShark (9487)
+- Code hooks: idsToCard (5781, 6429); useCardNow (7335, 7336); payLoanShark (9513)
 - Enemy decks: Loan Shark, Andreas, Tavern Regulars, Janjo, Tavern Owner, Cheese Dino, Bandits, Red Star Cultists, Lord K, Traffic Lord, The Fisherman's Cousin, Mining Shop Cashier
 - Loot: standard (10), filo (4)
 
@@ -161,7 +161,7 @@ Set in `data.js` (`subtypes: [...]` on each card); a card can have several. Most
   - When its ammo runs out (reload): −2×stat atk. With 3 ammo that nets +stat atk per full cycle, so it ramps over a long battle.
   - L1: 1/4 chance of **Triple Shot**: two extra hits at 50% atk, 0.2s and 0.4s later. The extra hits don't count as shots for the ramp.
   - L2: regains 2 ammo per turn instead of 1 (fired twice a turn it never reloads, so the ramp has no ceiling). Enemy assassin and sniper targeting go for a ramped Turret (atk above its base) first.
-- Code hooks: attackTargets (3716)
+- Code hooks: attackTargets (3732)
 - Enemy decks: Andreas, Tavern Regulars, Marco Security System, Drone Patrol, Bandits, Mad Mechanic, Mining Shop Cashier
 - Loot: standard (10), marco (8), filo (6)
 
@@ -209,7 +209,7 @@ Set in `data.js` (`subtypes: [...]` on each card); a card can have several. Most
   - On each kill: +0.5 mana; +round(stat×2.3) max hp while hp < 75+5×stat; +stat player hp if you are 25+ below max; +round(stat×1.3) atk while atk < 55+5×stat.
   - L1: every 5th kill gains camouflaged (2 turns). Each attack while camouflaged (any level) grows +stat max hp.
   - L2: after 5 kills, every 3rd kill summons a Soul (kills 8, 11, 14..., max 4 Souls: `summonCaps.soul`). Also: using a Spirit Staff summons a Soul for each L2+ Soul Keeper you have.
-- Code hooks: idsToCard (5653, 6194)
+- Code hooks: idsToCard (5669, 6210)
 - Enemy decks: 'Helloitsme123', DJ Neon, Three Wise Spirits: Avod, Lappur, and Praskim
 - Loot: standard (10), filo (4)
 
@@ -223,7 +223,7 @@ Set in `data.js` (`subtypes: [...]` on each card); a card can have several. Most
   - Default attack. Summoned by Soul Keeper / Spirit Staff (max 4 on a grid: `balanceRules.summonCaps`).
   - After attacking, heals a Soul Keeper on your grid by stat.
   - Each soul on your grid raises an L1+ Spirit Staff's range (range = souls + 2, max 4).
-- Code hooks: applyBoardPassives (2573); idsToCard (5876)
+- Code hooks: applyBoardPassives (2589); idsToCard (5892)
 - Enemy decks: 'Helloitsme123'
 
 ### Juggernaut `juggernaut`
@@ -313,7 +313,7 @@ Set in `data.js` (`subtypes: [...]` on each card); a card can have several. Most
   - L1 **Sunlight**: the player hit deals +5 per other Solar Prism on your grid. Prisms from an L1 Dyson Sphere spawn at L1.
   - When it's destroyed, every L1 Dyson Sphere on its side has its cooldown reset to 0.
   - Spawned by Dyson Sphere (max 3 on a grid: `balanceRules.summonCaps`).
-- Code hooks: idsToCard (5843, 6438)
+- Code hooks: idsToCard (5859, 6454)
 - Enemy decks: Fake Coins, DJ Neon, Cheese Dino, Traffic Lord, Cursed Tome, Owl Librarian, The Red Star
 - Loot: standard (7), filo (4)
 
@@ -343,7 +343,7 @@ Set in `data.js` (`subtypes: [...]` on each card); a card can have several. Most
   - **Armor 5.**
   - Default attack. Spawned by Factory (max 3 on a grid: `balanceRules.summonCaps`).
   - While turns < 5: each attack gives you +1 max health and +1 health per robot on your grid.
-- Code hooks: idsToCard (6182, 6341)
+- Code hooks: idsToCard (6198, 6357)
 - Enemy decks: Marco, the Engineer
 - Loot: marco (5)
 
@@ -385,7 +385,7 @@ Set in `data.js` (`subtypes: [...]` on each card); a card can have several. Most
   - Default attack + stat extra damage for every *other* cultist on your grid. L1 United Cause: stat +5, atk +5, mana 2 → 1.5.
   - With Red Star Medallion: +0.5 mana per use, and heals you 1/8 of its bonus damage.
   - Summoned by Ritual.
-- Code hooks: idsToCard (5679, 5790, 6494, 6511, 6515); manaCost (7504)
+- Code hooks: idsToCard (5695, 5806, 6510, 6527, 6531); manaCost (7529)
 - Loot: standard (4), filo (8)
 
 ### Cultist Swarm `cultistswarm`
@@ -421,7 +421,7 @@ Set in `data.js` (`subtypes: [...]` on each card); a card can have several. Most
   - Default attack + **freezes** the highest-atk enemy card that has cooldown < 2 and isn't frozen (2 turns): can't act, −15 hp and −5 atk per turn. Afterwards the card is immune to freezing for a turn.
   - L1 **Shatter** (`onKill`): if its hit destroys a frozen card, the cards next to it (behind/front/up/down) take 25% of its atk (`upgradeRules.frosterShatterPct`).
   - With **Frosty Horn**: once per turn, using another card resets a Froster's cooldown to 0.
-- Code hooks: useCardNow (7188, 7193)
+- Code hooks: useCardNow (7213, 7218)
 - Loot: collector (8)
 
 ### Ninja `ninja`
@@ -443,7 +443,7 @@ Set in `data.js` (`subtypes: [...]` on each card); a card can have several. Most
 - **What it does:**
   - Default attack. If it is **not** in slot 1 and the hit would kill the target: cooldown −1 (min 2) and mana cost −0.5 (min 1) permanently for this copy; at 1 mana / 2 cool it shows the Enraged art.
   - Spawned by Clone Box (10% chance with no card selected).
-- Code hooks: displayCard (1601)
+- Code hooks: displayCard (1617)
 - Enemy decks: Cheese Dino, Three Wise Spirits: Avod, Lappur, and Praskim
 
 ### Mountain Bandit `bandit`
@@ -469,7 +469,7 @@ Set in `data.js` (`subtypes: [...]` on each card); a card can have several. Most
 - **What it does:**
   - Default attack, plus every enemy card takes ceil(atk/7) direct damage; the target and its neighbours also get a stacking shock (s1), then the first 2 enemy cards take a 5-damage zap (damageCard).
   - L1 **Arc Surge** (chain lightning, `chainLightning` in killCard): while an L1 Tesla Coil is on the other side, any shocked card that dies passes its shock (same scale) to the cards next to it.
-- Code hooks: chainLightning (3269)
+- Code hooks: chainLightning (3285)
 - Enemy decks: Universal Guardian, Marco Security System, Marco, the Engineer
 - Loot: standard (6), marco (6), filo (4)
 
@@ -560,7 +560,7 @@ Set in `data.js` (`subtypes: [...]` on each card); a card can have several. Most
   - **Advance 10.**
   - Passive: whenever one of your spearmen dies (any death, not only to an attack: spearman `onKilled`, run by killCard), every other spearman on your grid gains +stat max hp and +stat atk, and each Bloodstained Spear gains +3×stat max hp.
   - L1: a spearman death summons one Wrath if any of your Spears is L1 (not one per Spear), max 4 Wraths (`summonCaps.wrath`).
-- Code hooks: idsToCard (5762)
+- Code hooks: idsToCard (5778)
 - Loot: standard (7), filo (8)
 
 ### Radiant Fists `radiantfists`
@@ -608,7 +608,7 @@ Set in `data.js` (`subtypes: [...]` on each card); a card can have several. Most
   - L1: instead hits range cards (range = souls on your grid + 2, max 4) for full atk each; only the main target is shocked.
   - Whenever the opponent uses a card, each Spirit Staff heals a random ally on its side by stat.
   - Using it summons a Soul for each L2+ Soul Keeper on your grid.
-- Code hooks: applyBoardPassives (2575)
+- Code hooks: applyBoardPassives (2591)
 - Enemy decks: 'Helloitsme123'
 - Loot: standard (6), collector (8), filo (14)
 
@@ -709,7 +709,7 @@ Set in `data.js` (`subtypes: [...]` on each card); a card can have several. Most
 - stat = 10 (Bleeding inflicted)
 - **What it does:**
   - Default attack; deals extra damage equal to 2× the target's bleeding scale. Then applies stacking bleeding (s = stat, 10; 2 turns).
-- Code hooks: idsToCard (6873)
+- Code hooks: idsToCard (6889)
 - Loot: cheesedino (10)
 
 ### Deadstep `deadstep`
@@ -856,7 +856,7 @@ Set in `data.js` (`subtypes: [...]` on each card); a card can have several. Most
 - **What it does:**
   - Each use: your first (or selected) Attack card resets its cooldown, gains +1 ammo, and permanently (this battle) −1 cooldown (min 1) — the −1 only once per card (twice from an L1 capsule).
   - Passive: Charger gets +0.5× atk per capsule on your grid (max +1.5×). The capsule has no stat.
-- Code hooks: idsToCard (5569)
+- Code hooks: idsToCard (5585)
 - Enemy decks: Marco, the Engineer
 - Loot: standard (6), marco (6), filo (4)
 
@@ -869,7 +869,7 @@ Set in `data.js` (`subtypes: [...]` on each card); a card can have several. Most
   - L1 **Stellar Array** (150 coins; manause -0.5, hp +20, stat +25): Cheaper cost & prisms deal 25% more damage. When one of your Solar Prisms is destroyed, its cooldown resets.
 - **What it does:**
   - Each use: spawns a Solar Prism (unless you already have 3; L1: an L1 prism with ×1.25 atk) and gives the first enemy card fear (1 turn) and +1 cooldown, if it isn't already afraid.
-- Code hooks: idsToCard (5847)
+- Code hooks: idsToCard (5863)
 - Loot: standard (8), filo (6)
 
 ### Transportation Bus `bus`
@@ -950,7 +950,7 @@ Set in `data.js` (`subtypes: [...]` on each card); a card can have several. Most
 - Details: Earns XP for your whole run: 2 for every Size of each Bean Can made while it's on your board, and 1 for every point of damage your thrown cans deal. While it's on your board:<br>Level 0: brings 2 scrap.<br>Level 1 (300 XP): new Bean Cans start at Size 15.<br>Level 2 (800 XP): a free Bean Can at the start of each of your turns.<br>Level 3 (1500 XP): eating, throwing and selling cans is 50% stronger, and the Recycler gives 1 more scrap. Coins from the Bean Truck count as XP too.
 - **What it does:**
   - **Unique**, 120 hp, no use (clicking it shows its level and XP, nothing spent). **XP** lives on your deck card (`p1.deck[card.source].xp`), so it lasts the whole run; it's earned only while the Factory is on your board: xpPerSize (2) × Size for each Bean Can made (Materializer or the level 2 free can), and xpPerDamage (1) per hp your thrown cans take off (splash included). Levels (balanceRules.beanFactory.levels 0/300/800/1500) work while it's on your board: **0** brings startScrap (2) when it enters; **1** new Bean Cans start at Size 15 (30 hp); **2** a free Bean Can at the start of each of your turns (within the 5-can cap); **3** eating and throwing ×1.5, Recycler +1 scrap. The board tile shows "Lv N".
-- Code hooks: factoryXpHolder (1378); factoryLevel (1388); addFactoryXp (1394); displayCard (1638, 1773)
+- Code hooks: factoryXpHolder (1389); factoryLevel (1399); addFactoryXp (1405); displayCard (1654, 1789)
 
 ### Bean Enchanter `beanenchanter`
 - **hp 70 · mana 2 · ammo 1 · cool 2**
@@ -968,7 +968,7 @@ Set in `data.js` (`subtypes: [...]` on each card); a card can have several. Most
 - Details: Click it, then one of your Bean Cans: the can is packaged, gaining .bold{[${sizeboost}]}% Size (each can only once, and it can go past Size 50). When you win a battle with the Packager on your board, your biggest Bean Can is packed into a Canned Goods card in your deck, which opens into that can when you draw it (at most 2 Canned Goods at a time).
 - **What it does:**
   - 1 mana, cooldown 2. **Targeted** (click it, then one of your Bean Cans): the can gains `sizeboost` (25)% Size (at least 1) and 2 hp per Size, once per can (`packaged`, 📦 on the tile), and may pass the Enhancer's Size 50 cap. Refuses (nothing spent) on a packaged can or anything but a Bean Can. **Win a battle** with it on your board (`packAtBattleEnd` in endBattle): your biggest Bean Can becomes a Canned Goods card in your deck (its Size, Enchanted and packaged kept), at most beanPackager.maxCanned (2) Canned Goods at a time.
-- Code hooks: packAtBattleEnd (1417)
+- Code hooks: packAtBattleEnd (1428)
 
 ### Conveyor Belt `conveyorbelt`
 - **hp 50**
@@ -977,7 +977,7 @@ Set in `data.js` (`subtypes: [...]` on each card); a card can have several. Most
 - Details: While it's on your board, every time you gain scrap you gain 1 more (more belts don't add more).
 - **What it does:**
   - No use (clicking it says what it does). While one is on your board, every scrap gain gives conveyorBelt.extraScrap (1) more, in `gainScrap`; more belts don't stack.
-- Code hooks: gainScrap (1357)
+- Code hooks: gainScrap (1368)
 
 ### Bean Enhancer `beanenhancer`
 - **hp 80 · mana 2 · ammo 1 · cool 2**
@@ -1027,7 +1027,7 @@ Set in `data.js` (`subtypes: [...]` on each card); a card can have several. Most
 - **What it does:**
   - **Planning card.** Single use (1 mana). Your next card goes to the **bottom** of your draw pile (nothing moves if it is the last one), and your **whole draw pile** is shown in order under "Next Card" until it reshuffles (reload() clears `p1.drawRevealed`). Cards the queue adds later show up in the list too.
   - Only you can use it: the enemy draws at random, so its AI never plays it (canAct). Nothing gives it anymore (Rusty Watch used to, before relics became unique and the watch was reworked).
-- Code hooks: canAct (3600)
+- Code hooks: canAct (3616)
 
 ### Armageddon `armageddon`
 - **hp 50 · mana 3 · ammo 1 · cool 1 · uses 1** — exhaust
@@ -1039,7 +1039,7 @@ Set in `data.js` (`subtypes: [...]` on each card); a card can have several. Most
   - Single use, Exhaust, 3 mana. Starts a countdown on its user (`armageddon` player effect, `balanceRules.armageddon`: 3 turns, 80 damage), shown as a red badge in that player's bar, so both sides see it. It ticks down at its user's turnovers; when it ends (end of your 3rd turn, counting the one you used it on), **every card on both boards** loses 80 hp directly (shields, armor and block don't stop it), then the dead are removed. Enemy intent: "ARMAGEDDON (3 turns)".
   - Two Armageddons run two separate countdowns.
   - L1 Judgement (your Armageddon only): when it goes off at the end of your turn, the enemy's turn is skipped (`p2.skipNextTurn`, checked in oppTurn) and your next turn starts. An enemy's Judgement does nothing extra.
-- Code hooks: hasItem (2118)
+- Code hooks: hasItem (2134)
 - Loot: standard (4), filo (6)
 
 ### Dark Ritual `ritual`
@@ -1075,7 +1075,7 @@ Set in `data.js` (`subtypes: [...]` on each card); a card can have several. Most
 - Loot: standard (3), filo (4)
 
 ### IOU `iou`
-- **hp 20 · mana 3 · cool 1 · uses 1** — exhaust, not obtainable
+- **hp 20 · mana 0 · cool 1 · uses 1** — exhaust, not obtainable
 - Subtypes: greg
 - *In-game:* Seems like Greg's debt is unresolved.
 - Details: Gain 1 mana for every 200 debt you have (after 5 mana, each extra mana requires 50 more debt), then give yourself 1 shield.
@@ -1217,7 +1217,7 @@ Set in `data.js` (`subtypes: [...]` on each card); a card can have several. Most
 - *In-game:* Materialize the last card that was added into your inventory (after this card was drawn).
 - **What it does:**
   - While on your grid, it remembers the last card added to your grid after it. Using it re-creates that card (a copy) and consumes the Memory. "No memories found" if nothing was added.
-- Code hooks: idsToCard (6958)
+- Code hooks: idsToCard (6974)
 
 ### Bean Truck `beantruck`
 - **hp 60 · mana 3 · ammo 1 · cool 2**
@@ -1238,7 +1238,7 @@ Set in `data.js` (`subtypes: [...]` on each card); a card can have several. Most
 - **What it does:**
   - Wastes the draw. Can't be targeted. Each of its owner's turns it gives **Weakness I** (−25% atk, 2 turns, doesn't stack) to the cards next to it (left, right, above, below); **Level 1** (only from an L1 Ash Core; Ash has no upgrade of its own): to every card on its grid. Removed after 2 of its owner's turns.
   - Ash Core puts 2 in the enemy's battle deck.
-- Code hooks: placeCard (2286); targetable (2870); tickAsh (2968)
+- Code hooks: placeCard (2302); targetable (2886); tickAsh (2984)
 
 ### Gold `gold`
 - **hp 50**
@@ -1249,7 +1249,7 @@ Set in `data.js` (`subtypes: [...]` on each card); a card can have several. Most
   - L1 **Golder Gold** (125 coins; stat +0.5): Earn more from discarding gold
 - **What it does:**
   - Discard it for stat × 40 coins. Golden Shovel relic: discarding any other card for 3 mana spawns a Gold, at most 3 per battle.
-- Code hooks: discard (7621, 7625)
+- Code hooks: discard (7646, 7650)
 - Enemy decks: Golden Slime, Fake Coins, Mining Shop Cashier
 - Loot: collector (10)
 
@@ -1299,7 +1299,7 @@ Set in `data.js` (`subtypes: [...]` on each card); a card can have several. Most
 - Details: Opens into a Size .bold{[${cansize}]} Bean Can when you draw it, then leaves your deck.
 - **What it does:**
   - Made by Bean Packager only. **onEnter**: opens into a Bean Can with the stored Size (and Enchanted / packaged), then leaves the board and your deck for good. With 5 cans already out it stays as a card instead.
-- Code hooks: packAtBattleEnd (1418); idsToCard (6670)
+- Code hooks: packAtBattleEnd (1429); idsToCard (6686)
 
 ### Bean Can `beancan`
 - **hp 20 · mana 0.5 · cool 0 · uses 1** — not obtainable
@@ -1308,7 +1308,7 @@ Set in `data.js` (`subtypes: [...]` on each card); a card can have several. Most
 - Details: Size .bold{[${size}]}. Click it, then click one of your cards or yourself to eat it (heals its Size), or an enemy card to throw it (deals 2 × its Size). Enchanted cans also splash their Size onto the cards next to the target. Gives back 1 scrap when it's used or destroyed.
 - **What it does:**
   - Spawned by Bean Materializer only (`obtainable: false`). **Size** (`size`, 10; hp 20 = 2 × Size), shown on the tile as 🫘. Single use, 0.5 mana. **Targeted** like a heal card: click it, then click one of your cards (heal Size; extra healing becomes block), your player bar (heal yourself Size), or an enemy card (**throw**: throwMult (2) × Size damage through `damageCard`). An **Enchanted** can also splashes Size onto the target's neighbours (behind/front/up/down). Gives back balanceRules.beans.scrapReturned (1) scrap when it's used or destroyed (onKilled). At most summonCaps.beancan (5) on your board.
-- Code hooks: packAtBattleEnd (1419); beanFactoryTurnStart (1436); idsToCard (6598, 6619, 6644, 6663, 6683, 6685, …); useModeClick (7545)
+- Code hooks: packAtBattleEnd (1430); beanFactoryTurnStart (1447); idsToCard (6614, 6635, 6660, 6679, 6699, 6701, …); useModeClick (7570)
 
 ### Prism Beacon `prismbeacon`
 - **hp 200** — not obtainable, not discardable
@@ -1317,7 +1317,7 @@ Set in `data.js` (`subtypes: [...]` on each card); a card can have several. Most
 - Details: Can't die: at 0 hp it becomes an indestructible, deactivated beacon. While any beacon is active, its owner takes no damage. A deactivated beacon is restored by an active one after 5 turns. When every beacon is deactivated, they are all wiped from the board.
 - **What it does:**
   - Universal Guardian starts every battle with 2 (enemy `startingcards`, placed after its health is scaled); never drawn. Can't die (`preventDeath` in killCard, also for the death effect and Hunter's Mark via `destroyCard`): at 0 hp it deactivates, stays on the board greyed out at 0 hp, can't be targeted or stolen, and loses its effects. While any beacon on a side is active, that side's player can't lose health (applyBoardPassives undoes any drop). A deactivated beacon counts down its owner's turns (`balanceRules.prismBeacon.restoreTurns`, 5); at 0, if an active beacon is on its side, it comes back at full hp. When every beacon on a side is deactivated they are all wiped from the board. Undiscardable. Not obtainable.
-- Code hooks: applyBoardPassives (2554, 2555); permanentEffect (3391); idsToCard (6988)
+- Code hooks: applyBoardPassives (2570, 2571); permanentEffect (3407); idsToCard (7013)
 
 ### Prismatic Star `prismaticstar`
 - **hp 40 · mana 1** — not obtainable, not discardable
@@ -1346,7 +1346,7 @@ Set in `data.js` (`subtypes: [...]` on each card); a card can have several. Most
 - Details: Used to increase damage of spearman-related cards.
 - **What it does:**
   - Default attack. Spawned when a spearman dies with a L1+ Bloodstained Spear. Each wrath on your grid boosts L3 Spearman (+10 strength each) and L1 Attack Potion (+10% each).
-- Code hooks: idsToCard (5752, 6409)
+- Code hooks: idsToCard (5768, 6425)
 
 ## Sentinel (3)
 
@@ -1370,7 +1370,7 @@ Set in `data.js` (`subtypes: [...]` on each card); a card can have several. Most
   - **Hunter's Mark**: marks the selected enemy card (or the first): after 1 turn it bursts into **Bloodchunks** (its hp split as bleeding over the enemy's surviving cards, `balanceRules.bloodchunks`), then it and the cards in front of/behind it are destroyed and the enemy loses 70 health (`balanceRules.huntersMarkPlayerDamage`).
   - **80 hp.** When he dies he isn't lost: −2 charge, and after 4 of your turns he's shuffled back into your draw pile (no Diamond Foil loss).
   - Moved backwards by Deadstep; buffed by Deafening Scream.
-- Code hooks: idsToCard (5716, 6854, 6855); useCardNow (7210, 7213)
+- Code hooks: idsToCard (5732, 6870, 6871); useCardNow (7235, 7238)
 
 ### Greg `sentinel_greg`
 - **hp 120 · mana 6** — exhaust, not obtainable
