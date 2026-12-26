@@ -254,11 +254,11 @@ After changing numbers, update each card's in-game description so it matches the
 - On the grid it gives **Weakness I** (new effect: −25% atk) to adjacent cards (left, right, above, below); **at L1, to all your cards**.
 - **Untargetable.** **Removed after 2 turns.**
 
-### Drawback (not obtainable) — 🔧
-- The max health gain is permanent, so it can be farmed. Make it **battle-only** (G7).
+### Drawback (from Rusty Watch) — ✅ reworked
+- ~~The max health gain is permanent, so it can be farmed.~~ Replaced: now a planning card (1 mana, single use). Sends your next card to the bottom of your draw pile and shows your whole draw pile until it reshuffles.
 
-### Armageddon — ✅
-- +16 mana for you, +6 for the enemy, −30 health each, for 4 mana: a good trade-off. Keep. It fits the Red Star theme.
+### Armageddon — ✅ reworked
+- ~~+16 mana for you, +6 for the enemy, −30 health each~~: the enemy got the same benefit and it couldn't kill, so there was no risk. Now (3 mana, Exhaust): a 3-turn countdown both sides can see, then every card on both boards takes 80 (\`balanceRules.armageddon\`). Strongest against big enemy boards. ⚠️ 80 wipes most early boards: may need to scale with floor.
 
 ### Dark Ritual — 🔧 (decided)
 - ~~**Can't be used below 50 health.**~~ *(dropped by the user)*
